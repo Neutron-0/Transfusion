@@ -1,0 +1,5 @@
+**/__pycache__/
+**/*.pyc
+**/.mnemo/
+**/.blood/
+**/.DS_Store
