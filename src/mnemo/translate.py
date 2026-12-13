@@ -1,0 +1,548 @@
+"""Turn a trusted source selection into a new, editable Blood package.
+
+Reading and lowering never imports user modules. Only the verification path
+invokes the original compiler, source or adapters.
+"""
+from __future__ import annotations
+
+import ast
+from collections import Counter, defaultdict, deque
+from copy import deepcopy
+from importlib import import_module
+import os
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+
+from .build import blood_sources, compiler_info
+from .core import (ROOT, Problem, atomic, digest, file_hash, key, mkdir,
+                   load, parse, path_argument, relative, require, save, within)
+from .process import checked
+from .session import Failure, Session
+from .translate_cases import cases
+from .translate_emit import emit
+from .translate_tree import discover, language
+
+_PARSERS = {"python": "py", "rust": "rust", "javascript": "js", "typescript": "js",
+            "go": "go", "c": "c", "cpp": "c"}
+_JS = {"javascript", "typescript"}
+_NATIVE = {"rust", "c", "cpp", "go"}
+
+
+def _closure(roots, graph):
+    selected = set(roots)
+    work = list(selected)
+    while work:
+        for name in graph.get(work.pop(), ()):
+            if name not in selected:
+                selected.add(name)
+                work.append(name)
+    return selected
+
+
+def _read_modules(paths, base):
+    """Read each source exactly once. The resolved graph never imports user code."""
+    from graphlib import CycleError, TopologicalSorter
+    from .translate_links import resolve
+
+    sources, records = {}, {}
+    for path in paths:
+        rel = path.relative_to(base).as_posix()
+        raw = path.read_bytes()
+        records[rel] = dict(path=rel, language=language(path), sha256=digest(raw), functions=[])
+        try:
+            sources[rel] = raw.decode("utf-8-sig")
+        except UnicodeError as exc:
+            records[rel]["error"] = str(exc)
+    links = resolve(sources) if len(sources) > 1 else {}
+    if len(sources) > 1:
+        from .translate_py import sibling_links
+        for rel, text in sources.items():
+            if rel.endswith(".py") and (siblings := sibling_links(rel, text, sources)):
+                links[rel] = siblings
+    # Return inference needs the result types of imported helpers.
+    ordering = TopologicalSorter({name: {target for target, _ in links.get(name, {}).values()}
+                                  for name in sources})
+    try:
+        ordering.prepare()
+    except CycleError:
+        pass  # Parse cycles last. Never assume an unseen signature.
+    order = []
+    while ordering.is_active():
+        batch = ordering.get_ready()
+        order.extend(batch)
+        ordering.done(*batch)
+    parsed = {rel: [] for rel in records}
+    types = {}
+    for rel in order + sorted(set(sources) - set(order)):
+        kind = records[rel]["language"]
+        parser = import_module(".translate_" + _PARSERS[kind], __package__)
+        kwargs = {}
+        if (kind in _JS or kind == "python") and rel in links:
+            kwargs["imported"] = {alias: types[ref] for alias, ref in links[rel].items()
+                                  if ref in types}
+        try:
+            parsed[rel] = parser.parse(sources[rel], rel, **kwargs)
+        except (SyntaxError, UnicodeError, RecursionError, Problem) as exc:
+            records[rel]["error"] = f"{type(exc).__name__}: {str(exc)[:250]}"
+            continue
+        for fn in parsed[rel]:
+            if not fn.reason:
+                types[rel, fn.name] = fn.result
+    return records, parsed, links
+
+
+def _lower_modules(paths, base, wanted, entry_file=None):
+    """Select a transitive set of real bodies. Never leave unresolved stubs."""
+    records, parsed, links = _read_modules(paths, base)
+    defs, bindings, tags, output_names = {}, {}, {}, {}
+    counts = Counter()
+    for rel, items in parsed.items():
+        stem = re.sub("[^a-zA-Z0-9_]", "_", Path(rel).stem)[:42]
+        tag = tags[rel] = "m_" + stem + "_" + key(rel)[:10]
+        prefix = "port_" if len(paths) == 1 else tag + "_"
+        table = bindings[rel] = dict(links.get(rel, {}))
+        for fn in items:
+            ref = (rel, fn.name)
+            defs[ref] = fn
+            counts[ref] += 1
+            table[fn.name] = ref
+            output_names[ref] = prefix + fn.name
+
+    graph, dependents = {}, defaultdict(list)
+    for ref, fn in defs.items():
+        scope = bindings[ref[0]]
+        callees = {scope[node.func.id] for stmt in fn.body for node in ast.walk(stmt)
+                   if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                   and not getattr(node.func, "builtin", False) and node.func.id in scope}
+        graph[ref] = callees
+        for call in sorted(callees):
+            dependents[call].append(ref)
+    roots = {ref for ref in defs if (not wanted or ref[1] in wanted)
+             and (entry_file is None or ref[0] == entry_file)}
+    selected = _closure(roots, graph)
+    blocked, rendered = {}, {}
+    for rel, table in bindings.items():
+        symbols = {name: defs[ref] for name, ref in table.items() if ref in defs}
+        targets = {name: output_names[ref] for name, ref in table.items() if ref in defs}
+        for fn in parsed[rel]:
+            ref = (rel, fn.name)
+            if ref not in selected:
+                continue
+            try:
+                require(not fn.reason, fn.reason)
+                require(counts[ref] == 1, "overloaded or duplicate source name")
+                require(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", fn.name), "unsupported identifier")
+                require(all(call in defs for call in graph[ref]), "missing imported helper")
+                rendered[ref] = emit(fn, symbols, targets, records[rel]["language"])
+            except Problem as exc:
+                blocked[ref] = str(exc)
+    queue = deque(blocked)
+    while queue:
+        callee = queue.popleft()
+        for caller in dependents[callee]:
+            if caller not in blocked:
+                blocked[caller] = f"requires unsupported helper {callee[1]}"
+                queue.append(caller)
+
+    units = []
+    for rel, items in parsed.items():
+        record = records[rel]
+        code, exports = [], {}
+        linked = {ref[0] for ref in bindings[rel].values() if ref[0] != rel}
+        if linked:
+            record["imports"] = sorted(linked)
+        for fn in items:
+            ref = (rel, fn.name)
+            if ref not in selected:
+                continue
+            row = dict(name=fn.name, line=fn.line)
+            record["functions"].append(row)
+            if ref in blocked:
+                row.update(status="blocked", reason=blocked[ref])
+                continue
+            export = ref in roots and (bool(wanted) or fn.public)
+            symbol = output_names[ref]
+            calls = [name if path == rel else f"{path}:{name}" for path, name in sorted(graph[ref])]
+            row.update(status="emitted", symbol=symbol, exported=export, calls=calls)
+            definition = rendered[ref]
+            if export:
+                exports[fn.name] = dict(symbol=symbol, origin=fn.origin or fn.name,
+                                        params=[t for _, t in fn.params], result=fn.result)
+                definition = f'@export("{symbol}")\n' + definition
+            location = rel.encode("unicode_escape").decode("ascii")
+            code.append(f"// {location}:{fn.line}\n{definition}")
+        if code:
+            record["output"] = "port.blood" if len(paths) == 1 else tags[rel] + ".blood"
+            units.append((record, code, exports))
+    return list(records.values()), units
+
+
+def _write_package(port, units):
+    mkdir(port)
+    symbols = [spec["symbol"] for _, _, table in units for spec in table.values()]
+    symbols_text = ", ".join(f'"{s}"' for s in symbols)
+    ffi = f", ffi: Ffi {{ symbols: [{symbols_text}] }}" if symbols else ""
+    package = 'Package { name: "translated", caps: []' + ffi + ' }\n'
+    atomic(port / "package.blood", package.encode(), new=True)
+    for record, code, _ in units:
+        if code:
+            atomic(port / record["output"], ("\n\n".join(code) + "\n").encode(), new=True)
+
+
+def lower(source, out, *, functions=(), languages=None, app=False, paths=None, entry_file=None):
+    """Generate a manifest and package. Do not run the input or any compiler."""
+    require(not out.exists() and not out.is_symlink(), f"{out} already exists, use a new --out")
+    if paths is None:
+        paths = discover(source, languages=languages, exclude=out)
+    else:
+        paths = [within(source, p) for p in paths]
+    require(paths, "no supported source files found")
+    base = source if source.is_dir() else source.parent
+    base = base.resolve()
+    wanted = set(functions)
+    if app:
+        from .translate_app import parse_app
+        require(not wanted and source.is_file() and language(source) == "python",
+                "--app expects one Python file and no --function filter")
+        original = source.read_bytes()
+        wanted = {parse_app(original.decode("utf-8-sig"))}
+    records, units = _lower_modules(paths, base, wanted, entry_file)
+    if app:
+        require(digest(original) == records[0]["sha256"], "application changed during translation")
+    rows = [fn for rec in records for fn in rec["functions"]]
+    missing = sorted(wanted - {fn["name"] for fn in rows})
+    generated = sum(fn["status"] == "emitted" for fn in rows)
+    errors = sum("error" in rec for rec in records)
+    partial = bool(errors or missing or generated < len(rows))
+    summary = dict(version=1, status="emitted" if generated else "blocked", files=records,
+                   source_root=relative(base, out), selected=sorted(wanted),
+                   emitted=generated, blocked=len(rows) - generated, unreadable=errors,
+                   missing=missing, exports=sum(len(t) for _, _, t in units), partial=partial)
+    if entry_file is not None:
+        summary["entry_file"] = entry_file
+    out.mkdir(parents=True, mode=0o700)
+    if generated:
+        if app:
+            from .translate_app import main_function
+            _, code, table = units[0]
+            entry, = wanted
+            require(entry in table and not partial, "application needs an unsupported function")
+            package = mkdir(out / "port")
+            atomic(package / "package.blood", b'Package { name: "translated" }\n', new=True)
+            bodies = [re.sub(r'(?m)^@export\("[a-zA-Z0-9_]+"\)\n', '', body) for body in code]
+            arity = len(table[entry]["params"])
+            bodies.append(main_function(table[entry]["symbol"], arity))
+            atomic(package / "port.blood", ("\n\n".join(bodies)+"\n").encode(), new=True)
+            summary.update(kind="app", entry=entry, arity=arity, exports=0)
+            for row in rows:
+                row["exported"] = False
+                row["entry"] = row["name"] == entry
+        else:
+            _write_package(out / "port", units)
+        summary["sources"] = blood_sources(out / "port")
+    save(out / "translation.json", summary, new=True)
+    return base, units, summary
+
+
+def _manifest(base, out, record, exports, *, label, target, custom, count, seed, low, high,
+              node, records):
+    from .translate_oracle import compile_oracle, crate_sources
+
+    original = base / record["path"]
+    here = mkdir(out / label)
+    kind = record["language"]
+    spec = dict(source=relative(original, here), language=kind, functions=exports,
+                source_sha256=record["sha256"])
+    require(file_hash(original) == record["sha256"], "original changed since translation")
+    linked = {}
+    if kind in _NATIVE:
+        crate = crate_sources(base, original, records) if kind == "rust" else None
+        if crate:
+            record["crate"] = {relative(file, base): sha for file, sha in crate.items()}
+            spec["crate"] = {relative(file, here): sha for file, sha in crate.items()}
+        library = compile_oracle(original, here, kind, exports, rust_crate=crate, dependencies=linked)
+        spec.update(library=library.name, library_sha256=file_hash(library))
+    elif kind in _JS:
+        from .translate_links import js_dependencies
+        linked = js_dependencies(base, original, records)
+    elif kind == "python":
+        from .translate_py import dependencies
+        linked = dependencies(original, {base / r["path"]: r["sha256"] for r in records})
+    if linked:
+        record["dependencies"] = {relative(p, base): linked[p] for p in sorted(linked)}
+        spec["imports"] = {relative(p, here): linked[p] for p in sorted(linked)}
+    save(here / "spec.json", spec, new=True)
+    copied = set()
+
+    def caller(js, mode):
+        file = "call.mjs" if js else "call.py"
+        if file not in copied:
+            atomic(here / file, (ROOT / "runtime" / file).read_bytes(), new=True)
+            copied.add(file)
+        return ["node" if js else "python3", relative(here / file, out), mode]
+
+    adapters = {}
+    if target in ("native", "both"):
+        adapters["native"] = caller(kind in _JS, "blood")
+    if target in ("wasm", "both"):
+        adapters["wasm"] = caller(True, "blood")
+    # Use argv as well as the adapter's own hash checks so audit can detect
+    # stale source without executing it, including when the port is elsewhere.
+    inputs = [original, *sorted(linked)] + [base / name for name in record.get("crate", {}) if base / name != original]
+    command = caller(kind in _JS, "original") + [relative(file, out) for file in inputs]
+    tracked = [relative(here / "spec.json", out)]
+    if "library" in spec:
+        tracked.append(relative(library, out))
+    requests = custom if custom is not None else cases(exports, count, seed, low, high)
+    require(requests and all(isinstance(batch, dict) and set(batch) == {"function", "inputs"}
+                             and batch["function"] in exports and isinstance(batch["inputs"], list)
+                             and batch["inputs"] for batch in requests),
+            "expected a JSONL request with function and nonempty inputs for each batch")
+    require({r["function"] for r in requests} == set(exports),
+            "include a batch for every selected export or narrow --function")
+    manifest = dict(version=1, original=command, sources=tracked, protocol="json",
+                    cases=requests, seed=seed, timeout=180,
+                    regressions=f"{label}/regressions",
+                    port=dict(kind="library", dir="port", entry="translated",
+                              node=node, adapters=adapters, calls="inputs"))
+    if custom is None:
+        manifest["domain"] = {"type": "calls", "min": low, "max": high,
+                              "functions": {name: fn["params"] for name, fn in exports.items()}}
+    path = out / ("mnemo.json" if label == "caller" else label + ".json")
+    save(path, manifest, new=True)
+    record["plan"] = path.name
+    return path
+
+
+def _prepare(base, out, units, report, *, target, custom, count, seed, low, high):
+    """Configure every selected module before running any comparisons."""
+    if report.get("kind") == "app":
+        require(target != "wasm", "choose native or both for applications")
+        rec, = report["files"]
+        requests = custom
+        if requests is None:
+            signature = {"params": ["i32"] * report["arity"]}
+            batch, = cases({report["entry"]: signature}, count, seed, low, high)
+            requests = ["".join(f"{n}\n" for n in row) for row in batch["inputs"]]
+        require(requests and all(isinstance(s, str) for s in requests), "expected JSONL stdin strings")
+        original = base / rec["path"]
+        require(file_hash(original) == rec["sha256"], "application source changed")
+        plan = dict(version=1, original=["python3", relative(original, out)], protocol="stdio",
+                    cases=requests, timeout=180, port=dict(kind="app", dir="port", entry="main",
+                    targets=["native", "wasm"] if target == "both" else ["native"]))
+        save(out / "mnemo.json", plan, new=True)
+        rec["plan"] = "mnemo.json"
+        return
+
+    selected = [(rec, exports) for rec, _, exports in units if exports]
+    require(selected, "no callable exports to verify, select a function explicitly")
+    if custom is not None:
+        names = Counter(name for _, exports in selected for name in exports)
+        require(all(isinstance(b, dict) and isinstance(b.get("function"), str)
+                    and names[b["function"]] == 1 for b in custom)
+                and {b["function"] for b in custom} == set(names),
+                "supply batches for every selected export, each with one unambiguous name")
+    js = any(rec["language"] in _JS for rec, _ in selected)
+    if js:
+        atomic(out / "port.mjs", (ROOT / "runtime" / "port.mjs").read_bytes(), new=True)
+    for rec, exports in selected:
+        tag = "caller" if len(selected) == 1 else "caller_" + key(rec["path"])[:12]
+        batch = None if custom is None else [b for b in custom if b["function"] in exports]
+        _manifest(base, out, rec, exports, label=tag, target=target, custom=batch,
+                  count=count, seed=seed, low=low, high=high, node=js and target != "wasm",
+                  records=report["files"])
+
+
+def _replay(out, report, compiler, budget=40, fresh=None, seed=None):
+    """Verify the editable port in place. A project shares one native and Wasm build."""
+    selected = [rec for rec in report["files"] if "plan" in rec]
+    app = report.get("kind") == "app"
+    expected = [r for r in report["files"] if app or any(
+        fn.get("exported") for fn in r["functions"])]
+    require(selected and selected == expected, "incomplete caller plans, review the translation report")
+    shared = None
+    report.update(status="incomplete", verified_samples=0, verified_exports=0, generated_samples=0)
+    for rec in selected:
+        session = Session.from_path(within(out, rec["plan"]))
+        evidence = session.verify(compiler=compiler, shared=shared, budget=budget, fresh=fresh, seed=seed)
+        if shared is None:
+            shared = (out / evidence["directory"], evidence["build"])
+        rec["evidence"] = relative(session.latest, out)
+        observations = evidence["observations"]
+        if app:
+            rec["verified_samples"] = len(observations)
+        else:
+            exports = {r["name"] for r in rec["functions"] if r.get("exported")}
+            seen = {r["input"]["function"] for r in observations if r["expected"]["exit"] == 0}
+            require(seen == exports, f"missing or unexpected export in {rec['plan']}")
+            report["verified_exports"] += len(exports)
+            report["generated_samples"] += sum(len(r["input"]["inputs"]) for r in observations
+                                               if r["source"] == "generated")
+            rec["verified_samples"] = sum(len(r["input"]["inputs"]) for r in observations)
+        report["verified_samples"] += rec["verified_samples"]
+        report.update(targets=evidence["targets"], compiler=evidence["build"]["compiler"],
+                      directory=evidence["directory"], verified_sources=evidence["build"]["sources"])
+    # A later module could have changed a dependency of an earlier one.
+    for rec in selected:
+        Session.from_path(within(out, rec["plan"])).audit()
+    report["status"] = "sampled"
+
+
+def _verify(base, out, units, report, *, compiler, budget=40, fresh=None, **options):
+    report["status"] = "incomplete"
+    report.pop("difference", None)
+    save(out / "translation.json", report)
+    try:
+        if units is not None:
+            # Keep paths relative to a sibling of the final directory. A failed
+            # compiler or invalid batch must leave the edited draft retryable.
+            require(not base.is_relative_to(out), "source cannot be inside the translation output")
+            staged_units, staged = deepcopy((units, report))
+            with TemporaryDirectory(prefix=".mn-callers-", dir=out.parent) as scratch:
+                stage = Path(scratch)
+                _prepare(base, stage, staged_units, staged, **options)
+                for child in stage.iterdir():
+                    dest = out / child.name
+                    require(not dest.exists() and not dest.is_symlink(), f"kept existing {dest}")
+                for child in sorted(stage.rglob("*")):
+                    dest = out / child.relative_to(stage)
+                    if child.is_dir():
+                        dest.mkdir(mode=0o700)
+                    else:
+                        os.link(child, dest)
+            report["files"] = staged["files"]
+            for rec in report["files"]:
+                if "plan" in rec:
+                    rec["plan_sha256"] = file_hash(out / rec["plan"])
+            save(out / "translation.json", report)
+        _replay(out, report, compiler, budget, fresh, options.get("seed"))
+    except Failure as exc:
+        report["status"] = "mismatch"
+        report["difference"] = exc.report["difference"]
+        raise
+    except Exception:
+        report["status"] = "blocked"
+        raise
+    finally:
+        save(out / "translation.json", report)
+    return report
+
+
+def _batches(inputs):
+    if inputs is None:
+        return None
+    return [parse(line, "batch") for line in inputs.read_bytes().splitlines() if line.strip()]
+
+
+def verify_draft(out: Path, *, target=None, inputs=None, count=None, seed=None, low=None, high=None,
+                 compiler="blood", budget=40, fresh=None):
+    """Prepare and verify an existing translation without regenerating any Blood files."""
+    require(not out.is_symlink(), "expected a translation directory, not a symlink")
+    out = out.resolve()
+    path = out / "translation.json"
+    require(path.is_file() and not path.is_symlink(), f"expected a draft with {path.name} in {out}")
+    report = load(path)
+    require(isinstance(report, dict) and report.get("version") == 1 and report.get("emitted")
+            and report.get("files"), "expected a translation with emitted functions")
+    blood_sources(within(out, "port"))
+    if fresh:
+        require(report.get("kind") != "app" and inputs is None,
+                "--fresh requires a library with generated inputs, not custom cases or an application")
+    if any("plan" in r for r in report["files"]):
+        require(all(v is None for v in (inputs, count, low, high)) and (seed is None or fresh),
+                "this translation already has inputs. Use --fresh N with --seed to add new rows.")
+        for rec in report["files"]:
+            if "plan" in rec:
+                plan_file = within(out, rec["plan"])
+                require(rec.get("plan_sha256") == file_hash(plan_file),
+                        f"plan changed, review before verifying it directly with --plan {plan_file}")
+                plan = load(plan_file)
+                port = plan["port"]
+                require(not fresh or plan.get("domain", {}).get("type") == "calls",
+                        "--fresh needs a library translated with generated inputs and sample bounds")
+                targets = list(port.get("adapters", port.get("targets", [])))
+                require(target is None or targets == (["native", "wasm"] if target == "both" else [target]),
+                        "this translation already has targets, replay without --target")
+        return _verify(None, out, None, report, compiler=compiler, budget=budget, fresh=fresh, seed=seed)
+
+    require("source_root" in report, "this draft predates in-place verification, use translate --verify")
+    base = (out / report["source_root"]).resolve()
+    paths = []
+    for rec in report["files"]:
+        src = within(base, rec["path"])
+        require(not any(p.startswith(".env") for p in src.parts)
+                and src.is_file() and file_hash(src) == rec["sha256"],
+                f"stale draft, original changed: {rec['path']}")
+        paths.append(src)
+    records, units = _lower_modules(paths, base, set(report.get("selected", [])), report.get("entry_file"))
+    if report.get("kind") == "app":
+        from .translate_app import parse_app
+        require(len(paths) == 1 and parse_app(paths[0].read_text(encoding="utf-8-sig")) == report["entry"],
+                "application entry changed")
+    else:
+        require(records == report["files"], "translation metadata changed, review the draft")
+        report["files"] = records
+    return _verify(base, out, units, report, target=target or "native", custom=_batches(inputs),
+                   count=32 if count is None else count, seed=42 if seed is None else seed,
+                   low=-16 if low is None else low, high=16 if high is None else high,
+                   compiler=compiler, budget=budget, fresh=fresh)
+
+
+def translate(source: Path, out: Path, *, functions=(), languages=None, verify=False, check=False, app=False,
+              target="native", inputs=None, count=32, seed=42, low=-16, high=16, compiler="blood"):
+    out = out.parent.resolve() / out.name
+    require(not app or target != "wasm", "choose native or both for applications")
+    require(verify or inputs is None, "--cases requires --verify")
+    custom = _batches(inputs)
+    base, units, report = lower(source, out, functions=functions, languages=languages, app=app)
+    if not report["emitted"] or (not verify and not check):
+        return report
+    if verify:
+        return _verify(base, out, units, report, target=target, custom=custom, count=count,
+                       seed=seed, low=low, high=high, compiler=compiler)
+    try:
+        exe, report["compiler"] = compiler_info(compiler, out)
+        checked([str(exe), "check"], out / "port", timeout=1200)
+        require(blood_sources(out / "port") == report["sources"], "generated files changed")
+        report["status"] = "checked"
+    except Exception:
+        report["status"] = "blocked"
+        raise
+    finally:
+        save(out / "translation.json", report)
+    return report
+
+
+def describe(report, out):
+    total = report["emitted"] + report["blocked"]
+    text = [f"{report['emitted']}/{total} function bodies emitted · {len(report['files'])} source files"]
+    if report["emitted"]:
+        text.append(f"Blood   {out / 'port'}")
+    if report["status"] == "sampled":
+        scope = ("the application" if report.get("kind") == "app"
+                 else f"{report['verified_exports']} exports")
+        extra = f" including {report['generated_samples']} fresh rows" if report.get("generated_samples") else ""
+        text.append(f"Matched {report['verified_samples']} inputs{extra} on {', '.join(report['targets'])} "
+                    f"through {scope}. Sampled agreement only.")
+    elif report["status"] == "checked":
+        text.append("Blood check passed. No source comparison requested.")
+    elif report["emitted"]:
+        text.append("Unverified. Check trusted code before switching.")
+    gaps = [f"Missing function {name}" for name in report["missing"]]
+    for rec in report["files"]:
+        if "error" in rec:
+            gaps.append(f"{rec['path']} · {rec['error']}")
+        gaps.extend(f"{rec['path']}:{row['line']} {row['name']} · {row['reason']}"
+                    for row in rec["functions"] if "reason" in row)
+    text.extend(gaps[:5])
+    if len(gaps) > 5:
+        text.append(f"{len(gaps) - 5} more in the report")
+    text.append(f"Report  {out / 'translation.json'}")
+    from shlex import quote
+    plans = [r["plan"] for r in report["files"] if "plan" in r]
+    if report["status"] == "sampled" and len(plans) == 1:
+        text.append(f"Audit   mnemo audit --plan {quote(path_argument(out / plans[0]))}")
+    elif not plans and (report.get("exports") or report.get("kind") == "app"):
+        text.append(f"Verify trusted source   mnemo verify {quote(path_argument(out))}")
+    return "\n".join(text)
