@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Replay generated programs and check that changed dependencies invalidate a pass."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+CLI = ROOT / "bin/mnemo"
+
+PROGRAM = '''def fare(stops: int) -> int:
+    if stops <= 0:
+        return 0
+    return 125 + 25 * (stops - 1)
+
+
+if __name__ == "__main__":
+    print(fare(int(input())))
+'''
+
+WORKSPACE = {
+    "Cargo.toml": '[workspace]\nmembers = ["shop"]\nresolver = "2"\n[workspace.package]\nedition = "2021"\n',
+    "shop/Cargo.toml": '[package]\nname = "shop"\nversion = "0.1.0"\nedition.workspace = true\n',
+    "shop/src/lib.rs": '''pub mod prices;
+use crate::prices::discount as rebate;
+pub fn total(n: i32) -> i32 { n - rebate(n) }
+''',
+    "shop/src/prices.rs": '''pub fn discount(n: i32) -> i32 {
+    match n {
+        0 | 1 => 0,
+        2..=5 => 1,
+        _ => 2,
+    }
+}
+''',
+}
+ESM = {
+    "setup.mjs": "globalThis.ready = true;\n",
+    "cost.mjs": '''import "./setup.mjs";
+import { percent as fee } from "./tax.mjs";
+export function charge(price) { return price + fee(price); }
+''',
+    "tax.mjs": '''export function percent(x) {
+    if (x < 4) return 1;
+    return 2;
+}
+''',
+}
+PYTHON = {
+    "sale.py": "from tax import percent as fee\n\ndef total(x): return x + fee(x)\n",
+    "tax.py": "def percent(x): return 1 if x < 4 else 2\n",
+}
+HEADERS = {
+    "quote.c": '#include "include/prices.h"\nint quote(int n) { return n * 7; }\n',
+    "include/prices.h": '#include "policy.h"\n',
+    "include/policy.h": "int quote(int n);\n",
+}
+
+
+def check_dependencies(project, plan, dependencies, env):
+    audit = [CLI, "audit", "--plan", plan]
+    for relative in dependencies:
+        path = project / relative
+        original = path.read_bytes()
+        subprocess.run(audit, env=env, capture_output=True, timeout=120, check=True)
+        try:
+            path.write_bytes(original + b"\n")
+            result = subprocess.run(audit, env=env, capture_output=True, timeout=120)
+            if result.returncode != 2 or b"stale" not in result.stderr:
+                raise ValueError(f"missed drift in {relative}: {result.stderr[:200]!r}")
+        finally:
+            path.write_bytes(original)
+
+
+def run_json(cwd, env, action, *args, expected=0):
+    proc = subprocess.run([CLI, action, "--json", *args], cwd=cwd, env=env, capture_output=True, timeout=3600)
+    if proc.returncode != expected:
+        raise ValueError((proc.stderr + proc.stdout).decode(errors="replace")[:1900])
+    return json.loads(proc.stdout)
+
+
+def execute(root, name, files, entry, flags, *dependencies):
+    project = root / name
+    for relative, contents in files.items():
+        path = project / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(contents)
+    out = project / "converted"
+    env = {**os.environ, "BLOOD_DB": str(root / "store")}
+    run_json(project, env, "translate", entry, out, "--strict", *flags)
+    report = run_json(project, env, "verify", out, "--target", "both", "--count", "5")
+    if (report["status"] != "sampled" or report["verified_samples"] != 5
+            or report["targets"] != ["native", "wasm"] or report["sources"] != report["verified_sources"]):
+        raise ValueError(f"incomplete verification for {name}")
+    if name in ("command", "two-lines"):
+        folder = out / report["directory"]
+        data, expected = (b"6\n", b"250\n") if name == "command" else (b"6\n5\n", b"30\n")
+        for cmd in ([folder / "app"], ["node", "--disable-warning=ExperimentalWarning", folder / "wasi.mjs"]):
+            result = subprocess.run(cmd, input=data, capture_output=True, env=env, check=True, timeout=120)
+            if result.stdout != expected or result.stderr:
+                raise ValueError(f"{name} gave unexpected output")
+    else:
+        if report["emitted"] != (1 if name == "headers" else 2) or report["exports"] != 1:
+            raise ValueError(f"unexpected number of bodies or exports in {name}")
+        check_dependencies(project, out / "mnemo.json", dependencies, env)
+    print("PASS", name, report["emitted"], "bodies", report["targets"], flush=True)
+
+
+def workload(root):
+    project = root / "boundary"
+    project.mkdir()
+    source = ROOT / "examples/boundary/tasks.py"
+    (project / "tasks.py").write_bytes(source.read_bytes())
+    env = {**os.environ, "BLOOD_DB": str(root / "store")}
+    first = run_json(project, env, "go", "--", "python3", "tasks.py")
+    if first["draft"]["kind"] != "app" or first["draft"]["emitted"] != 2:
+        raise ValueError("go missed the complete workload")
+    second = run_json(project, env, "go", "--pairs", "11", "--", "python3", "tasks.py")
+    if second["stage"] != "sampled" or second["evidence"]["targets"] != ["native"]:
+        raise ValueError("no native application comparison on second go")
+    result = subprocess.run([CLI, "run", "--mode", "blood"], cwd=project, env=env, input=b"",
+                            capture_output=True, check=True, timeout=120)
+    if result.stdout != b"133085076\n" or result.stderr:
+        raise ValueError("unexpected Blood output through the application plan")
+    proof = run_json(project, env, "audit")
+    if proof != second["evidence"]:
+        raise ValueError("automatic workload evidence changed")
+    generated = project / first["draft"]["directory"] / "port"
+    for name in ("package.blood", "port.blood"):
+        if (generated / name).read_bytes() != (source.parent / "standalone" / name).read_bytes():
+            raise ValueError(f"published generated {name} changed, recheck the source and timings")
+    bucket, = proof["benchmark"]["results"]["native"]["buckets"]
+    report = dict(platform=proof["platform"][:2], python=proof["python"],
+                  compiler=proof["build"]["compiler"], source=proof["original"]["sources"]["tasks.py"],
+                  generated=proof["build"]["sources"], output=result.stdout.decode(),
+                  speedup=bucket["speedup"], interval=bucket["interval"], decision=bucket["decision"],
+                  pairs=[[row[side][key] for side in ("original", "candidate")
+                          for key in ("wall_ns", "max_rss_bytes")] for row in bucket["raw"]])
+    print("PASS go translated and verified the complete 150,000-call workload", flush=True)
+    print("MN_APPLICATION", json.dumps(report, sort_keys=True, separators=(",", ":")), flush=True)
+
+
+def repair(root):
+    """Follow the same compact replies an agent sees, including a failure and restart."""
+    project = root / "repair"
+    project.mkdir()
+    env = {**os.environ, "BLOOD_DB": str(root / "store")}
+
+    def agent(*args, expected=0):
+        p = subprocess.run([CLI, *args], cwd=project, env=env, capture_output=True, timeout=3600)
+        if p.returncode != expected or p.stderr:
+            raise ValueError((p.stderr + p.stdout).decode(errors="replace")[:1500])
+        data = json.loads(p.stdout)
+        if data["exit"] != expected or len(p.stdout) > 3000:
+            raise ValueError("incorrect or oversized agent reply")
+        return data
+
+    (project / "costs.py").write_text("def square(n): return n * n\n")
+    draft = agent("translate", "costs.py", "draft", "--agent")
+    path = project / draft["edit"][0]
+    original = path.read_text()
+    wrong = original.replace("v_n * v_n", "v_n + v_n")
+    if wrong == original:
+        raise ValueError("did not introduce the deliberate arithmetic defect")
+    path.write_text(wrong)
+    if draft["next"] != {"argv": ["mnemo", "verify", "draft", "--agent"], "runs_code": True}:
+        raise ValueError("unexpected draft handoff")
+    failure = agent(*draft["next"]["argv"][1:], "--target", "both", "--count", "8", expected=1)
+    incident = agent("status", "draft", "--agent")
+    if incident["status"] != "mismatch" or incident["regression"] != failure["regression"]:
+        raise ValueError(f"failure did not survive handoff: {incident}")
+    fixture = json.loads((project / incident["regression"]).read_bytes())
+    reduced = fixture["data"]["input"]
+    if reduced["function"] != "square" or len(reduced["inputs"]) != 1 or path.read_text() != wrong:
+        raise ValueError("expected a single-row failure on the edited source")
+    path.write_text(original)
+    if incident["next"] != draft["next"]:
+        raise ValueError("an agent must be able to recheck the same edited port")
+    result = agent(*incident["next"]["argv"][1:], "--fresh", "7", "--seed", "905")
+    if (result["targets"] != ["native", "wasm"] or result["verified_samples"] != 16
+            or result["generated_samples"] != 7):
+        raise ValueError("the recorded, reduced and unseen inputs did not run on both targets")
+    if result["next"] != {"argv": ["mnemo", "status", "draft", "--agent"], "runs_code": False}:
+        raise ValueError("unexpected status handoff")
+    final = agent(*result["next"]["argv"][1:])
+    if final["status"] != "sampled" or final["verified_samples"] != 16:
+        raise ValueError("agent could not recover the verified result")
+    proof = run_json(project, env, "audit", "--plan", final["plan"])
+    old, new = set(), set()
+    for row in proof["observations"]:
+        values = new if row["source"] == "generated" else old
+        values.update(v for v, in row["input"]["inputs"])
+    if len(new) != 7 or new.intersection(old):
+        raise ValueError("repeated or previously seen arguments in the fresh batch")
+    print("PASS agent resumed a failure, kept the edit and checked 7 unseen inputs", flush=True)
+
+
+def multiple(root):
+    """A just-failed export must remain visible when another caller is stale."""
+    src = root / "src"
+    src.mkdir()
+    (src / "a.py").write_text("def square(n): return n * n\n")
+    (src / "b.py").write_text("def double(x): return x + x\n")
+    env = {**os.environ, "BLOOD_DB": str(root / "store")}
+    data = run_json(root, env, "translate", "src", "draft", "--count", "4", "--verify")
+    if data["verified_samples"] != 8:
+        raise ValueError("expected two fully tested callers")
+    draft = root / "draft"
+    source = draft / "port" / data["files"][0]["output"]
+    original = source.read_text()
+    source.write_text(original.replace("v_n * v_n", "v_n + v_n"))
+    failure = run_json(root, env, "verify", "draft", expected=1)
+    resumed = run_json(root, env, "status", "draft")
+    if (resumed["status"] != "mismatch" or resumed.get("recheck_count") != 1
+            or (root / resumed["regression"]) != draft / failure["regression"]
+            or not (root / resumed["regression"]).is_file()):
+        raise ValueError(f"multi-module status lost the current incident: {resumed}")
+    source.write_text(original)
+    run_json(root, env, "verify", "draft")
+    verified = run_json(root, env, "status", "draft")
+    if verified["status"] != "sampled" or verified["verified_samples"] != 9:
+        raise ValueError("replay missed a caller after the repair")
+    print("PASS multi-module status preserved the failing export and tracked its stale sibling", flush=True)
+
+
+if __name__ == "__main__":
+    two = "def cost(a, b): return a * b\nprint(cost(int(input()), int(input())))\n"
+    # A Blood store belongs to one workspace. Keep one open at a time, including its replays.
+    for trial, *args in [
+        (workload,),
+        (repair,),
+        (multiple,),
+        (execute, "two-lines", {"cost.py": two}, "cost.py", ["--app"]),
+        (execute, "command", {"fare.py": PROGRAM}, "fare.py", ["--app"]),
+        (execute, "workspace", WORKSPACE, "Cargo.toml", ["-f", "total"], "shop/src/prices.rs"),
+        (execute, "esm", ESM, ".", ["-f", "charge"], "tax.mjs", "setup.mjs"),
+        (execute, "python", PYTHON, ".", ["-f", "total"], "tax.py"),
+        (execute, "headers", HEADERS, "quote.c", [], "include/prices.h", "include/policy.h"),
+    ]:
+        with tempfile.TemporaryDirectory(prefix="mn-programs-") as work:
+            trial(Path(work), *args)

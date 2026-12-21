@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Fail when a local documentation link, version or public interface drifts."""
+from html.parser import HTMLParser
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+import tomllib
+from urllib.parse import unquote, urlsplit
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/"src"))
+from mnemo import __version__
+from lifts import SOURCES
+
+
+def check(test, message):
+    if not test:
+        raise ValueError(message)
+
+
+def slug(text):
+    return re.sub(r"[^\w -]", "", text.lower()).replace(" ", "-")
+
+
+def links():
+    files = list(ROOT.glob("*.md")) + list((ROOT/"docs").glob("*.md"))
+    files += [ROOT/"llms.txt", ROOT/"examples/pixelmatch/SCOPE.md"]
+    count = 0
+    for doc in files:
+        body = doc.read_text()
+        destinations = re.findall(r"\]\(([^() \n]+)\)", body)
+        destinations += re.findall(r'<(?:img|a)\b[^>]*?\b(?:src|href)="([^"]+)"', body)
+        for href in destinations:
+            parsed = urlsplit(href)
+            if parsed.scheme == "https":
+                continue
+            check(not parsed.scheme and not parsed.netloc, f"unexpected link {href}")
+            path = (doc.parent/unquote(parsed.path)).resolve() if parsed.path else doc
+            check(path.is_relative_to(ROOT) and path.exists(), f"{doc.name} missing {href}")
+            if parsed.fragment:
+                headings = re.findall(r"^#+\s+([^\n]+)",path.read_text(),re.M)
+                check(unquote(parsed.fragment) in [slug(h) for h in headings], f"{doc.name} missing #{parsed.fragment}")
+            count += 1
+    return count
+
+
+class Elements(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = set()
+        self.links = set()
+
+    def handle_starttag(self, tag, attrs):
+        for k,v in attrs:
+            if k == "id":
+                check(v not in self.ids,"duplicate HTML id "+v)
+                self.ids.add(v)
+            if k in ("href", "src"):
+                check(v.startswith("#"), "external browser resource")
+                self.links.add(v[1:])
+
+
+if __name__=="__main__":
+    py=tomllib.loads((ROOT/"pyproject.toml").read_text())["project"]
+    npm=json.loads((ROOT/"package.json").read_text())
+    check(py["version"] == npm["version"] == __version__, "version mismatch")
+    check(set(py["scripts"]) == set(npm["bin"]) == {"mnemo"}, "launcher drift")
+    html=(ROOT / "src/mnemo/demo.html").read_text()
+    check("@@STYLE@@" not in html and "<script type=\"module\">" in html, "unbuilt demo")
+    page=Elements()
+    page.feed(html)
+    check(page.links <= page.ids,"unresolved DOM references")
+    names=re.findall(r'\b(?:byId|text)\("([a-zA-Z0-9]+)"\s*[,)]', (ROOT/"demo/client.js").read_text())
+    check(set(names) <= page.ids, "missing demo controls")
+    guide = (ROOT/"docs/languages.md").read_text()
+    for ext, source in SOURCES.items():
+        check(source in guide and f"lift bill.{ext} calculate --min 2 --max 4 --out calc" in guide,
+              f"the {ext} quick start differs from the test driver")
+    runs = [json.loads((ROOT/"evidence"/file).read_text())["hosts"]
+            for file in ("hosted.json", "repeat.json")]
+    readme = (ROOT/"README.md").read_text()
+    proofs = [json.loads((ROOT / "evidence" / name).read_bytes())
+              for name in ("translated.json", "go-stdlib.json", "unicode.json")]
+    check(f"{sum(v['inputs'] for v in proofs):,} calls" in readme and
+          f"{sum(v['exports'] for v in proofs)} functions" in readme, "translation totals drifted")
+    app = json.loads((ROOT / "evidence/application.json").read_bytes())
+    for host, row in app["hosts"].items():
+        check(f"{row['speedup']:.2f}× faster on {host}" in readme, f"application result drift for {host}")
+    repeat = json.loads((ROOT / "evidence/automatic.json").read_bytes())
+    evidence = (ROOT / "docs/evidence.md").read_text()
+    for host, suite in repeat["hosts"].items():
+        check(f"{suite['standalone']['speedup']:.2f}×" in readme, f"standalone repeat drift on {host}")
+        for row in suite["distance"]:
+            lo, hi = row["interval"]
+            cell = f"{row['speedup']:.2f}× [{lo:.2f}, {hi:.2f}]"
+            check(cell in evidence, f"generated edit distance drift on {host} {cell}")
+            if row["label"] == "384 x 16" and row["target"] == "native":
+                check(f"{row['speedup']:.2f}× on {host}" in readme, "generated distance headline drift")
+    for scenario, size in (("python/native","8 × 1"), ("python/native","128 × 32"),
+                           ("python/native","384 × 16"), ("leven/native","6 × 100000"),
+                           ("leven/wasm","6 × 100000")):
+        for host in ("Linux", "macOS"):
+            results = [next(row for row in run[host]["rows"]
+                            if row["experiment"] == scenario and row["label"] == size) for run in runs]
+            pair = " / ".join(f"{r['speedup']:.2f}×" for r in results)
+            check(pair in readme, f"README medians drifted for {scenario} {size} on {host}")
+    for asset in (ROOT/"docs/assets").glob("*.svg"):
+        ET.parse(asset)
+    for name, marker in (("compiler","0.0.25"), ("pixelmatch","26 / 26"), ("license","MIT")):
+        check(marker in (ROOT / f"docs/assets/{name}.svg").read_text(), "badge drift")
+    check((ROOT / "demo/style.css").read_text() in html and
+          (ROOT / "demo/client.js").read_text() in html and
+          (ROOT / "src/mnemo/runtime/web.mjs").read_text() in html, "rebuild the offline page")
+    print(f"Checked {links()} local links, {len(page.ids)} demo elements, SVGs and version {__version__}")
