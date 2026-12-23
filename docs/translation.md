@@ -1,0 +1,274 @@
+# Translate source to Blood
+
+`mnemo translate` writes an editable Blood package without changing the
+original. Start in a fresh directory with the [CLI on your PATH](install.md).
+Save this as `maths.py`.
+
+```python
+def gcd(a: int, b: int) -> int:
+    while b != 0:
+        a, b = b, a % b
+    return abs(a)
+```
+
+```sh
+mnemo translate maths.py draft
+cat draft/port/port.blood
+mnemo translate maths.py tested --verify --target both --strict
+```
+
+The first command needs no compiler. Add `--check` to run `blood check`
+without calling the original. **Use `--verify` only on trusted code.** It runs
+both implementations repeatedly. Libraries target `native` by default. Choose
+`wasm` or `both` with the [Wasm toolchain and Node](install.md#compile-ports).
+Select Blood with `--compiler PATH`. Each output directory must be new.
+Give it positionally or with `--out`. The default is `blood-port`.
+
+## Translate a Python command
+
+Save this as `fare.py`. The command reads one signed 32-bit decimal integer
+and prints one integer followed by a newline.
+
+```python
+def fare(stops: int) -> int:
+    if stops <= 0:
+        return 0
+    return 125 + 25 * (stops - 1)
+
+
+if __name__ == "__main__":
+    print(fare(int(input())))
+```
+
+```sh
+mnemo translate fare.py fares --app --verify --target both
+printf '6\n' | mnemo run --plan fares/mnemo.json --mode blood
+```
+
+Expect `250`. Use `--app` on one Python file without `-f`. Define pure functions
+before the command. The main guard is optional. You can also assign
+`n = int(input())` before `print(fare(n))`. Choose `native` or `both` (native
+and WASI). Custom `--cases` use one JSON string per line, such as `"6\n"`.
+Apps have an entry point and zero library exports. The command can also
+print a zero-argument call, or read one integer line per argument, as in
+`print(cost(int(input()), int(input())))`. If you assign input variables, pass
+each one exactly once in order. Stay within signed 32-bit arithmetic.
+
+## Select files and functions
+
+```sh
+mnemo translate shop-js draft-js -f charge --strict
+mnemo translate Cargo.toml draft-rs -f total --strict
+```
+
+These examples use the [shop sources](../scripts/check_programs.py). Put the
+three JavaScript files in `shop-js/`. By default, public functions become exports.
+Repeat `-f` or `--function` to export selected names and include their helpers.
+A blocked helper blocks its callers. Select the directory containing both
+sides of a call. Directory scans skip hidden entries, symlinks and common
+dependency and build directories. Repeat `--language` to filter files.
+
+* **Python** resolves `from costs import price as unit_price` when `costs.py`
+  sits beside the caller. Use a directory to translate both files. Package
+  imports and runtime module loading need a project-specific harness.
+* **JavaScript and TypeScript** resolve named relative imports such as
+  `import { percent as fee } from "./tax.mjs"`. Include the extension
+  (`.js`, `.mjs`, `.ts` or `.mts`). Package imports and dynamic imports
+  fall outside this resolver.
+* **Rust** resolves declared modules such as `mod prices;` in `lib.rs` or
+  `main.rs`. Supply exactly one of `prices.rs` and `prices/mod.rs`. Call
+  `crate::prices::discount(n)` or use `use crate::prices::discount as rebate;`.
+  Pass `Cargo.toml` for the root package and in-tree workspace `members`, subject
+  to `exclude`. Discovery skips crate-root `build.rs`. Verification uses
+  `rustc` directly. Cargo dependencies and default features require separate work.
+
+During verification the CLI fingerprints local Python siblings, explicit Node
+dependencies (including side-effect imports), in-tree package manifests, Rust
+crate sources and compiler-reported local C/C++ headers. Changed dependencies
+block saved evidence. Also pin the runtime, installed packages and system
+headers in your own environment. Dynamic loading can escape static discovery.
+
+## Read the result
+
+Open `translation.json` for source hashes, locations, generated filenames,
+symbols, calls and reasons for skipped bodies. `emitted` counts function bodies,
+including helpers. `exports` counts callable entry points. Check `partial`,
+`blocked`, `unreadable` and `missing` even when a comparison passed.
+
+* `emitted` means Blood source was written. `checked` means Blood accepted it.
+* `sampled` means the exports or application agreed on the recorded inputs for
+  each requested target. Untested inputs and unobserved effects remain unchecked.
+* `blocked` means no body was emitted or a requested check failed.
+  `incomplete` means verification or checking has no final verdict.
+
+Partial output can exit successfully. Add `--strict` to exit 2 on any partial
+result. A missing requested name, no emitted bodies or a setup error also exits
+2. A `mismatch` exits 1 and reports the reduced failing request.
+
+## Choose library inputs
+
+Verification generates up to 32 distinct rows per export with seed 42.
+`--count` accepts 1 through 10,000. Use `--seed`, `--min` and `--max` to change
+the sample. Numeric bounds default to −16 through 16 inclusive. For functions
+with input constraints, supply valid calls explicitly.
+
+```sh
+printf '%s\n' '{"function":"gcd","inputs":[[54,24],[-21,14],[0,0]]}' > cases.jsonl
+mnemo translate maths.py replay --verify --cases cases.jsonl
+```
+
+Each JSON Lines record names one unambiguous export and gives a nonempty batch
+of positional argument lists. Include every selected export. The response is
+one result per row in order, here `[6,7,0]`. A single byte-array argument uses
+an extra level of nesting, as in `{"function":"weight","inputs":[[[0,255]],[[]]]}`.
+
+## Check fresh inputs
+
+For a translated library with generated cases, ask for additional argument
+rows after reviewing the first results. The CLI excludes recorded rows and
+saved regressions for each function. The same seed repeats the same challenge.
+
+```sh
+mnemo verify tested --fresh 8 --seed 731 --agent
+```
+
+Check `generated_samples` in the reply. Each export receives eight new rows.
+A finite domain can run out. A Boolean with both values recorded has no unseen
+inputs left. Reduce the request or use a new output directory with wider valid
+bounds. Custom batches and stdin apps have no inferred generation domain.
+Use an independently chosen corpus for those cases.
+
+## Edit and replay
+
+To check the draft from the first example, edit `draft/port/port.blood` and
+run `mnemo verify draft --target both`. This prepares callers and
+checks your actual edits. The first check sets the targets and the corpus.
+Run `mnemo verify draft` again to replay every configured module,
+including any saved regressions. Use a new translation for a different input
+set. Both forms run trusted original code, including module initialization.
+
+For just one plan, use the following commands with the `tested` folder from
+the first example. Keep the original source and generated caller in place.
+
+```sh
+plan=tested/mnemo.json
+mnemo verify --plan "$plan"
+mnemo audit --plan "$plan"
+request='{"function":"gcd","inputs":[[54,24],[-21,14],[0,0]]}'
+printf '%s\n' "$request" | mnemo run --plan "$plan" --mode shadow
+printf '%s\n' "$request" | mnemo run --plan "$plan" --mode blood --target wasm
+printf '%s\n' "$request" | mnemo run --plan "$plan" --mode original
+```
+
+`audit` checks saved evidence against current files without rerunning the code.
+Use it for the latest result after edits. The translation report distinguishes
+generated file hashes in `sources` from the checked implementation in
+`verified_sources`. A separate `verify --plan` updates just that plan’s evidence.
+For a project, audit each `files[].plan` relative to the output directory.
+
+CLI shadow mode runs both implementations and returns the original answer.
+Use it only for pure library calls. A discrepancy disables the port until
+verification passes again. Switch back with `--mode original`, the default.
+
+## Translate Unicode text
+
+From a checkout with the CLI installed, translate two real functions from
+[TheAlgorithms/Python](../examples/distance/upstream/levenshtein_distance.py).
+They compute edit distance with nested loops and local lists.
+
+```sh
+mnemo translate examples/distance/upstream/levenshtein_distance.py text-port \
+  -f levenshtein_distance -f levenshtein_distance_optimized --strict
+mnemo verify text-port --target both
+printf '%s' '{"function":"levenshtein_distance","inputs":[["kitten","sitting"],["a🦀b","ab"],["café","café"]]}' |
+  mnemo run --plan text-port/mnemo.json --mode blood --target wasm
+```
+
+Expect `[3,1,2]`. The last pair compares a single precomposed é with an e and a
+combining accent. Python compares Unicode code points, so the caller sends
+read-only UTF-32LE bytes to Blood. There’s no normalization or byte order mark.
+Python and JSON callers still pass strings. The raw ABI expects a byte slice.
+The [replay](evidence.md#automatic-unicode-edit-distance) checks 1,024 pairs
+per function against both targets and an independent algorithm.
+
+## Call a verified port from Python
+
+With the [Python package](install.md#install-a-local-package) available, load
+the generated Python library plan in the same process as your application.
+
+```python
+from mnemo.api import load_port
+
+plan = "tested/mnemo.json"
+events = []
+shadow = load_port(plan, mode="shadow", report=events.append)
+assert shadow.gcd(54, 24) == 6
+assert not events
+native = load_port(plan, mode="blood")
+original = load_port(plan)
+```
+
+Each load runs the source module once. Use pure functions with scalar
+values, strings or immutable `bytes`. Shadow and Blood modes audit the verified native build at load time.
+Reload after changes. Shadow returns the Python result and sends differences
+or native errors to your callback. Keep the callback nonthrowing. The default
+mode runs Python with just the plan, spec and original source.
+
+## Call from Node
+
+A verified JavaScript or TypeScript translation includes `port.mjs`. Given
+the shop example, run `mnemo verify draft-js --target both`.
+In a Node 24 ES module beside the output directory, call the same export.
+
+```js
+import { loadPort } from "./draft-js/port.mjs"
+
+const plan = new URL("./draft-js/mnemo.json", import.meta.url)
+const events = []
+const shop = await loadPort(plan, {
+  mode: "shadow", target: "wasm", report: event => events.push(event)
+})
+console.log(shop.charge(9)) // 11
+```
+
+The loader audits the requested target once at load time with the CLI on
+your PATH. Pass `cli` to use a specific executable. Change the mode to
+`"blood"` to call the port or omit it to run the original without a build.
+Use `"native"` for the Node addon. Restart Node after edits because its
+module cache survives repeated imports. Both in-process APIs send shadow
+incidents to your callback. Your application controls routing and rollback.
+Only the CLI’s `run --mode shadow` invalidates a saved pass on mismatch.
+
+## What fits
+
+Start with functions that return one scalar and use local arithmetic, branches,
+loops and direct helper calls. The common types are `i32`, `u32`, `i64`, `u64`,
+`bool` and `f64`, plus read-only byte inputs where supported. Keep intermediates
+within their types, indices in bounds and divisors nonzero. JSON calls need
+finite numbers with magnitude at most 2⁵³ − 1 and byte values from 0 to 255.
+
+| Language | Useful inputs | Examples outside the subset |
+| --- | --- | --- |
+| Python | `int` and untyped parameters default to `i32`, plus `float`, `bool`, `bytes`, `str` | Decorators, default arguments, list comprehensions |
+| JavaScript | Named exports, integer parameters, byte loops | Async functions, dynamic property calls |
+| TypeScript | `number` parameters use `i32`, `boolean`, `Uint8Array` | Union parameters, generic functions |
+| Go | `int` uses `i64`, `[]byte`, `range` | Maps, multiple return values |
+| Rust | Fixed-width numbers, `&[u8]` iterators, [scalar matches](languages.md#rust-to-blood) | Generic functions, mutable slices |
+| C | Counted loops over a `const uint8_t *` followed by its `size_t` length | Mutable pointers, conditional compilation inside a body |
+| C++ | Free functions, fixed-width scalars, guarded reads from const byte slices | Overloads, default arguments |
+
+Python text supports length, iteration, indexing, `enumerate`, character
+comparisons and `ord`. Local integer lists support indexing, assignment,
+`append` and simple construction with literals, repetition and `list(range(n))`.
+Keep lists local. An inner loop can transfer a fresh row to an outer list,
+but sharing a mutable list across names or callers is unsupported.
+
+The byte input examples show Python `sum` with a filtered integer generator,
+JavaScript and TypeScript `Uint8Array.reduce`, Rust `map`, `filter`, `count`
+and `fold`, and guarded C/C++ buffer reads. Each supported pointer and length
+pair becomes one read-only slice and one JSON byte array.
+
+To reproduce the [seven-module example](../scripts/translations.py) from a
+checkout, run `python3 scripts/translations.py`. One shared build produced
+21 bodies and 19 public exports. The 608 inputs matched on each of native
+and Wasm. `--static` checks generation counts alone.
