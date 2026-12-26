@@ -21,8 +21,8 @@ def _command(*parts, runs=False):
 
 def _translation(data, out):
     view = {k: data[k] for k in ("status", "kind", "partial", "emitted", "exports", "blocked",
-                                 "unreadable", "verified_samples", "generated_samples", "targets")
-            if k in data}
+                                 "skipped", "unreadable", "verified_samples", "generated_samples",
+                                 "targets") if k in data}
     view.setdefault("kind", "library")
     failures, outputs, plans = [], [], []
     for record in data["files"]:
@@ -37,6 +37,9 @@ def _translation(data, out):
             if "reason" in fn:
                 failures.append(dict(file=src, line=fn["line"], function=_short(fn["name"]),
                                      reason=_short(fn["reason"])))
+        for item in record.get("skipped", ()):
+            failures.append(dict(file=src, line=item["line"], item=_short(item["name"]),
+                                 kind=item["kind"], reason=_short(item["reason"])))
     for name in data.get("missing", []):
         failures.append(dict(function=_short(name), reason="requested function not found"))
     view["issues"] = failures[:5]

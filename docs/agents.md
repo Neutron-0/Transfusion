@@ -72,6 +72,10 @@ Place flags before the workload separator `--`.
 | `edit`, `plans`, `evidence`, `regression` | Local paths relative to your working directory, when available |
 | `next.argv`, `next.runs_code` | Optional suggested arguments and whether the proposed step executes project code |
 
+Translation diagnostics include blocked functions and unsupported Rust structs or
+enums. `skipped` counts the latter; blocked functions are represented in partial
+packages by non-exported trapping stubs.
+
 On a failed comparison, the compact result identifies the target, difference
 path and saved regression. The full inputs and responses stay in local files.
 Always inspect arguments before use. Never concatenate them into a shell string.

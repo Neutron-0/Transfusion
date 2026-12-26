@@ -241,7 +241,7 @@ def dispatch(a):
             require(len(source) <= MAX_SOURCE_BYTES, "source exceeds 64 KiB, translate a file")
             data = snippet(source.decode("utf-8-sig"), a.language[0], functions=a.function, app=a.app)
             message = data["code"].get("port.blood", "").rstrip()
-            if not message:
+            if not data["emitted"]:
                 issues = [f.get("reason") for r in data["files"] for f in r["functions"] if f.get("reason")]
                 message = "Blocked · " + (issues or [data["files"][0].get("error", "no matching function")])[0]
             elif data.get("partial") and not (a.agent or a.json):

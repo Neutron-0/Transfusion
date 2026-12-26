@@ -78,14 +78,19 @@ def _read_modules(paths, base):
         kind = records[rel]["language"]
         parser = import_module(".translate_" + _PARSERS[kind], __package__)
         kwargs = {}
+        skipped = []
         if (kind in _JS or kind == "python") and rel in links:
             kwargs["imported"] = {alias: types[ref] for alias, ref in links[rel].items()
                                   if ref in types}
+        if kind == "rust":
+            kwargs["skipped"] = skipped
         try:
             parsed[rel] = parser.parse(sources[rel], rel, **kwargs)
         except (SyntaxError, UnicodeError, RecursionError, Problem) as exc:
             records[rel]["error"] = f"{type(exc).__name__}: {str(exc)[:250]}"
             continue
+        if skipped:
+            records[rel]["skipped"] = skipped
         for fn in parsed[rel]:
             if not fn.reason:
                 types[rel, fn.name] = fn.result
@@ -93,7 +98,7 @@ def _read_modules(paths, base):
 
 
 def _lower_modules(paths, base, wanted, entry_file=None):
-    """Select a transitive set of real bodies. Never leave unresolved stubs."""
+    """Select a transitive set of real bodies and give blocked selections visible stubs."""
     records, parsed, links = _read_modules(paths, base)
     defs, bindings, tags, output_names = {}, {}, {}, {}
     counts = Counter()
@@ -149,6 +154,8 @@ def _lower_modules(paths, base, wanted, entry_file=None):
     for rel, items in parsed.items():
         record = records[rel]
         code, exports = [], {}
+        used_symbols = {output_names[(rel, fn.name)] for fn in items
+                        if (rel, fn.name) in selected and (rel, fn.name) not in blocked}
         linked = {ref[0] for ref in bindings[rel].values() if ref[0] != rel}
         if linked:
             record["imports"] = sorted(linked)
@@ -159,10 +166,18 @@ def _lower_modules(paths, base, wanted, entry_file=None):
             row = dict(name=fn.name, line=fn.line)
             record["functions"].append(row)
             if ref in blocked:
-                row.update(status="blocked", reason=blocked[ref])
+                reason = blocked[ref]
+                base = output_names[ref]
+                symbol, suffix = base, 2
+                while symbol in used_symbols:
+                    symbol, suffix = f"{base}_stub_{suffix}", suffix + 1
+                used_symbols.add(symbol)
+                row.update(status="blocked", reason=reason, symbol=symbol, stub=True)
+                location = rel.encode("unicode_escape").decode("ascii")
+                code.append(f"// {location}:{fn.line}\n{_stub(symbol, location, fn.line, fn.name, reason)}")
                 continue
-            export = ref in roots and (bool(wanted) or fn.public)
             symbol = output_names[ref]
+            export = ref in roots and (bool(wanted) or fn.public)
             calls = [name if path == rel else f"{path}:{name}" for path, name in sorted(graph[ref])]
             row.update(status="emitted", symbol=symbol, exported=export, calls=calls)
             definition = rendered[ref]
@@ -176,6 +191,15 @@ def _lower_modules(paths, base, wanted, entry_file=None):
             record["output"] = "port.blood" if len(paths) == 1 else tags[rel] + ".blood"
             units.append((record, code, exports))
     return list(records.values()), units
+
+
+def _stub(symbol, location, line, name, reason):
+    """Render a compilable placeholder that still makes the gap obvious."""
+    cleaned = re.sub(r"[\x00-\x1f\x7f]+", " ", str(reason)).strip()[:240] or "not translated"
+    return (f"// TODO(Mnemo): {location}:{line} {name} was not translated: {cleaned}\n"
+            f"pub fn {symbol}() -> i32 {{\n"
+            f"    assert(false) // TODO(Mnemo): {cleaned}\n"
+            f"}}")
 
 
 def _write_package(port, units):
@@ -214,15 +238,17 @@ def lower(source, out, *, functions=(), languages=None, app=False, paths=None, e
     missing = sorted(wanted - {fn["name"] for fn in rows})
     generated = sum(fn["status"] == "emitted" for fn in rows)
     errors = sum("error" in rec for rec in records)
-    partial = bool(errors or missing or generated < len(rows))
+    skipped = sum(len(rec.get("skipped", ())) for rec in records)
+    partial = bool(errors or missing or generated < len(rows) or skipped)
     summary = dict(version=1, status="emitted" if generated else "blocked", files=records,
                    source_root=relative(base, out), selected=sorted(wanted),
                    emitted=generated, blocked=len(rows) - generated, unreadable=errors,
-                   missing=missing, exports=sum(len(t) for _, _, t in units), partial=partial)
+                   missing=missing, skipped=skipped,
+                   exports=sum(len(t) for _, _, t in units), partial=partial)
     if entry_file is not None:
         summary["entry_file"] = entry_file
     out.mkdir(parents=True, mode=0o700)
-    if generated:
+    if generated or (units and not app):
         if app:
             from .translate_app import main_function
             _, code, table = units[0]
@@ -535,6 +561,8 @@ def describe(report, out):
             gaps.append(f"{rec['path']} · {rec['error']}")
         gaps.extend(f"{rec['path']}:{row['line']} {row['name']} · {row['reason']}"
                     for row in rec["functions"] if "reason" in row)
+        gaps.extend(f"{rec['path']}:{row['line']} {row['kind']} {row['name']} · {row['reason']}"
+                    for row in rec.get("skipped", ()))
     text.extend(gaps[:5])
     if len(gaps) > 5:
         text.append(f"{len(gaps) - 5} more in the report")

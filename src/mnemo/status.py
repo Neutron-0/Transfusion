@@ -101,14 +101,22 @@ def _translation(root, folder):
         blocked = len(rows) - emitted
         exports = sum(bool(fn.get("exported")) for fn in rows)
         unreadable = sum("error" in r for r in files)
+        skipped_items = [item for rec in files for item in rec.get("skipped", ())]
+        require(len(skipped_items) == data.get("skipped", 0), "translation skip count changed")
         result.update(emitted=emitted, blocked=blocked, exports=exports, unreadable=unreadable,
-                      kind="app" if app else "library", partial=bool(blocked or unreadable or data.get("missing")))
+                      kind="app" if app else "library",
+                      partial=bool(blocked or unreadable or data.get("missing") or skipped_items))
         require((emitted, blocked, exports) == (data["emitted"], data["blocked"], data["exports"]),
                 "translation counts changed")
         if result["partial"]:
-            result["diagnostics"] = [
+            diagnostics = [
                 dict(file=rec["path"], line=fn["line"], function=fn["name"], reason=fn["reason"][:200])
-                for rec in files for fn in rec["functions"] if "reason" in fn][:3]
+                for rec in files for fn in rec["functions"] if "reason" in fn]
+            diagnostics += [
+                dict(file=rec["path"], line=item["line"], item=item["name"], kind=item["kind"],
+                     reason=item["reason"][:200])
+                for rec in files for item in rec.get("skipped", ())]
+            result["diagnostics"] = diagnostics[:3]
             result["missing"] = data.get("missing", [])[:3]
         if not emitted:
             return dict(result, status="blocked", reason="No supported function bodies were emitted.")

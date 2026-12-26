@@ -24,7 +24,7 @@ class _Item(NamedTuple):
     reason: str
 
 
-def parse(source: str, path: str) -> list[Function]:
+def parse(source: str, path: str, *, skipped: list[dict] | None = None) -> list[Function]:
     items = _items(Cursor(lex(source, "rust"), "rust"))
     # Rust allows forward references. Keep module paths distinct and decline
     # ambiguous or conditional definitions, even if one has a literal value.
@@ -37,7 +37,12 @@ def parse(source: str, path: str) -> list[Function]:
                for i in items if i.header[0].text == "fn" and i.header[-2].text == "->"}
     functions = []
     for module, header, body, public, reason in items:
-        if header[0].text != "fn":
+        kind = header[0].text
+        if kind != "fn":
+            if kind in {"struct", "enum"} and skipped is not None:
+                skipped.append(dict(name="::".join((*module, header[1].text)), kind=kind,
+                                    line=header[0].line,
+                                    reason=reason or f"unsupported Rust {kind}"))
             continue
         line = header[0].line
         names = (*module, header[1].text)
@@ -120,7 +125,7 @@ def _items(c: Cursor, module: tuple[str, ...] = (), visible: bool = True,
                 c.take()
         header = c.tokens[start:c.i]
         body = None if c.accept(";") else c.group()
-        if kind in {"fn", "const"}:
+        if kind in {"fn", "const", "struct", "enum"}:
             if len(header) < 2 or not header[1].text.isidentifier():
                 raise c.error(f"Rust {kind} requires an identifier")
             result.append(_Item(module, header, body, visible and public, reason))

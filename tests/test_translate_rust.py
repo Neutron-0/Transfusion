@@ -428,6 +428,34 @@ return n + 1""")
             self.assertEqual(fn.body, [])
         self.assertBody(functions[-1], "return 3")
 
+    def test_structs_and_enums_are_recorded_instead_of_silently_dropped(self):
+        skipped = []
+        functions = parse("""pub struct Point { x: i32, y: i32 }
+enum Mode { Fast, Slow }
+#[derive(Debug)]
+struct Tag(u32);
+pub mod inner {
+    pub struct Pair(i32, i32);
+    enum Unit;
+    pub fn keep(x: i32) -> i32 { x + 1 }
+}
+fn call(p: Point) -> i32 { 0 }
+""", "lib.rs", skipped=skipped)
+        self.assertEqual([
+            (item["kind"], item["name"], item["line"], item["reason"]) for item in skipped
+        ], [
+            ("struct", "Point", 1, "unsupported Rust struct"),
+            ("enum", "Mode", 2, "unsupported Rust enum"),
+            ("struct", "Tag", 4, "unsupported Rust attribute #[derive]"),
+            ("struct", "inner::Pair", 6, "unsupported Rust struct"),
+            ("enum", "inner::Unit", 7, "unsupported Rust enum"),
+        ])
+        self.assertEqual([(f.name, bool(f.reason)) for f in functions],
+                         [("inner__keep", False), ("call", True)])
+        self.assertIn("Point", functions[1].reason)
+        plain = parse("pub struct Point { x: i32 }\nfn ok() -> i32 { 1 }", "lib.rs")
+        self.assertEqual([f.name for f in plain], ["ok"])
+
     def test_reject_invalid_bindings_and_unsupported_operations(self):
         for body in ("let n = x; n += 2; n", "if x > 0 { let n = x; } n",
                      "break; x", "x.wrapping_add(2)", "let value = x; value(x)",

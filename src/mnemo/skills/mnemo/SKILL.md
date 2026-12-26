@@ -29,8 +29,10 @@ MCP tool `translate_source`. Both previews only translate.
 
 - `--agent` returns one short JSON object. Read `status`, `exit`, `partial`
   and `issues` before acting. Open the referenced report to see every skip.
-  Inspect `next.argv` as separate arguments. Check `runs_code` and the actual
-  project before executing anything. Never send an unreviewed string to a shell.
+  Blocked functions appear as non-exported `TODO` stubs; read their reasons
+  before trusting or editing them. Inspect `next.argv` as separate arguments.
+  Check `runs_code` and the actual project before executing anything. Never
+  send an unreviewed string to a shell.
 - For a draft, review the emitted files, callers and skipped functions. Check
   numeric widths, negative division, indexing, Unicode units and aliasing.
   If manual work is requested, follow Blood’s bundled `share/skill/SKILL.md`.

@@ -93,12 +93,21 @@ headers in your own environment. Dynamic loading can escape static discovery.
 Open `translation.json` for source hashes, locations, generated filenames,
 symbols, calls and reasons for skipped bodies. `emitted` counts function bodies,
 including helpers. `exports` counts callable entry points. Check `partial`,
-`blocked`, `unreadable` and `missing` even when a comparison passed.
+`blocked`, `skipped`, `unreadable` and `missing` even when a comparison passed.
+
+Every selected function without a translatable body gets a non-exported trapping
+stub in the generated Blood (`assert(false) // TODO(Mnemo): ...`), so a partial
+package still passes `blood check`. Its report row has `status: "blocked"` and
+`"stub": true`; it is not an export and is never verified. Rust structs and enums
+that cannot be translated are listed under each file's `skipped` array (name,
+kind, line, reason) and counted in the top-level `skipped` total; they also make
+`partial` true.
 
 * `emitted` means Blood source was written. `checked` means Blood accepted it.
 * `sampled` means the exports or application agreed on the recorded inputs for
   each requested target. Untested inputs and unobserved effects remain unchecked.
-* `blocked` means no body was emitted or a requested check failed.
+* `blocked` means no real body was emitted or a requested check failed; a
+  trapping stub may still be present and compilable.
   `incomplete` means verification or checking has no final verdict.
 
 Partial output can exit successfully. Add `--strict` to exit 2 on any partial

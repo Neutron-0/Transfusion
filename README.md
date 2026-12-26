@@ -83,7 +83,7 @@ Expect `[6,7,0]`. Shadow mode returns Python’s answer and reports differences.
 
 ## Which languages work?
 
-Pass a file, directory or `Cargo.toml`. Select a function and its helpers with `-f NAME`. The [report](docs/translation.md) explains why functions were skipped. Add `--strict` to fail on partial output.
+Pass a file, directory or `Cargo.toml`. Select a function and its helpers with `-f NAME`. The [report](docs/translation.md) explains why functions were skipped: blocked functions become non-exported trapping `TODO` stubs so partial packages still compile, and unsupported Rust structs and enums are listed as `skipped`. Add `--strict` to fail on partial output.
 
 | Start with | What to try |
 | --- | --- |

@@ -116,6 +116,22 @@ class Status(unittest.TestCase):
         source.write_text("def square(n): return n")
         self.assertEqual(self.inspect()["status"], "stale")
 
+    def test_skipped_rust_items_are_partial_and_reported(self):
+        source = self.root / "shape.rs"
+        source.write_text("pub struct Point { x: i32 }\n"
+                          "pub enum Mode { A, B }\n"
+                          "pub fn square(x: i32) -> i32 { x * x }\n")
+        out = self.root / "shapes"
+        _, _, summary = lower(source, out)
+        self.assertEqual((summary["emitted"], summary["blocked"], summary["skipped"],
+                          summary["partial"]), (1, 0, 2, True))
+        report = self.inspect(out)
+        self.assertEqual(report["status"], "emitted")
+        self.assertTrue(report["partial"])
+        self.assertEqual([(row["kind"], row["item"], row["line"]) for row in report["diagnostics"]],
+                         [("struct", "Point", 1), ("enum", "Mode", 2)])
+        self.assertTrue(all(row["reason"] for row in report["diagnostics"]))
+
     def test_unrelated_passing_plan_cannot_approve_a_translation(self):
         source = self.root / "source.py"
         source.write_text("def square(x): return x * x\n")

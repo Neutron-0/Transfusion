@@ -67,6 +67,17 @@ class Client(unittest.TestCase):
         self.assertEqual(self.invoke(*blocked["next"]["argv"][1:])["status"], "edited")
         self.assertTrue(port.read_text().endswith("// local changes\n"))
 
+    def test_skipped_rust_items_surface_in_agent_issues(self):
+        (self.cwd / "shape.rs").write_text("pub struct Point { x: i32 }\n"
+                                           "pub enum Mode { A, B }\n"
+                                           "pub fn keep(x: i32) -> i32 { x + 1 }\n")
+        result = self.invoke("translate", "shape.rs", "shapes", "--agent")
+        self.assertEqual((result["emitted"], result["blocked"], result["skipped"],
+                          result["partial"]), (1, 0, 2, True))
+        self.assertEqual([(row["kind"], row["item"], row["line"]) for row in result["issues"]],
+                         [("struct", "Point", 1), ("enum", "Mode", 2)])
+        self.assertEqual(result["more_issues"], 0)
+
     def test_go_profile_handoff_no_duplicate_execution(self):
         (self.cwd / "app.py").write_text(SOURCE + '''
 if __name__ == "__main__":

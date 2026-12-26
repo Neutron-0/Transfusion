@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Emit blocked selections as non-exported `assert(false) // TODO(Mnemo): ...` Blood stubs so partial packages still pass `blood check`; `--strict` exit behavior is unchanged. Record unsupported Rust structs and enums under `skipped` instead of dropping them silently.
+
 ## 0.1.0
 
 - Return compact agent results and inspect a migration without executing it. Preview source from stdin or the local MCP tool.

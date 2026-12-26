@@ -1,11 +1,14 @@
 """Public CLI integration tests. No compiler is required for static translation."""
 from pathlib import Path
 import json
+import os
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
 CLI = Path(__file__).resolve().parents[1] / "bin/mnemo"
+BLOOD = shutil.which(os.environ.get("BLOOD", "blood"))
 
 
 class TranslateCLI(unittest.TestCase):
@@ -41,13 +44,93 @@ class TranslateCLI(unittest.TestCase):
         self.assertEqual(source.read_text(), text)
         self.assertEqual(self.cli("translate", "calc.py", "strict", "--strict", status=2)["blocked"], 1)
 
-    def test_blocked_dependency_does_not_generate_a_stub(self):
+    def test_blocked_dependency_becomes_a_visible_trapping_stub(self):
         (self.root / "app.rs").write_text("pub fn bad(x: i32) -> i32 { missing(x) }\n"
                                            "pub fn other(x: i32) -> i32 { bad(x) + 1 }\n")
         report = self.cli("translate", "app.rs", status=2)
-        self.assertEqual(report["emitted"], 0)
-        self.assertFalse((self.root / "blood-port/port").exists())
-        self.assertEqual(len(report["files"][0]["functions"]), 2)
+        self.assertEqual((report["emitted"], report["blocked"], report["exports"], report["partial"]),
+                         (0, 2, 0, True))
+        rows = report["files"][0]["functions"]
+        self.assertEqual([(row["name"], row["status"], row["stub"], row["symbol"]) for row in rows],
+                         [("bad", "blocked", True, "port_bad"),
+                          ("other", "blocked", True, "port_other")])
+        self.assertIn("requires unsupported helper bad", rows[1]["reason"])
+        code = (self.root / "blood-port/port/port.blood").read_text()
+        self.assertEqual(code.count("assert(false) // TODO(Mnemo):"), 2)
+        self.assertIn("pub fn port_bad() -> i32", code)
+        self.assertIn("pub fn port_other() -> i32", code)
+        self.assertIn("TODO(Mnemo): app.rs:1 bad was not translated:", code)
+        self.assertNotIn("@export", code)
+
+    def test_duplicate_source_names_get_distinct_stub_symbols(self):
+        (self.root / "dup.py").write_text("def f(x): return x\n"
+                                          "def f(x): return x + 1\n")
+        report = self.cli("translate", "dup.py", status=2)
+        rows = report["files"][0]["functions"]
+        self.assertEqual([row["symbol"] for row in rows], ["port_f", "port_f_stub_2"])
+        code = (self.root / "blood-port/port/port.blood").read_text()
+        self.assertIn("pub fn port_f() -> i32", code)
+        self.assertIn("pub fn port_f_stub_2() -> i32", code)
+        self.assertEqual(code.count("assert(false)"), 2)
+
+    def test_partial_package_keeps_good_code_and_strict_controls_exit(self):
+        source = ("pub fn good(x: i32) -> i32 { x + 1 }\n"
+                  "pub fn gap(x: i32) -> i32 { missing(x) }\n")
+        (self.root / "mix.rs").write_text(source)
+        loose = self.cli("translate", "mix.rs", "partial")
+        self.assertEqual((loose["emitted"], loose["blocked"], loose["exports"], loose["partial"]),
+                         (1, 1, 1, True))
+        code = (self.root / "partial/port/port.blood").read_text()
+        self.assertIn('@export("port_good")', code)
+        self.assertIn("pub fn port_gap() -> i32", code)
+        self.assertNotIn('@export("port_gap")', code)
+        self.assertIn("assert(false) // TODO(Mnemo):", code)
+        strict = self.cli("translate", "mix.rs", "strict", "--strict", status=2)
+        self.assertTrue(strict["partial"])
+        self.assertEqual(strict["emitted"], loose["emitted"])
+        self.assertEqual((self.root / "strict/port/port.blood").read_text(), code)
+        plain = subprocess.run([CLI, "translate", "mix.rs", "explain"], cwd=self.root,
+                               capture_output=True, text=True, timeout=180)
+        self.assertEqual(plain.returncode, 0, plain.stderr)
+        self.assertIn("gap", plain.stdout)
+        self.assertIn("Unverified", plain.stdout)
+
+    def test_skipped_rust_structs_and_enums_are_reported_and_partial(self):
+        (self.root / "shapes.rs").write_text("pub struct Point { x: i32 }\n"
+                                             "pub enum Kind { A, B }\n"
+                                             "pub fn okay(x: i32) -> i32 { x + 1 }\n")
+        report = self.cli("translate", "shapes.rs", "shapes")
+        self.assertEqual((report["status"], report["emitted"], report["blocked"],
+                          report["skipped"], report["exports"], report["partial"]),
+                         ("emitted", 1, 0, 2, 1, True))
+        self.assertEqual([(item["kind"], item["name"], item["line"], item["reason"])
+                          for item in report["files"][0]["skipped"]], [
+            ("struct", "Point", 1, "unsupported Rust struct"),
+            ("enum", "Kind", 2, "unsupported Rust enum"),
+        ])
+        code = (self.root / "shapes/port/port.blood").read_text()
+        self.assertIn("pub fn port_okay(", code)
+        self.assertNotIn("Point", code)
+        self.assertNotIn("assert(false)", code)
+        strict = self.cli("translate", "shapes.rs", "strict", "--strict", status=2)
+        self.assertTrue(strict["partial"])
+        self.assertEqual(strict["skipped"], 2)
+
+    @unittest.skipUnless(BLOOD, "requires Blood on PATH or set BLOOD to its executable")
+    def test_partial_and_stub_packages_pass_blood_check(self):
+        cases = {
+            "mixed": ("pub fn good(x: i32) -> i32 { x + 1 }\n"
+                      "pub fn gap(x: i32) -> i32 { missing(x) }\n", 0),
+            "stubs": ("pub fn bad(x: i32) -> i32 { missing(x) }\n"
+                      "pub fn other(x: i32) -> i32 { bad(x) + 1 }\n", 2),
+        }
+        for name, (source, code) in cases.items():
+            with self.subTest(name=name):
+                (self.root / f"{name}.rs").write_text(source)
+                self.cli("translate", f"{name}.rs", name, status=code)
+                result = subprocess.run([BLOOD, "check"], cwd=self.root / name / "port",
+                                        capture_output=True, text=True, timeout=180)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_go_emits_a_real_draft_and_never_runs_the_workload_twice(self):
         text = ("def charge(x): return x * x + 1\n"
