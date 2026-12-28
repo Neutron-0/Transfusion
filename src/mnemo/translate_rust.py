@@ -14,6 +14,10 @@ _SCALARS = {"i32", "u32", "i64", "u64", "f64", "bool"}
 _INERT = {"allow", "warn", "deny", "forbid", "inline", "cold", "doc", "must_use", "deprecated"}
 _LIMITS = {**_NARROW, **{f"i{n}": (-(1 << (n - 1)), (1 << (n - 1)) - 1) for n in (32, 64)},
            **{f"u{n}": (0, (1 << n) - 1) for n in (32, 64)}}
+_ASSERT_MACROS = {"assert", "assert_eq", "assert_ne",
+                  "debug_assert", "debug_assert_eq", "debug_assert_ne"}
+_TRAP_MACROS = {"panic", "todo", "unreachable", "unimplemented"}
+_MACROS = _ASSERT_MACROS | _TRAP_MACROS | {"matches", "dbg"}
 
 
 class _Item(NamedTuple):
@@ -234,6 +238,29 @@ def _call(name: str, *args: ast.expr) -> ast.Call:
     return ast.Call(_builtin(name), list(args), [])
 
 
+def _macro_name(path: list[str]) -> str | None:
+    if len(path) == 1 or len(path) == 2 and path[0] in {"std", "core"}:
+        return path[-1]
+    return None
+
+
+def _trap(message: str | None = None) -> ast.Call:
+    call = _call("__trap")
+    if message:
+        call.mnemo_message = message
+    return call
+
+
+def _is_trap(value: ast.expr) -> bool:
+    return (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+            and getattr(value.func, "builtin", False) and value.func.id == "__trap")
+
+
+def _is_dbg(value: ast.expr) -> bool:
+    return (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+            and getattr(value.func, "builtin", False) and value.func.id == "dbg")
+
+
 class _Rust(Cursor):
     def __init__(self, tokens: list[Token], module: tuple[str, ...], constants, results):
         super().__init__(tokens, "rust")
@@ -346,6 +373,8 @@ class _Rust(Cursor):
         for i, node in enumerate(body):
             final = tail and i == len(body) - 1
             if isinstance(node, ast.Expr):
+                if getattr(node, "discard", False):
+                    continue
                 if not final:
                     raise self.error("discarded Rust value expression")
                 body[i] = ast.Return(node.value)
@@ -417,6 +446,9 @@ class _Rust(Cursor):
         setup = []
         if self.accept(";"):
             return []
+        macro = self._macro_ahead()
+        if macro is not None and _macro_name(macro) in _ASSERT_MACROS:
+            return self._assert_statement(macro)
         if self.accept("let"):
             mutable = self.accept("mut")
             local = self.identifier()
@@ -458,6 +490,14 @@ class _Rust(Cursor):
                 return [*setup, ast.Assign([target], value)]
             return [*setup, ast.AugAssign(target, ASSIGN[op](), value)]
         value = self._rhs(setup)
+        if self.accept(";"):
+            if _is_trap(value):
+                return [*setup, self._trap_statement(value)]
+            if _is_dbg(value):
+                expr = ast.Expr(value)
+                expr.discard = True
+                return [*setup, expr]
+            raise self.error("discarded Rust value expression")
         if self.peek() not in {"", "}"}:
             raise self.error("expected a Rust tail value or return statement")
         return [*setup, ast.Expr(value)]
@@ -524,22 +564,153 @@ class _Rust(Cursor):
             raise self.error(f"expected a literal or known {kind} constant in Rust match")
         return const[1]
 
-    def _pattern(self, subject: ast.Name, kind: str) -> ast.expr:
+    def _pattern(self, subject: ast.Name, kind: str, stops=("|", "=>")) -> ast.expr:
         lower = None if self.peek() in {"..", "..="} else self._bound(kind)
         if self.peek() not in {"..", "..="}:
             return ast.Compare(subject, [ast.Eq()], [ast.Constant(lower)])
         inclusive = self.take() == "..="
+        if lower is None and not inclusive and self.peek() in stops:
+            return ast.Constant(True)
         if kind == "bool":
             raise self.error("boolean Rust match ranges are unsupported")
         tests = []
         if lower is not None:
             tests.append(ast.Compare(subject, [ast.GtE()], [ast.Constant(lower)]))
-        if inclusive or lower is None or self.peek() not in {"|", "=>"}:
+        if inclusive or lower is None or self.peek() not in stops:
             upper = self._bound(kind)
             if lower is not None and (lower > upper or lower == upper and not inclusive):
                 raise self.error("empty Rust match range")
             tests.append(ast.Compare(subject, [ast.LtE() if inclusive else ast.Lt()], [ast.Constant(upper)]))
         return tests[0] if len(tests) == 1 else ast.BoolOp(ast.And(), tests)
+
+    def _macro_ahead(self) -> list[str] | None:
+        tokens = self.tokens
+        i = self.i
+        if i >= len(tokens) or not tokens[i].text.isidentifier():
+            return None
+        path = [tokens[i].text]
+        i += 1
+        while i + 1 < len(tokens) and tokens[i].text == "::" and tokens[i + 1].text.isidentifier():
+            path.append(tokens[i + 1].text)
+            i += 2
+        return path if i < len(tokens) and tokens[i].text == "!" else None
+
+    def _take_macro_path(self, path: list[str]) -> None:
+        for i, part in enumerate(path):
+            if i:
+                self.take("::")
+            self.take(part)
+
+    def _macro_open(self) -> str:
+        opener = self.take()
+        if opener not in {"(", "[", "{"}:
+            raise self.error("expected a Rust macro delimiter")
+        return {"(": ")", "[": "]", "{": "}"}[opener]
+
+    def _literal_message(self, closer: str, macro: str, leading_comma: bool) -> str | None:
+        if leading_comma:
+            if not self.accept(","):
+                return None
+            if self.peek() == closer:
+                return None
+        elif self.peek() == closer:
+            return None
+        token = self.peek()
+        if not (len(token) >= 2 and token.startswith('"') and token.endswith('"')):
+            raise self.error(f"Rust {macro}! message must be a single string literal")
+        self.take()
+        if self.accept(",") and self.peek() != closer:
+            raise self.error(f"Rust {macro}! formatted message arguments are unsupported")
+        if self.peek() != closer:
+            raise self.error(f"expected '{closer}' after Rust {macro}! message")
+        return token[1:-1]
+
+    def _assert_statement(self, path: list[str]) -> list[ast.stmt]:
+        name = _macro_name(path)
+        self._take_macro_path(path)
+        self.take("!")
+        closer = self._macro_open()
+        setup: list[ast.stmt] = []
+        if name in {"assert", "debug_assert"}:
+            test = self._rhs(setup)
+        else:
+            left = self._rhs(setup)
+            self.take(",")
+            right = self._rhs(setup)
+            test = ast.Compare(left, [ast.Eq() if name.endswith("_eq") else ast.NotEq()], [right])
+        message = self._literal_message(closer, name, True)
+        self.take(closer)
+        self.end()
+        node = ast.Assert(test=test, msg=None)
+        if message:
+            node.mnemo_message = message
+        return [*setup, node]
+
+    def _matches_macro(self, closer: str, start: int) -> ast.expr:
+        setup = self.rhs_setup if start == self.rhs_start else None
+        subject = self.expr()
+        kind = self._kind(subject)
+        if kind != "bool" and kind not in _LIMITS:
+            raise self.error("Rust matches! requires a known integer or boolean subject type")
+        if not isinstance(subject, ast.Name):
+            if setup is None:
+                raise self.error("bind this nested Rust matches! subject to a local first")
+            name = self._bind("_", False)
+            setup.append(ast.Assign([ast.Name(name, ast.Store())], subject))
+            subject = ast.Name(name, ast.Load())
+        self.take(",")
+        self.accept("|")
+        stops = ("|", ",", closer)
+        wildcard = self.accept("_")
+        patterns = [] if wildcard else [self._pattern(subject, kind, stops)]
+        while self.accept("|"):
+            if self.accept("_"):
+                wildcard = True
+            else:
+                patterns.append(self._pattern(subject, kind, stops))
+        if self.accept(","):
+            pass
+        self.take(closer)
+        if wildcard:
+            return ast.Constant(True)
+        return patterns[0] if len(patterns) == 1 else ast.BoolOp(ast.Or(), patterns)
+
+    def _dbg_macro(self, closer: str) -> ast.expr:
+        if self.peek() == closer:
+            raise self.error("Rust dbg! expects one expression")
+        value = self.expr()
+        if self.accept(",") and self.peek() != closer:
+            raise self.error("Rust dbg! supports only one expression")
+        if self.peek() != closer:
+            raise self.error(f"expected '{closer}' after Rust dbg! expression")
+        self.take(closer)
+        return _call("dbg", value)
+
+    def _trap_macro(self, name: str, closer: str) -> ast.expr:
+        message = self._literal_message(closer, name, False)
+        self.take(closer)
+        return _trap(message)
+
+    def _macro(self, path: list[str], start: int) -> ast.expr:
+        self.take("!")
+        name = _macro_name(path)
+        if name not in _MACROS:
+            raise self.error(f"unsupported Rust macro {'::'.join(path)}!")
+        if name in _ASSERT_MACROS:
+            raise self.error(f"Rust {name}! is only supported as a statement")
+        closer = self._macro_open()
+        if name == "matches":
+            return self._matches_macro(closer, start)
+        if name == "dbg":
+            return self._dbg_macro(closer)
+        return self._trap_macro(name, closer)
+
+    def _trap_statement(self, value: ast.Call) -> ast.Assert:
+        node = ast.Assert(test=ast.Constant(False), msg=None)
+        message = getattr(value, "mnemo_message", None)
+        if message:
+            node.mnemo_message = message
+        return node
 
     def _match(self) -> ast.expr:
         setup = self.rhs_setup if self.i == self.rhs_start else None
@@ -740,11 +911,12 @@ class _Rust(Cursor):
                 raise self.error("dereference the borrowed byte exactly once per reference")
             return ast.Name(name, ast.Load())
         if self.peek().isidentifier() and self.peek() not in {"true", "false"}:
+            start = self.i
             path = [self.identifier()]
             while self.accept("::"):
                 path.append(self.identifier())
             if self.peek() == "!":
-                raise self.error(f"unsupported Rust macro {'::'.join(path)}!")
+                return self._macro(path, start)
             if self.peek() == "(":
                 if len(path) == 1 and any(path[0] in scope for scope in self.scopes):
                     raise self.error("cannot call a local Rust binding")

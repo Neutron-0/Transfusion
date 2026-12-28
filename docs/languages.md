@@ -124,6 +124,21 @@ pub fn discount(n: i32) -> i32 {
 Give each arm a single expression. End with `_` or cover both boolean values.
 Guards and destructuring patterns need a manual port.
 
+The scalar macro subset also translates without running Rust:
+
+* `assert!`, `assert_eq!`, `assert_ne!` and their `debug_assert*` forms become
+  Blood assertions. `debug_assert*` stays enabled in the port.
+* `matches!` accepts the same integer and boolean patterns as `match`:
+  literals, alternatives, ranges and `_`.
+* `dbg!` maps to Blood `dbg` and returns its scalar argument. Statement use is
+  allowed.
+* `panic!`, `todo!`, `unreachable!` and `unimplemented!` become trapping Blood
+  assertions, in statement or expression position.
+
+A single string literal message is kept as a comment. Formatted messages with
+extra arguments and other macros such as `println!` or `vec!` are refused with a
+reason instead of being guessed.
+
 ## Go to Blood
 
 Use package main with individually typed int32 parameters. The original uses cgo. The generated Go caller returns a value and an error so a trap stays distinguishable from a valid zero.

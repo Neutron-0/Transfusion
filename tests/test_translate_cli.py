@@ -116,6 +116,52 @@ class TranslateCLI(unittest.TestCase):
         self.assertTrue(strict["partial"])
         self.assertEqual(strict["skipped"], 2)
 
+    def test_rust_macro_subset_translates_completely(self):
+        source = 'const LIMIT: i32 = 5;\n' \
+                 'pub fn checked(x: i32) -> i32 {\n' \
+                 '    assert!(x > 0, "positive");\n' \
+                 '    debug_assert_ne!(x, 0);\n' \
+                 '    assert_eq!(matches!(x, 1 | 2..=LIMIT), x <= LIMIT);\n' \
+                 '    dbg!(x + 1)\n' \
+                 '}\n' \
+                 'pub fn halt(x: i32) -> i32 {\n' \
+                 '    if x < 0 { panic!("negative") } else { x }\n' \
+                 '}\n'
+        (self.root / "macros.rs").write_text(source)
+        report = self.cli("translate", "macros.rs", "macros", "--strict")
+        self.assertEqual((report["status"], report["emitted"], report["blocked"],
+                          report["skipped"], report["exports"], report["partial"]),
+                         ("emitted", 2, 0, 0, 2, False))
+        code = (self.root / "macros/port/port.blood").read_text()
+        self.assertIn('assert((v_x > 0i32)) // positive', code)
+        self.assertIn("assert((v_x != 0i32))", code)
+        self.assertIn("dbg((v_x + 1i32))", code)
+        self.assertIn("assert(false) // negative", code)
+        self.assertIn('@export("port_checked")', code)
+        self.assertIn('@export("port_halt")', code)
+
+    @unittest.skipUnless(BLOOD, "requires Blood on PATH or set BLOOD to its executable")
+    def test_macro_package_passes_blood_check(self):
+        source = ('pub fn checked(x: i32) -> i32 {\n'
+                  '    assert!(x > 0, "positive");\n'
+                  '    debug_assert!(x < 100);\n'
+                  '    assert_ne!(x, 7);\n'
+                  '    debug_assert_eq!(x, x);\n'
+                  '    let ok = matches!(x, 1 | 2..=5);\n'
+                  '    dbg!(ok);\n'
+                  '    dbg!(x + 1)\n'
+                  '}\n'
+                  'pub fn halt(x: i32) -> i32 { if x < 0 { todo!() } else { x } }\n'
+                  'pub fn stop(x: i32) -> i32 { if x < 0 { unreachable!(); } x }\n'
+                  'pub fn missing(x: i32) -> i32 { if x < 0 { unimplemented!() } else { x } }\n')
+        (self.root / "macros.rs").write_text(source)
+        report = self.cli("translate", "macros.rs", "macros", "--strict")
+        self.assertEqual((report["emitted"], report["blocked"], report["partial"]),
+                         (4, 0, False))
+        result = subprocess.run([BLOOD, "check"], cwd=self.root / "macros/port",
+                                capture_output=True, text=True, timeout=180)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     @unittest.skipUnless(BLOOD, "requires Blood on PATH or set BLOOD to its executable")
     def test_partial_and_stub_packages_pass_blood_check(self):
         cases = {

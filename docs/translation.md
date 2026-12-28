@@ -262,7 +262,7 @@ finite numbers with magnitude at most 2⁵³ − 1 and byte values from 0 to 255
 | JavaScript | Named exports, integer parameters, byte loops | Async functions, dynamic property calls |
 | TypeScript | `number` parameters use `i32`, `boolean`, `Uint8Array` | Union parameters, generic functions |
 | Go | `int` uses `i64`, `[]byte`, `range` | Maps, multiple return values |
-| Rust | Fixed-width numbers, `&[u8]` iterators, [scalar matches](languages.md#rust-to-blood) | Generic functions, mutable slices |
+| Rust | Fixed-width numbers, `&[u8]` iterators, [scalar matches and macros](languages.md#rust-to-blood) | Generic functions, mutable slices, formatted macro messages, `println!`, `vec!` |
 | C | Counted loops over a `const uint8_t *` followed by its `size_t` length | Mutable pointers, conditional compilation inside a body |
 | C++ | Free functions, fixed-width scalars, guarded reads from const byte slices | Overloads, default arguments |
 

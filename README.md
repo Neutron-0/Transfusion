@@ -89,7 +89,7 @@ Pass a file, directory or `Cargo.toml`. Select a function and its helpers with `
 | --- | --- |
 | Python | Unicode strings, integer lists, loops and local helpers |
 | JavaScript, TypeScript | Arithmetic, branches, byte reductions and named imports |
-| Rust, Go | Fixed-width scalars, slice reads, loops and local functions |
+| Rust, Go | Fixed-width scalars, slice reads, loops, local functions and Rust scalar macros |
 | C, C++ | Free functions, typed locals and counted loops |
 | Any executable | Compare stdin, stdout, errors and declared file effects |
 

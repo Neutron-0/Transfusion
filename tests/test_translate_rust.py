@@ -456,6 +456,192 @@ fn call(p: Point) -> i32 { 0 }
         plain = parse("pub struct Point { x: i32 }\nfn ok() -> i32 { 1 }", "lib.rs")
         self.assertEqual([f.name for f in plain], ["ok"])
 
+    def test_assert_macros_become_blood_assertions(self):
+        fn = self.one("""pub fn limits(x: i32, y: i32, flag: bool) -> i32 {
+            assert!(x > 0, "x must be positive");
+            assert!(x > 0,);
+            assert_eq!(x, y + 1);
+            assert_ne!(flag, false, "flag");
+            debug_assert!(flag || x < 100);
+            debug_assert_eq!(x, x);
+            debug_assert_ne!(x, 0);
+            x
+        }""")
+        self.assertBody(fn, """assert x > 0
+assert x > 0
+assert x == y + 1
+assert flag != False
+assert flag or x < 100
+assert x == x
+assert x != 0
+return x""")
+        code = emit(fn, {}, {"limits": "limits"}, "rust")
+        self.assertIn("assert((v_x > 0i32)) // x must be positive", code)
+        self.assertIn("assert((v_flag != false)) // flag", code)
+        self.assertEqual(code.count("assert("), 7)
+        self.assertNotIn("@export", code)
+
+    def test_trap_macros_become_trapping_blood_statements_and_expressions(self):
+        for macro, message in (("panic", '!("stop")'), ("todo", "!()"),
+                               ("unreachable", '!("stop")'), ("unimplemented", "!()")):
+            with self.subTest(macro=macro):
+                stated = self.one(f"""fn f(x: i32) -> i32 {{
+                    if x < 0 {{ {macro}{message}; }}
+                    x
+                }}""")
+                self.assertBody(stated, "if x < 0:\n    assert False\nreturn x")
+                code = emit(stated, {}, {"f": "f"}, "rust")
+                self.assertIn("assert(false)", code)
+                if '"stop"' in message:
+                    self.assertIn("assert(false) // stop", code)
+                tail = self.one(f"""fn g(x: i32) -> i32 {{
+                    if x < 0 {{ {macro}{message} }} else {{ x }}
+                }}""")
+                self.assertBody(tail, """if x < 0:
+    return __trap()
+else:
+    return x""")
+                tail_code = emit(tail, {}, {"g": "g"}, "rust")
+                self.assertIn("assert(false)", tail_code)
+                self.assertIn("return (if true", tail_code)
+        only = self.one('fn halt() -> i32 { panic!("stop"); }')
+        self.assertEqual(emit(only, {}, {"halt": "halt"}, "rust").count("assert(false) // stop"), 1)
+        both = self.one('fn pick(x: bool) -> bool { if x { todo!() } else { unimplemented!() } }')
+        self.assertEqual(emit(both, {}, {"pick": "pick"}, "rust").count("assert(false)"), 2)
+
+    def test_matches_macro_uses_scalar_patterns_and_single_evaluation(self):
+        kinds, many, ranges, any, byte, flag = parse("""
+            const LIMIT: i32 = 5;
+            fn kinds(x: i32) -> bool { matches!(x, 1 | 2 | 3..=LIMIT) }
+            fn many(x: i32) -> bool { matches!(x, ..=0 | 20..) }
+            fn ranges(x: i32) -> bool { matches!(x, 0..5 | -3..=-1 | 9) }
+            fn any(x: i32) -> bool { matches!(x, _ | 7) }
+            fn byte(xs: &[u8]) -> bool { matches!(xs[0], b'a'..=b'z' | b'0'..=b'9') }
+            fn flag(b: bool) -> bool { matches!(b, true) }
+        """, "lib.rs")
+        for fn in (kinds, many, ranges, any, byte, flag):
+            self.assertFalse(fn.reason, fn.reason)
+        self.assertBody(kinds, "return x == 1 or x == 2 or (x >= 3 and x <= 5)")
+        self.assertBody(many, "return x <= 0 or x >= 20")
+        self.assertBody(any, "return True")
+        self.assertBody(flag, "return b == True")
+        ranges_code = emit(ranges, {}, {"ranges": "ranges"}, "rust")
+        for text in ("v_x >= 0i32", "v_x < 5i32", "v_x >= -3i32", "v_x <= -1i32", "v_x == 9i32"):
+            self.assertIn(text, ranges_code)
+        byte_code = emit(byte, {}, {"byte": "byte"}, "rust")
+        for text in (">= 97i32", "<= 122i32", ">= 48i32", "<= 57i32"):
+            self.assertIn(text, byte_code)
+        computed, bucket = parse("""
+            fn computed(x: i32) -> bool { matches!(bucket(x), 1 | 2..=4) }
+            fn bucket(x: i32) -> i32 { 100 / x }
+        """, "lib.rs")
+        self.assertFalse(computed.reason, computed.reason)
+        code = emit(computed, {"bucket": bucket}, {"computed": "computed", "bucket": "bucket"}, "rust")
+        self.assertEqual(code.count("bucket("), 1)
+        self.assertIn("let v___", code)
+        self.assertIn(">= 2i32", code)
+        self.assertIn("<= 4i32", code)
+        path = self.one("fn path(x: i32) -> bool { std::matches!(x, 1) }")
+        self.assertBody(path, "return x == 1")
+        asserted = self.one("""fn checked(x: i32) -> i32 {
+            assert!(matches!(x + 1, 2..=4), "range");
+            assert_eq!(matches!(x + 1, 1 | 2), x <= 2);
+            x
+        }""")
+        self.assertFalse(asserted.reason, asserted.reason)
+        checked = emit(asserted, {}, {"checked": "checked"}, "rust")
+        self.assertEqual(checked.count("(v_x + 1i32)"), 2)
+        self.assertEqual(checked.count("assert("), 2)
+        self.assertEqual(checked.count("let v___"), 2)
+        self.assertIn(') // range', checked)
+        self.assertIn("== 1i32", checked)
+        self.assertIn("== 2i32", checked)
+        self.assertIn("v_x <= 2i32", checked)
+
+    def test_dbg_macro_returns_the_value_and_allows_statement_use(self):
+        fn = self.one("""fn shout(x: i32) -> i32 {
+            dbg!(x + 1);
+            let y = dbg!(x * 2);
+            dbg!(y,)
+        }""")
+        self.assertBody(fn, """dbg(x + 1)
+y = dbg(x * 2)
+return dbg(y)""")
+        code = emit(fn, {}, {"shout": "shout"}, "rust")
+        self.assertEqual(code.count("dbg("), 3)
+        self.assertIn("let v_y: i32 = dbg((v_x * 2i32))", code)
+        self.assertIn("return dbg(v_y)", code)
+        inferred = self.one("fn wide(x: u64) -> u64 { dbg!(x + 1) }")
+        wide = emit(inferred, {}, {"wide": "wide"}, "rust")
+        self.assertIn("dbg((v_x + 1u64))", wide)
+        path = self.one("fn path(x: i32) -> i32 { core::dbg!(x) }")
+        self.assertIn("return dbg(v_x)", emit(path, {}, {"path": "path"}, "rust"))
+
+    def test_macros_work_in_loops_branches_and_with_other_delimiters(self):
+        fn = self.one("""fn scan(limit: i32) -> i32 {
+            let mut i: i32 = 0;
+            while i < limit {
+                debug_assert!(i < 10, "bound");
+                if i == 3 { dbg!{i}; }
+                assert_ne!(i, 99);
+                i = i + 1;
+            }
+            if limit < 0 { panic!["negative"]; }
+            if matches!{i, 0 | 2..=5} { assert!{i % 2 == 0}; }
+            i
+        }""")
+        self.assertFalse(fn.reason, fn.reason)
+        code = emit(fn, {}, {"scan": "scan"}, "rust")
+        self.assertIn("while (v_i < v_limit)", code)
+        self.assertIn('assert((v_i < 10i32)) // bound', code)
+        self.assertIn("if (v_i == 3i32)", code)
+        self.assertIn("dbg(v_i)", code)
+        self.assertIn("assert((v_i != 99i32))", code)
+        self.assertIn('assert(false) // negative', code)
+        self.assertIn("if ((v_i == 0i32) || ((v_i >= 2i32) && (v_i <= 5i32)))", code)
+        self.assertIn("assert(((v_i % 2i32) == 0i32))", code)
+        self.assertEqual(code.count("assert("), 4)
+        self.assertIn("return v_i", code)
+
+    def test_macro_refusals_are_local_and_descriptive(self):
+        bad_bodies = (
+            'println!("{}", x); x',
+            'report!(); x',
+            'vec![1]; x',
+            'let y = assert!(x > 0); x',
+            'assert!(x > 0, "x={}", x); x',
+            'assert!(x > 0, 1); x',
+            'assert!(x > 0, "ok" x); x',
+            'assert! x > 0; x',
+            'let y = assert_eq!(x, x); x',
+            'panic!("bad {}", x)',
+            'panic!(1)',
+            'panic!("x", x)',
+            'todo!("todo", x)',
+            'dbg!()',
+            'dbg!(x, x)',
+            'dbg!(x, x,)',
+            'matches!(x)',
+            'matches!(x, 1, 2)',
+            'matches!(y, 1)',
+            'x > 0 && matches!(x + 1, 2..=4)',
+            'matches!(x, 4..2)',
+        )
+        for body in bad_bodies:
+            with self.subTest(body=body):
+                bad, good = parse(f"""fn bad(x: i32) -> i32 {{ {body} }}
+                    fn good() -> i32 {{ 7 }}""", "lib.rs")
+                self.assertTrue(bad.reason, body)
+                self.assertEqual(bad.body, [])
+                self.assertBody(good, "return 7")
+        for body in ("matches!(f, 1)", "matches!(b, 1)"):
+            with self.subTest(body=body):
+                bad, = parse(f"fn bad(f: f64, b: bool) -> bool {{ {body} }}", "lib.rs")
+                self.assertTrue(bad.reason, body)
+        for macro in ("println", "vec", "write", "foo::bar"):
+            bad, = parse(f'fn bad(x: i32) -> i32 {{ {macro}!(x); x }}', "lib.rs")
+            self.assertIn(f"unsupported Rust macro {macro}!", bad.reason)
+
     def test_reject_invalid_bindings_and_unsupported_operations(self):
         for body in ("let n = x; n += 2; n", "if x > 0 { let n = x; } n",
                      "break; x", "x.wrapping_add(2)", "let value = x; value(x)",

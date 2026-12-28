@@ -28,6 +28,10 @@ def block(lines):
     return "{\n" + indent("\n".join(lines), "    ") + "\n}" if lines else "{}"
 
 
+def comment_text(text):
+    return re.sub(r"[\x00-\x1f\x7f]+", " ", str(text)).strip()[:240]
+
+
 def integer(value, kind):
     width = int(kind[1:])
     low = -(1 << (width - 1)) if kind.startswith("i") else 0
@@ -162,7 +166,8 @@ class Emitter:
             return self.common([node.body, node.orelse])
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             name = node.func.id
-            if name in self.symbols and not getattr(node.func, "builtin", False):
+            builtin = getattr(node.func, "builtin", False)
+            if name in self.symbols and not builtin:
                 return self.symbols[name].result
             if name in SCALAR:
                 return name
@@ -172,7 +177,30 @@ class Emitter:
                 return self.common(node.args)
             if name == "len" and self.lang == "rust":
                 return "u64"
+            if name == "dbg" and builtin and len(node.args) == 1:
+                return self.hint(node.args[0])
         return None
+
+    @staticmethod
+    def is_trap(node):
+        return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and getattr(node.func, "builtin", False) and node.func.id == "__trap")
+
+    @staticmethod
+    def is_dbg(node):
+        return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and getattr(node.func, "builtin", False) and node.func.id == "dbg")
+
+    @staticmethod
+    def trap_statement(node):
+        message = comment_text(getattr(node, "mnemo_message", "") or "")
+        return "assert(false)" + (f" // {message}" if message else "")
+
+    def trap_value(self, node, kind):
+        require(kind in SCALAR, f"a trap cannot produce {kind}")
+        dummy = {"bool": "false", "f64": "0.0"}.get(kind, f"0{kind}")
+        return Value(f"(if true {block([self.trap_statement(node), dummy])} "
+                     f"else {{ {dummy} }})", kind)
 
     def common(self, nodes, expected=None, *, adding=False):
         hints = {self.hint(n) for n in nodes} - {None}
@@ -244,7 +272,8 @@ class Emitter:
         if isinstance(node, ast.BoolOp):
             return Value(self.logical(node, test=self.lang not in DYNAMIC), "bool")
         if isinstance(node, ast.IfExp):
-            kind = self.common([node.body, node.orelse], expected) or self.default
+            kind = (self.common([node.body, node.orelse], expected)
+                    or (expected if expected in SCALAR else self.default))
             yes, no = (self.expr(side, kind).code for side in (node.body, node.orelse))
             require(kind in SCALAR, "conditional expressions must return scalar values")
             return Value(f"(if {self.condition(node.test)} {{ {yes} }} else {{ {no} }})", kind)
@@ -293,6 +322,8 @@ class Emitter:
         return convert(index, "u64").code
 
     def condition(self, node):
+        if self.is_trap(node):
+            return self.trap_value(node, "bool").code
         if isinstance(node, ast.BoolOp):
             return self.logical(node, test=True)
         value = self.expr(node)
@@ -412,6 +443,18 @@ class Emitter:
         name, args = node.func.id, node.args
         builtin = getattr(node.func, "builtin", False)
         require(builtin or name not in self.env, f"local {name!r} shadows a function")
+        if builtin and name == "__trap":
+            require(not args, "a trap takes no arguments")
+            return self.trap_value(node, expected if expected in SCALAR else self.default)
+        if builtin and name == "dbg":
+            require(self.lang == "rust", f"unknown helper {name!r}")
+            require(len(args) == 1, "dbg! expects one expression")
+            hint = self.hint(args[0])
+            target = hint if hint in SCALAR else (expected if expected in SCALAR else None)
+            argument = self.expr(args[0], target)
+            require(argument.kind in SCALAR or argument.kind == "char",
+                    "dbg! expects a scalar value")
+            return Value(f"dbg({argument.code})", argument.kind)
         if name in self.symbols and not builtin:
             callee = self.symbols[name]
             require(not callee.reason, f"cannot call {name!r}: {callee.reason}")
@@ -532,6 +575,20 @@ class Emitter:
     def statement(self, node):
         if self.lang == "python" and (vector := vector_statement(self, node)) is not None:
             return vector, False
+        if isinstance(node, ast.Assert):
+            line = f"assert({self.condition(node.test)})"
+            message = comment_text(getattr(node, "mnemo_message", "") or "")
+            if message:
+                line += f" // {message}"
+            always_stops = (isinstance(node.test, ast.Constant) and node.test.value is False
+                            or self.is_trap(node.test))
+            return [line], always_stops
+        if isinstance(node, ast.Expr):
+            if self.is_trap(node.value):
+                return [self.trap_statement(node.value)], True
+            if self.is_dbg(node.value):
+                return [self.call(node.value, None).code], False
+            raise Problem(f"unsupported statement {type(node).__name__}")
         if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
             return self.assignment(node), False
         if isinstance(node, ast.Return):

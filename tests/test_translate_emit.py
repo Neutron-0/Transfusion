@@ -168,6 +168,36 @@ class Emit(unittest.TestCase):
         with self.assertRaisesRegex(Problem, "expected u32"):
             render("a = 2\nb = i32(1)\na = b\nreturn a", [], "u32", "rust")
 
+    def test_assert_trap_and_dbg_builtins(self):
+        code = render("assert x > 0\nreturn x", language="rust")
+        self.assertIn("assert((v_x > 0i32))", code)
+        halted = ast.Assert(test=ast.Constant(False), msg=None)
+        halted.mnemo_message = "stop\nnow"
+        fn = Function("halt", [], "i32", [halted], 1)
+        code = emit(fn, {}, {"halt": "halt"}, "rust")
+        self.assertIn("assert(false) // stop now", code)
+        self.assertNotIn("return", code)
+        trap = ast.Call(ast.Name("__trap", ast.Load()), [], [])
+        trap.func.builtin = True
+        branch = ast.If(ast.Name("x", ast.Load()),
+                        [ast.Return(trap)], [ast.Return(ast.Constant(1))])
+        fn = Function("pick", [("x", "bool")], "i32", [branch], 1)
+        code = emit(fn, {}, {"pick": "pick"}, "rust")
+        self.assertEqual(code.count("assert(false)"), 1)
+        self.assertIn("return (if true", code)
+        self.assertIn("0i32", code)
+        dbg = ast.Call(ast.Name("dbg", ast.Load()), [ast.Constant(1)], [])
+        dbg.func.builtin = True
+        fn = Function("show", [], "u64", [ast.Return(dbg)], 1)
+        code = emit(fn, {}, {"show": "show"}, "rust")
+        self.assertIn("return dbg(1u64)", code)
+        func = ast.Name("dbg", ast.Load())
+        func.builtin = True
+        bad = ast.Call(func, [ast.Name("x", ast.Load())] * 2, [])
+        with self.assertRaisesRegex(Problem, "dbg! expects one expression"):
+            emit(Function("show", [("x", "i32")], "i32", [ast.Return(bad)], 1),
+                 {}, {"show": "show"}, "rust")
+
     def test_refuses_unsupported_constructs(self):
         for body in ["return unknown(x)", "return (x**2)", "return x.real", "return [x]",
                      "x += 1\nprint(x)\nreturn x", "break", "continue",
