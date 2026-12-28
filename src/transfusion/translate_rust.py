@@ -450,6 +450,48 @@ class _Rust(Cursor):
         if macro is not None and _macro_name(macro) in _ASSERT_MACROS:
             return self._assert_statement(macro)
         if self.accept("let"):
+            if self.accept("("):
+                bindings = []
+                while True:
+                    mut = self.accept("mut")
+                    bindings.append((self.identifier(), mut))
+                    if not self.accept(","):
+                        break
+                self.take(")")
+                kinds = None
+                if self.accept(":"):
+                    self.take("(")
+                    kinds = [_type(self)]
+                    while self.accept(","):
+                        kinds.append(_type(self))
+                    self.take(")")
+                    if len(kinds) != len(bindings):
+                        raise self.error("Rust tuple type arity mismatch")
+                self.take("=")
+                self.take("(")
+                values = [self._rhs(setup)]
+                while self.accept(","):
+                    values.append(self._rhs(setup))
+                self.take(")")
+                self.take(";")
+                if len(values) != len(bindings):
+                    raise self.error("Rust tuple destructuring arity mismatch")
+                temps = []
+                for idx, val in enumerate(values):
+                    tmp = self._fresh("tup")
+                    kind = kinds[idx] if kinds else self._kind(val)
+                    self.types[tmp] = kind
+                    t_name = ast.Name(tmp, ast.Store())
+                    setup.append(ast.AnnAssign(t_name, ast.Name(kind, ast.Load()), val, 1)
+                                 if kind else ast.Assign([t_name], val))
+                    temps.append((tmp, kind))
+                stmts = [*setup]
+                for (local, mut), (tmp, kind) in zip(bindings, temps):
+                    target = ast.Name(self._bind(local, mut), ast.Store())
+                    self.types[target.id] = kind
+                    stmts.append(ast.AnnAssign(target, ast.Name(kind, ast.Load()), ast.Name(tmp, ast.Load()), 1)
+                                 if kind else ast.Assign([target], ast.Name(tmp, ast.Load())))
+                return stmts
             mutable = self.accept("mut")
             local = self.identifier()
             kind = _type(self) if self.accept(":") else None

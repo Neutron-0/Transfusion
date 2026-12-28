@@ -144,6 +144,12 @@ def parser(machine=None):
                    description="Serve translate_source over stdio. No source execution, network or project edits.")
     a = command("demo", "save the self-contained Pixelmatch replay for a browser")
     a.add_argument("--out", type=Path, default=Path("transfusion-demo.html"))
+    a = command("http-compare", "compare GET/HEAD responses between two loopback HTTP ports")
+    a.add_argument("--original", required=True, type=int, help="loopback port of the original server")
+    a.add_argument("--candidate", required=True, type=int, help="loopback port of the candidate server")
+    a.add_argument("--path", action="append", required=True, dest="paths", help="plain route path, repeatable")
+    a.add_argument("--method", choices=["GET", "HEAD"], default="GET")
+    a.add_argument("--timeout", type=float, default=3.0)
     a = command("migrate", "inspect or migrate legacy .mnemo state and mnemo.json plans")
     a.add_argument("path", nargs="?", type=Path, default=Path("."))
     a.add_argument("--check", action="store_true", help="report legacy artifacts without copying")
@@ -275,6 +281,14 @@ def dispatch(a):
         require(not a.out.is_symlink() and a.out.read_bytes() == payload,
                 "destination differs, choose a new --out")
         return {"file": str(a.out.resolve())}, f"Open {a.out.resolve()} in a browser. Everything runs offline."
+    if a.action == "http-compare":
+        from .http_compare import compare_once
+        rows = [compare_once(a.original, a.candidate, a.method, p, a.timeout) for p in a.paths]
+        matched = all(r["matched"] for r in rows)
+        data = {"status": "matched" if matched else "mismatch", "results": rows}
+        lines = [f"{r['method']} {r['path']} · {'match' if r['matched'] else 'diff: ' + ','.join(r['differences'])}"
+                 for r in rows]
+        return data, "\n".join(lines)
     if a.action == "migrate":
         from .command import migrate_project
         data = migrate_project(a.path, check=a.check)

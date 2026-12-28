@@ -666,6 +666,23 @@ return dbg(y)""")
         self.assertIn("continue", code)
         self.assertIn("break", code)
 
+    def test_tuple_destructuring_swap_evaluates_simultaneously(self):
+        fn, = parse("""
+        pub fn fib_step(n: i32) -> i32 {
+            let (mut a, mut b): (i32, i32) = (0, 1);
+            for _ in 0..n {
+                let (na, nb) = (b, a + b);
+                a = na;
+                b = nb;
+            }
+            a
+        }
+        """, "lib.rs")
+        self.assertFalse(fn.reason, fn.reason)
+        code = emit(fn, {}, {"fib_step": "fib_step"}, "rust")
+        self.assertIn("let v_tup_1: i32 = 0i32", code)
+        self.assertIn("let v_na: i32 = v_tup_3", code)
+
 
 if __name__ == "__main__":
     unittest.main()
