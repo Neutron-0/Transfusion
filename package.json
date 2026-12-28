@@ -31,10 +31,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Neutron-0/mnemo.git"
+    "url": "git+https://github.com/Neutron-0/transfusion.git"
   },
-  "homepage": "https://github.com/Neutron-0/mnemo#readme",
+  "homepage": "https://github.com/Neutron-0/transfusion#readme",
   "bugs": {
-    "url": "https://github.com/Neutron-0/mnemo/issues"
+    "url": "https://github.com/Neutron-0/transfusion/issues"
   }
 }

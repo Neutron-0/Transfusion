@@ -26,7 +26,7 @@ Add `bin` to your `PATH` for interactive use (`$env:PATH = "$PWD\bin;$env:PATH"`
 
 ## Download tested packages
 
-Open [Migration checks](https://github.com/Neutron-0/mnemo/actions/workflows/ci.yml)
+Open [Migration checks](https://github.com/Neutron-0/transfusion/actions/workflows/ci.yml)
 and choose a successful push to `main`. In **Artifacts**, select `transfusion-`
 followed by that commit's full revision. GitHub requires sign-in for Actions downloads.
 Unpack the artifact into a fresh directory. It contains the wheel, Python source package,

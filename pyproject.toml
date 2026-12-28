@@ -14,9 +14,9 @@ authors = [{ name = "Neutron-0" }]
 keywords = ["blood", "transfusion", "migration", "differential-testing", "profiling", "wasm"]
 
 [project.urls]
-Repository = "https://github.com/Neutron-0/mnemo"
-Documentation = "https://github.com/Neutron-0/mnemo/tree/main/docs"
-Issues = "https://github.com/Neutron-0/mnemo/issues"
+Repository = "https://github.com/Neutron-0/transfusion"
+Documentation = "https://github.com/Neutron-0/transfusion/tree/main/docs"
+Issues = "https://github.com/Neutron-0/transfusion/issues"
 
 [project.scripts]
 transfusion = "transfusion.cli:main"

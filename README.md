@@ -13,7 +13,7 @@
 <p align="center"><strong>Translate. Verify. Measure.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/Neutron-0/mnemo/actions/workflows/ci.yml"><img src="https://github.com/Neutron-0/mnemo/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="Migration checks on main"></a>
+  <a href="https://github.com/Neutron-0/transfusion/actions/workflows/ci.yml"><img src="https://github.com/Neutron-0/transfusion/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="Migration checks on main"></a>
   <a href="docs/install.md"><img src="docs/assets/compiler.svg" alt="Tested with Blood 0.0.25"></a>
   <a href="evidence/upstream.tap"><img src="docs/assets/pixelmatch.svg" alt="Pixelmatch upstream suite, 26 of 26 on native and Wasm"></a>
   <a href="LICENSE"><img src="docs/assets/license.svg" alt="MIT license"></a>
@@ -62,7 +62,7 @@ On [17 functions from seven open-source projects](docs/evidence.md#automatic-tra
 Use [uv](https://github.com/astral-sh/uv) with Python 3.11+ on Windows, macOS, or Linux:
 
 ```sh
-uv tool install git+https://github.com/Neutron-0/mnemo.git
+uv tool install git+https://github.com/Neutron-0/transfusion.git
 transfusion doctor
 ```
 
@@ -192,4 +192,4 @@ Commands execute with your user permissions. Review recorded baselines for sensi
 
 Transfusion is released under the [MIT License](LICENSE). Bundled third-party sources, fonts, and upstream test inputs keep their own terms in [THIRD_PARTY.md](THIRD_PARTY.md). Project ancestry and design inspirations are documented in [CREDITS.md](CREDITS.md).
 
-[MIT](LICENSE) · [THIRD_PARTY.md](THIRD_PARTY.md) · [CREDITS.md](CREDITS.md) · [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/Neutron-0/mnemo/issues)
+[MIT](LICENSE) · [THIRD_PARTY.md](THIRD_PARTY.md) · [CREDITS.md](CREDITS.md) · [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/Neutron-0/transfusion/issues)
