@@ -1,0 +1,12 @@
+{
+  "python_source": "def square(x: int) -> int:\n    return x * x\n\nprint(square(int(input())))",
+  "translate_out": "1/1 function bodies emitted \u00b7 1 source files\nBlood   port\\port\nUnverified. Check trusted code before switching.\nReport  port\\translation.json\nVerify trusted source   transfusion verify port",
+  "blood_code": "// square.py:1\npub fn port_square(v_x: i32) -> i32 {\n    return (v_x * v_x)\n}\n\n// Input lines: 1 signed decimal integers. Output: one decimal integer.\npub fn main() fails { std.sys.IoError, std.io.TooLong, std.Malformed, std.Overflow } {\n    provide { std.sys.Host } {\n        let reader = std.io.StdinLineReader.new(std.io.Options.default())\n        let line = reader.next_line()? ?? \"\"\n        let value = std.num.parse_i32(line.trim())?\n        let answer = port_square(value)\n        std.sys.Stdio.write_out(\"$answer\\n\")?\n    }\n}",
+  "build_ok": "ok: check\nok: built main -> main",
+  "initial_cmp": "Matched 4 inputs (0 generated) \u00b7 command\nSampled agreement only. No claim for untested inputs or unobserved effects.",
+  "buggy_line": "return (v_x * v_x)  ->  return (v_x + v_x)",
+  "build_bug": "ok: check\nok: built main -> main",
+  "mismatch_out": "Mismatch \u00b7 command \u00b7 /stdout\nExpected 1, got 2\nReduced 1 \u2192 1 bytes \u00b7 regressions/a25ab533998038c2/tf-b8e59d1096403849.json",
+  "build_fix": "ok: check\nok: built main -> main",
+  "repaired_cmp": "Matched 4 inputs (0 generated) \u00b7 command\nSampled agreement only. No claim for untested inputs or unobserved effects."
+}

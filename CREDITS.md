@@ -12,6 +12,6 @@ Transfusion is released under the [MIT License](LICENSE). Bundled third-party co
 
 The following projects were studied independently during the Transfusion overhaul and are credited for architectural and presentation inspiration (without copying proprietary media or unverified claims):
 
-- **[Anomaly Blood](https://github.com/anomalyco/blood)** (MIT): Target language, compiler (`blood 0.0.25`), and visual/documentation clarity.
+- **[Anomaly Blood](https://github.com/anomalyco/blood)** (MIT): Target language, compiler (`blood 0.0.25`), and visual/documentation clarity. The official Blood introduction video (`https://github.com/user-attachments/assets/57507bdd-90f0-4909-9957-9301376fa681`) embedded remotely in `README.md` is an upstream asset hosted by Anomaly Blood; Transfusion does not own, modify, or mirror it.
 - **[cinderflaer/rust2blood](https://github.com/cinderflaer/rust2blood)** (MIT): Inspiration for visible TODO stubs, Rust iterator fusion adapters/terminals (`skip`, `take`, `product`), and small-integer boundary probe schedules.
 - **[cmdr-chara/blood-anything](https://github.com/cmdr-chara/blood-anything/tree/determination)**: Inspiration for loopback HTTP differential comparison (`http_compare.py`) and concise demonstration storytelling.
