@@ -268,6 +268,72 @@ def encode_with_ffmpeg(ffmpeg_cmd: list[str], frames_dir: Path, scenes: list[tup
     )
 
 
+def summary_still_html(data: dict[str, str]) -> str:
+    """Clean 4-panel 1280x720 workflow still for README static fallback."""
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{
+    width: 1280px; height: 720px; overflow: hidden;
+    background: #0b0b0e; color: #fafafa;
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif;
+    padding: 26px 44px; display: grid; grid-template-rows: auto 1fr auto; gap: 14px;
+  }}
+  header {{ display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #27272a; padding-bottom: 12px; }}
+  .title {{ font-size: 24px; font-weight: 800; letter-spacing: -0.4px; }}
+  .sub {{ font: 600 13px ui-monospace, Consolas, monospace; color: #a1a1aa; }}
+  .grid {{ display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px; min-height: 0; }}
+  .card {{
+    background: #121216; border: 1px solid #27272a; border-radius: 10px;
+    padding: 16px 20px; display: flex; flex-direction: column; gap: 8px;
+  }}
+  .card.ok {{ border-left: 4px solid #22c55e; }}
+  .card.err {{ border-left: 4px solid #ef4444; background: #160c0f; }}
+  .kicker {{ font: 700 11px ui-monospace, Consolas, monospace; color: #a1a1aa; letter-spacing: 1.4px; }}
+  .card.ok .kicker {{ color: #4ade80; }}
+  .card.err .kicker {{ color: #f87171; }}
+  pre {{ font: 13.5px/1.45 ui-monospace, Consolas, monospace; color: #e4e4e7; white-space: pre-wrap; word-break: break-word; }}
+  footer {{ display: flex; justify-content: space-between; font: 600 13px ui-monospace, Consolas, monospace; color: #71717a; border-top: 1px solid #27272a; padding-top: 12px; }}
+</style>
+</head>
+<body>
+  <header>
+    <div class="title">TRANSFUSION · End-to-End Blood 0.0.25 Verification</div>
+    <div class="sub">Code in. Blood out. · Translate. Verify. Measure.</div>
+  </header>
+  <main class="grid">
+    <section class="card">
+      <div class="kicker">01 · SOURCE IN (PYTHON) &amp; GENERATED BLOOD</div>
+      <pre>{html.escape(data["python_source"])}</pre>
+      <pre style="color:#a1a1aa; margin-top:4px;">{html.escape(data["blood_code"][:210])}...</pre>
+    </section>
+    <section class="card ok">
+      <div class="kicker">02 · COMPILE WITH BLOOD 0.0.25 &amp; VERIFY</div>
+      <pre style="color:#4ade80;">{html.escape(data["build_ok"])}</pre>
+      <pre>{html.escape(data["initial_cmp"])}</pre>
+    </section>
+    <section class="card err">
+      <div class="kicker">03 · CONTROLLED DEFECT &amp; DIFFERENTIAL MISMATCH</div>
+      <pre style="color:#fca5a5;">{html.escape(data["buggy_line"])}</pre>
+      <pre>{html.escape(data["mismatch_out"])}</pre>
+    </section>
+    <section class="card ok">
+      <div class="kicker">04 · REPAIRED BLOOD &amp; RE-VERIFICATION</div>
+      <pre style="color:#4ade80;">{html.escape(data["build_fix"])}</pre>
+      <pre>{html.escape(data["repaired_cmp"])}</pre>
+    </section>
+  </main>
+  <footer>
+    <div>Real CLI &amp; Blood 0.0.25 compiler capture (no fabricated output)</div>
+    <div>github.com/Neutron-0/transfusion</div>
+  </footer>
+</body>
+</html>"""
+
+
 def main() -> int:
     data = capture_real_session()
     (ASSETS / "demo-capture.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -296,11 +362,22 @@ def main() -> int:
                  f"--screenshot={png_file}", html_file.resolve().as_uri()],
                 check=True, timeout=30,
             )
-        # Keep scene 6 (mismatch) or a composite overview as static fallback.
-        shutil.copyfile(frames / "06_mismatch.png", ASSETS / "transfusion-demo.png")
+        summary_html = frames / "summary.html"
+        summary_html.write_text(summary_still_html(data), encoding="utf-8")
+        subprocess.run(
+            [browser, "--headless", "--disable-gpu", "--window-size=1280,720",
+             f"--screenshot={ASSETS / 'transfusion-demo.png'}", summary_html.resolve().as_uri()],
+            check=True, timeout=30,
+        )
         print(f"Rendered {len(scenes)} scenes and {ASSETS / 'transfusion-demo.png'}")
 
         ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            try:
+                import imageio_ffmpeg
+                ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+            except Exception:
+                ffmpeg = None
         has_docker_ffmpeg = bool(
             shutil.which("docker")
             and subprocess.run(

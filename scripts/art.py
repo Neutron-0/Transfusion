@@ -21,8 +21,8 @@ def render(social=False):
         font = "Menlo,Consolas,monospace" if mono else "Helvetica Neue,Arial,sans-serif"
         out.append(f'<text x="{x}" y="{y}" font-family="{font}" font-size="{size}" font-weight="{weight}" fill="{color}" letter-spacing="{spacing}">{value}</text>')
     logo = (ROOT / "docs/assets/logo.svg").read_text().strip()
-    out.append(logo.replace('width="128" height="128"', 'x="40" y="28" width="58" height="58"'))
-    text(110,65,"Transfusion",25,weight=700,spacing=-.7)
+    out.append(logo.replace('viewBox="0 0 64 64" width="64" height="64"', 'viewBox="0 0 64 64" x="40" y="28" width="52" height="52"'))
+    text(104,63,"Transfusion",25,weight=700,spacing=-.7)
     text(44,172,"Same count.",74,weight=700,spacing=-3)
     text(44,248,"Wrong image.",74,weight=700,spacing=-3)
     text(48,314,"Migrate to Blood. Check every byte.",24,"#c2c3c8")

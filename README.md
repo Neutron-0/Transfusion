@@ -1,26 +1,23 @@
 <p align="center">
-  <a href="#transfusion-demonstration"><img src="docs/assets/logo.svg" width="104" height="104" alt="Transfusion logo: Code in, Blood out"></a>
+  <img src="docs/assets/logo.svg" width="64" height="64" alt="Transfusion mark">
 </p>
 
 <h1 align="center">TRANSFUSION</h1>
 
-<p align="center"><strong>Code in. Blood out.</strong></p>
+<p align="center"><strong>Code in. Blood out.</strong> · <em>Translate. Verify. Measure.</em></p>
 
 <p align="center">
   Translate supported source code into <a href="https://github.com/anomalyco/blood">Blood</a>, prove behavioral equivalence against the original, and measure whether the migration is worth making.
 </p>
 
-<p align="center"><strong>Translate. Verify. Measure.</strong></p>
-
 <p align="center">
-  <a href="https://github.com/Neutron-0/transfusion/actions/workflows/ci.yml"><img src="https://github.com/Neutron-0/transfusion/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="Migration checks on main"></a>
-  <a href="docs/install.md"><img src="docs/assets/compiler.svg" alt="Tested with Blood 0.0.25"></a>
-  <a href="evidence/upstream.tap"><img src="docs/assets/pixelmatch.svg" alt="Pixelmatch upstream suite, 26 of 26 on native and Wasm"></a>
-  <a href="LICENSE"><img src="docs/assets/license.svg" alt="MIT license"></a>
+  <a href="https://github.com/Neutron-0/transfusion/actions/workflows/ci.yml"><img src="https://github.com/Neutron-0/transfusion/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="Migration checks"></a>
+  <a href="docs/install.md"><img src="https://img.shields.io/badge/Blood-0.0.25-b91c1c?style=flat-square" alt="Tested with Blood 0.0.25"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-18181b?style=flat-square" alt="MIT license"></a>
 </p>
 
 <p align="center">
-  <img src="docs/assets/hero.svg" width="100%" alt="Transfusion pipeline: Translate, Verify, Measure">
+  <img src="docs/assets/hero.svg" width="100%" alt="Transfusion pipeline: Source in, Translate, Compile Blood, Differential Verify, Shrink Regressions, Measure Paired CIs">
 </p>
 
 [What is Blood?](#what-is-blood) · [What is Transfusion?](#what-is-transfusion) · [Demo](#transfusion-demonstration) · [Install](#installation) · [Quick Start](#quick-start) · [Benchmarks](#benchmarks) · [Windows](#windows) · [Docs](llms.txt)
@@ -64,11 +61,14 @@ On [17 functions from seven open-source projects](docs/evidence.md#automatic-tra
 
 ## Transfusion demonstration
 
-<p align="center">
-  <a href="docs/demo-video.md">
-    <img src="docs/assets/transfusion-demo.png" width="100%" alt="Transfusion real Blood 0.0.25 execution: square.py translated to Blood, compiled, injected defect exposed (Expected 1, got 2), repaired and verified">
-  </a>
-</p>
+<a href="docs/assets/transfusion-demo.mp4?raw=true">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/transfusion-demo.png">
+    <img src="docs/assets/transfusion-demo.webp" width="100%" alt="Transfusion real Blood 0.0.25 execution: square.py translated to Blood, compiled, injected defect exposed (Expected 1, got 2), repaired and verified">
+  </picture>
+</a>
+
+[Watch the 31s MP4 film](docs/assets/transfusion-demo.mp4?raw=true) · [Static 4-panel still](docs/assets/transfusion-demo.png) · [Production guide](docs/demo-video.md) · [Interactive offline Pixelmatch replay](src/transfusion/demo.html)
 
 Generated from **live `transfusion` + `blood 0.0.25` execution** via [`scripts/produce_demo_video.py`](scripts/produce_demo_video.py):
 
@@ -76,8 +76,6 @@ Generated from **live `transfusion` + `blood 0.0.25` execution** via [`scripts/p
 2. Compiles `port.blood` with `blood 0.0.25` (`ok: check`, `ok: built main -> main`) and matches Python on all inputs.
 3. Injects `(v_x * v_x)` → `(v_x + v_x)` in `port.blood`, recompiles, and exposes the mismatch (`Expected 1, got 2`, `Reduced 1 → 1 bytes`).
 4. Repairs `port.blood`, recompiles, and re-verifies all inputs.
-
-[Demo production guide & MP4 build](docs/demo-video.md) · [Interactive offline Pixelmatch replay](src/transfusion/demo.html)
 
 ### Interactive offline Pixelmatch replay
 
@@ -163,7 +161,7 @@ transfusion http-compare --original 8000 --candidate 8001 --path /health
 
 ---
 
-## Supported languages and limitations
+## Supported language subsets
 
 Pass a file, directory, or `Cargo.toml`. Select specific functions with `-f NAME`. Blocked functions become non-exported trapping `TODO` stubs so partial packages still compile; unsupported Rust structs and enums are reported as `skipped` in `translation.json`. Add `--strict` to fail on partial output.
 

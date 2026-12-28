@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 52" width="256" height="208" shape-rendering="crispEdges" role="img" aria-labelledby="title">
-  <title id="title">Mnemo, a pixel drop comparing red and blue outputs</title>
+  <title id="title">Transfusion, a pixel drop comparing red and blue outputs</title>
   <defs>
     <path id="body" d="M30 2h4v4h3v4h4v4h4v4h3v5h3v13h-3v5h-5v3h-4v2h3v4H31v-5h-2v5H18v-4h4v-3h-4v-3h-4v-5h-2V24h2v-5h4v-4h4v-4h4V7h4z"/>
     <path id="arm" d="M5 23h6v6h5v5H9v-2H6v-4H5z"/>

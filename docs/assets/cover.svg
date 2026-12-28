@@ -1,29 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="title description">
-<title id="title">Mnemo · Same count. Wrong image.</title>
+<title id="title">Transfusion · Same count. Wrong image.</title>
 <desc id="description">A Pixelmatch port reports 38, identical to JavaScript, but paints 38 pixels blue instead of red. Both images come from the recorded run.</desc>
 <rect width="1280" height="420" fill="#121214"/>
 <g transform="translate(0 0)">
-<svg xmlns="http://www.w3.org/2000/svg" x="40" y="28" width="58" height="58" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
-  <title id="title">Mnemo</title>
-  <desc id="desc">A rounded tile with a memory pulse drawn as the letter M.</desc>
-  <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ff4859"/>
-      <stop offset="1" stop-color="#6d5dfc"/>
-    </linearGradient>
-  </defs>
-  <rect x="4" y="4" width="56" height="56" rx="15" fill="#17171b"/>
-  <rect x="7" y="7" width="50" height="50" rx="13" fill="url(#tile)"/>
-  <path d="M17 43V21l15 13 15-13v22" fill="none" stroke="#fff9f6" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="17" cy="21" r="3.2" fill="#fff9f6"/>
-  <circle cx="47" cy="21" r="3.2" fill="#fff9f6"/>
-  <circle cx="32" cy="34" r="2.6" fill="#17171b"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" x="40" y="28" width="52" height="52" role="img" aria-labelledby="tf-logo-title tf-logo-desc">
+  <title id="tf-logo-title">Transfusion mark</title>
+  <desc id="tf-logo-desc">Geometric monogram showing source-to-Blood transformation and equivalence verification.</desc>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#0c0c0f" stroke="#27272a" stroke-width="2"/>
+  <!-- Top transformation bar (source -> target) -->
+  <path d="M14 20 H38 L32 14" fill="none" stroke="#f4f4f5" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Central vertical stem & crimson target vector -->
+  <path d="M32 20 V48" fill="none" stroke="#dc2626" stroke-width="4.5" stroke-linecap="round"/>
+  <!-- Bottom verification / equivalence bar -->
+  <path d="M50 44 H26 L32 50" fill="none" stroke="#dc2626" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
-<text x="110" y="65" font-family="Helvetica Neue,Arial,sans-serif" font-size="25" font-weight="700" fill="#f6f5f3" letter-spacing="-0.7">Mnemo</text>
+<text x="104" y="63" font-family="Helvetica Neue,Arial,sans-serif" font-size="25" font-weight="700" fill="#f6f5f3" letter-spacing="-0.7">Transfusion</text>
 <text x="44" y="172" font-family="Helvetica Neue,Arial,sans-serif" font-size="74" font-weight="700" fill="#f6f5f3" letter-spacing="-3">Same count.</text>
 <text x="44" y="248" font-family="Helvetica Neue,Arial,sans-serif" font-size="74" font-weight="700" fill="#f6f5f3" letter-spacing="-3">Wrong image.</text>
 <text x="48" y="314" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="400" fill="#c2c3c8" letter-spacing="0">Migrate to Blood. Check every byte.</text>
-<text x="48" y="371" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#ff8896" letter-spacing="0">$ mnemo go -- node app.mjs</text>
+<text x="48" y="371" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#ff8896" letter-spacing="0">$ transfusion go -- node app.mjs</text>
 <text x="588" y="65" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="600" fill="#f6f5f3" letter-spacing="-0.4">JavaScript</text>
 <rect x="588" y="90" width="304" height="228" fill="#dadadd"/>
 <rect x="588" y="90" width="18" height="18" fill="#fdfdfd"/>

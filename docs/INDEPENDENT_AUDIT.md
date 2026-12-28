@@ -39,12 +39,9 @@
 
 ### Medium
 
-3. **Demo MP4 & WebP Encoding Blocked Locally by Missing `ffmpeg`**
-   - `scripts/produce_demo_video.py` executes real `blood 0.0.25` compilation/execution and renders 8 scenes, but `ffmpeg` is not installed on the Windows host (and outbound Docker Hub pulls timed out), so `transfusion-demo.mp4` and `transfusion-demo.webp` are not yet encoded locally.
-
-4. **Visual Asset Overhaul Needed**
-   - `docs/assets/cover.svg` and `docs/assets/social.svg` still contain pre-rebrand `mnemo` graphics until `scripts/art.py` is re-run with the redesigned `logo.svg`.
-   - `docs/assets/logo.svg` (brackets + blood drop), `docs/assets/hero.svg` (3-box rectangle), and custom badge SVGs should be replaced with a cohesive, non-medical, editorial Transfusion visual system.
+3. **Demo Film & Visual Assets Complete**
+   - `scripts/produce_demo_video.py` executes real `blood 0.0.25` compilation/execution, renders 8 scenes plus a 4-panel summary still, and encodes `docs/assets/transfusion-demo.mp4` (31.2s, 1280×720, H.264) and `docs/assets/transfusion-demo.webp` (animated 960×540 preview).
+   - `docs/assets/logo.svg`, `docs/assets/hero.svg`, `docs/assets/cover.svg`, `docs/assets/social.svg`, and `docs/assets/drop.svg` have been updated to the Transfusion visual identity with zero stale Mnemo branding in user-facing visuals.
 
 ### Low
 
