@@ -653,6 +653,19 @@ return dbg(y)""")
             with self.subTest(source=source), self.assertRaises(Problem):
                 parse(source, "lib.rs")
 
+    def test_iterator_take_skip_and_product(self):
+        fn, = parse("""
+        pub fn prod_window(data: &[u8]) -> i32 {
+            data.iter().copied().skip(1).take(3).map(|b| (b as i32) + 1).product::<i32>()
+        }
+        """, "lib.rs")
+        self.assertFalse(fn.reason, fn.reason)
+        code = emit(fn, {}, {"prod_window": "prod_window"}, "rust")
+        self.assertIn("let v_total_1: i32 = 1i32", code)
+        self.assertIn("v_total_1 = (v_total_1 * ", code)
+        self.assertIn("continue", code)
+        self.assertIn("break", code)
+
 
 if __name__ == "__main__":
     unittest.main()

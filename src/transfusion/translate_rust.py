@@ -798,12 +798,33 @@ class _Rust(Cursor):
         item = self._fresh("item")
         self.types[item] = "u8"
         body = []
-        while self.peek() in {"copied", "cloned", "filter"}:
+        while self.peek() in {"copied", "cloned", "filter", "take", "skip"}:
             method = self.take()
             self.take("(")
             if method == "filter":
                 predicate = self._closure(item, refs + 1)
                 body.append(ast.If(ast.UnaryOp(ast.Not(), predicate), [ast.Continue()], []))
+            elif method in {"take", "skip"}:
+                limit = self.expr()
+                self.take(")")
+                counter = self._fresh(method)
+                self.types[counter] = "u64"
+                c_write = ast.Name(counter, ast.Store())
+                c_read = ast.Name(counter, ast.Load())
+                setup.append(ast.AnnAssign(c_write, ast.Name("u64", ast.Load()), ast.Constant(0), 1))
+                if method == "skip":
+                    body.append(ast.If(
+                        ast.Compare(c_read, [ast.Lt()], [limit]),
+                        [ast.AugAssign(c_write, ast.Add(), ast.Constant(1)), ast.Continue()],
+                        [],
+                    ))
+                else:
+                    body.append(ast.If(
+                        ast.Compare(c_read, [ast.GtE()], [limit]),
+                        [ast.Break()],
+                        [],
+                    ))
+                    body.append(ast.AugAssign(c_write, ast.Add(), ast.Constant(1)))
             else:
                 if not refs:
                     raise self.error("expected a borrowed byte before copying")
@@ -827,16 +848,19 @@ class _Rust(Cursor):
                 value = self._closure(item, refs)
                 kind = self._kind(value)
             self.take(".")
-            self.take("sum")
+            term = self.identifier()
+            if term not in {"sum", "product"}:
+                raise self.error("expected sum or product after map")
             if self.accept("::"):
                 self.take("<")
                 if _type(self) != kind:
-                    raise self.error("Rust sum type differs from mapped item")
+                    raise self.error(f"Rust {term} type differs from mapped item")
                 self.take(">")
             self.take("(")
             self.take(")")
-            initial = ast.Constant(0)
-            body.append(ast.AugAssign(write, ast.Add(), value))
+            initial = ast.Constant(0 if term == "sum" else 1)
+            op = ast.Add() if term == "sum" else ast.Mult()
+            body.append(ast.AugAssign(write, op, value))
         elif method == "fold":
             self.take("(")
             initial = self.expr()

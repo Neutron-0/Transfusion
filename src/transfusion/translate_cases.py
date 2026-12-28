@@ -46,7 +46,7 @@ def _domain(kind, low, high, count):
     start, stop = _INTS[kind]
     lo, hi = max(start, low), min(stop, high)
     require(lo <= hi, f"no {kind} values in [{low}, {high}], adjust the sample bounds")
-    edges = [v for v in (lo, hi, 0, 1, -1, lo + 1, hi - 1, 127, 128, 255, 256)
+    edges = [v for v in (lo, hi, 0, 1, -1, 2, 3, 4, lo + 1, hi - 1, 127, 128, 255, 256)
              if lo <= v <= hi]
     return edges, range(lo, hi + 1)
 
