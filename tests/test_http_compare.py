@@ -104,8 +104,8 @@ class HttpCompare(unittest.TestCase):
 
         reply = fetch(proxy.server_port, "GET", "/v1")
         self.assertEqual(reply.body, b"orig")
+        self.assertTrue(proxy.rolled_back.wait(timeout=5))
         proxy.pool.shutdown(wait=True)
-        self.assertTrue(proxy.rolled_back.is_set())
         self.assertEqual(len(events), 1)
         self.assertFalse(events[0]["matched"])
 

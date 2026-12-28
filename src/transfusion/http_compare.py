@@ -102,6 +102,10 @@ class _Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         reply = fetch(srv.original, method, self.path, srv.deadline)
+        seq = next(srv.sequence)
+        if not srv.rolled_back.is_set() and seq % srv.every == 0:
+            if srv.slots.acquire(blocking=False):
+                srv.pool.submit(srv._shadow, seq, method, self.path, reply)
         self.send_response(reply.status)
         if reply.content_type:
             self.send_header("Content-Type", reply.content_type)
@@ -109,10 +113,6 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if method == "GET":
             self.wfile.write(reply.body)
-        seq = next(srv.sequence)
-        if not srv.rolled_back.is_set() and seq % srv.every == 0:
-            if srv.slots.acquire(blocking=False):
-                srv.pool.submit(srv._shadow, seq, method, self.path, reply)
 
     def log_message(self, format, *args):
         return
