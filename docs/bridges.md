@@ -89,10 +89,10 @@ automatically selects a failed implementation.
 For a verified plan the CLI can execute one request explicitly from the repository root.
 
 ```sh
-transfusion verify --plan examples/distance/transfusion.json
-printf '%s' '{"left":"book","right":"back"}' | transfusion run --mode shadow --plan examples/distance/transfusion.json
-printf '%s' '{"left":"book","right":"back"}' | transfusion run --mode blood --plan examples/distance/transfusion.json
-printf '%s' '{"left":"book","right":"back"}' | transfusion run --mode original --plan examples/distance/transfusion.json
+transfusion verify --plan examples/distance/mnemo.json
+printf '%s' '{"left":"book","right":"back"}' | transfusion run --mode shadow --plan examples/distance/mnemo.json
+printf '%s' '{"left":"book","right":"back"}' | transfusion run --mode blood --plan examples/distance/mnemo.json
+printf '%s' '{"left":"book","right":"back"}' | transfusion run --mode original --plan examples/distance/mnemo.json
 ```
 
 The CLI defaults to original, audits a saved pass before selecting Blood, and never edits a

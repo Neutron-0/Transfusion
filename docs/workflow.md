@@ -132,8 +132,8 @@ automatic production traffic proxy, database capture or GUI driver.
 
 ### A library
 
-See the [Python plan](../examples/distance/transfusion.json), [Node plan](../examples/distance/leven.json)
-and [Pixelmatch plan](../examples/pixelmatch/transfusion.json). The port declares a Blood
+See the [Python plan](../examples/distance/mnemo.json), [Node plan](../examples/distance/leven.json)
+and [Pixelmatch plan](../examples/pixelmatch/mnemo.json). The port declares a Blood
 package, its entry and one command per backend. The runner sets MN_BUILD, TRANSFUSION_TARGET and
 MN_MODE. Each request must use the generated bridge. See [bindings](bridges.md).
 

@@ -1,16 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
-  <title id="title">Mnemo</title>
-  <desc id="desc">A rounded tile with a memory pulse drawn as the letter M.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Transfusion logo: Code in, Blood out">
   <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ff4859"/>
-      <stop offset="1" stop-color="#6d5dfc"/>
+    <linearGradient id="tf-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d0d10"/>
+      <stop offset="100%" stop-color="#17090c"/>
+    </linearGradient>
+    <linearGradient id="tf-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ef4444"/>
+      <stop offset="55%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#7f1d1d"/>
     </linearGradient>
   </defs>
-  <rect x="4" y="4" width="56" height="56" rx="15" fill="#17171b"/>
-  <rect x="7" y="7" width="50" height="50" rx="13" fill="url(#tile)"/>
-  <path d="M17 43V21l15 13 15-13v22" fill="none" stroke="#fff9f6" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="17" cy="21" r="3.2" fill="#fff9f6"/>
-  <circle cx="47" cy="21" r="3.2" fill="#fff9f6"/>
-  <circle cx="32" cy="34" r="2.6" fill="#17171b"/>
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="url(#tf-bg)" stroke="#2d1216" stroke-width="2"/>
+  <!-- Left code bracket (Code in) -->
+  <path d="M36 42 L24 42 L24 86 L36 86" fill="none" stroke="#e4e4e7" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Pipeline channel & verification tick -->
+  <line x1="34" y1="64" x2="62" y2="64" stroke="#ef4444" stroke-width="4" stroke-linecap="round"/>
+  <polygon points="56,57 68,64 56,71" fill="#ef4444"/>
+  <!-- Right Blood drop (Blood out) -->
+  <path d="M90 34 C90 34 106 56 106 70 C106 79.4 98.8 87 90 87 C81.2 87 74 79.4 74 70 C74 56 90 34 90 34 Z" fill="url(#tf-crimson)"/>
+  <path d="M84 69 C84 74 87 78 90 79" fill="none" stroke="#fca5a5" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>
 </svg>

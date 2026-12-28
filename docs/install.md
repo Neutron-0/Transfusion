@@ -2,9 +2,11 @@
 
 ## Run from a clean checkout
 
-Transfusion uses the Python standard library on POSIX. The CLI requires Python 3.11+.
+Transfusion uses the Python standard library on Windows, macOS, and Linux. The CLI requires Python 3.11+.
 The browser example includes compiled modules and does not require a Blood installation.
 Use this checkout or a locally built release. No registry publication is implied.
+
+### POSIX (macOS / Linux)
 
 ```sh
 ./bin/transfusion --version
@@ -12,14 +14,15 @@ Use this checkout or a locally built release. No registry publication is implied
 ./bin/transfusion demo
 ```
 
-For development, put this checkout's bin directory first in your shell's PATH.
-Other projects use the same executable name. Check that help lists `go`, `lift`,
-`audit` and `demo` before following the examples.
+### Windows (PowerShell)
 
-```sh
-export PATH="$PWD/bin:$PATH"
-transfusion --help
+```powershell
+.\bin\transfusion.cmd --version
+.\bin\transfusion.cmd doctor
+.\bin\transfusion.cmd demo
 ```
+
+Add `bin` to your `PATH` for interactive use (`$env:PATH = "$PWD\bin;$env:PATH"`). Other projects may use the legacy `mnemo` name; `bin\transfusion.cmd` (and compatibility alias `bin\mnemo.cmd`) are provided. Check that `--help` lists `go`, `lift`, `audit`, `migrate`, and `demo`.
 
 ## Download tested packages
 
@@ -68,7 +71,13 @@ reviewed plans before discarding local state.
 The recorded reference environment is Apple silicon, Python 3.14.7, Node 24.14.0,
 Apple Clang 21, Blood 0.0.25 and wasm-ld 23.1.6. A compiler comparison also ran on
 Blood 0.0.24. Treat newer compilers as a fresh experiment. The upstream compiler is
-pre-alpha and the exported ABI may change. Windows is outside the tested process model.
+pre-alpha and the exported ABI may change.
+
+On **native Windows**, the Transfusion Python CLI, static translator, profiler,
+differential command/HTTP comparator, Node/Wasm runner, and offline unit suite
+are tested on Windows 11 (PowerShell, Python 3.12+, Node 24/26). `blood.exe 0.0.25`
+supports `blood check` on generated Blood packages; native binary compilation on
+Windows additionally requires Clang and the Windows SDK/MSVC linker.
 
 - Use the official [compiler release](https://github.com/anomalyco/blood/releases/tag/v0.0.25)
   and keep its sibling std-store. Check the archive's SHA-256. Read the bundled

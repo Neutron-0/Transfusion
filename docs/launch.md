@@ -1,6 +1,6 @@
 # Transfusion in 30 seconds
 
-Two numbers can agree while a port writes the wrong answer. Try the [offline demo](../README.md#try-the-offline-demo) to see how this happens. Both the original and the broken port paint the digits 38. The second one swaps red and blue.
+Two numbers can agree while a port writes the wrong answer. Try the [offline demo](../README.md#interactive-offline-pixelmatch-replay) to see how this happens. Both the original and the broken port paint the digits 38. The second one swaps red and blue.
 
 1. Compare the two return values. Both are 38.
 2. Inspect byte 72. The red channel should be 255. The port wrote 0.

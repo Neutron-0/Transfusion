@@ -350,7 +350,7 @@ also ran under extreme contention, with a one-minute load average above 500 at l
 
 ```sh
 python3 scripts/abi.py
-transfusion verify --plan examples/cli/transfusion.json --against /path/to/blood-0.0.24/blood
+transfusion verify --plan examples/cli/mnemo.json --against /path/to/blood-0.0.24/blood
 ```
 
 The [ABI test](../scripts/abi.py) compiles C, C++20, Rust and Go and runs Python, JS and TS
