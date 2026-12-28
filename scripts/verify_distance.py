@@ -46,10 +46,10 @@ def distance(a, b):
 def measure(folder, pairs):
     """Time the generated adapter against the upstream function in fresh processes."""
     from transfusion.core import save
-    from transfusion.session import Session
+    from transfusion.session import Session, plan_path
 
     out = folder / "translated"
-    baseline = Session.from_path(out / "mnemo.json")
+    baseline = Session.from_path(plan_path(out))
     verified = baseline.audit()
     workloads = []
     for length, repeat in [(8, 1), (128, 16), (384, 16)]:
@@ -84,6 +84,7 @@ def probe(folder):
     """Observe real adapter returns and reject substitution by the Python oracle."""
     sys.path.insert(0, str(ROOT / "src"))
     from transfusion.api import load_port
+    from transfusion.session import plan_path
 
     out = folder / "translated"
     metadata = json.loads((out / "translation.json").read_bytes())
@@ -101,7 +102,7 @@ def probe(folder):
             python.append(code.co_name)
 
     for mode in ("shadow", "blood"):
-        port = load_port(out / "mnemo.json", mode=mode, report=events.append)
+        port = load_port(plan_path(out), mode=mode, report=events.append)
         for name in FUNCTIONS:
             for a, b in probes:
                 calls.clear()

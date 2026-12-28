@@ -61,6 +61,23 @@ class Migration(unittest.TestCase):
         )
         self.assertIn("transfusion", res.stdout)
 
+    def test_fresh_translation_uses_canonical_transfusion_plan(self):
+        from transfusion.api import load_port
+        from transfusion.translate import _manifest, lower
+
+        src = self.root / "calc.py"
+        src.write_text("def double(x: int) -> int:\n    return x + x\n", encoding="utf-8")
+        out = self.root / "translated"
+        base, units, _ = lower(src, out)
+        record, _, exports = units[0]
+        _manifest(base, out, record, exports, label="caller", target="native", custom=None,
+                  count=2, seed=42, low=0, high=2, node=False, records=[record])
+        self.assertTrue((out / "transfusion.json").is_file())
+        self.assertFalse((out / "mnemo.json").exists())
+        self.assertEqual(plan_path(out), out / "transfusion.json")
+        port = load_port(plan_path(out), mode="original")
+        self.assertEqual(port.double(7), 14)
+
 
 if __name__ == "__main__":
     unittest.main()
