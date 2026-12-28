@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
-const html = readFileSync(process.argv[2] || fileURLToPath(new URL("../src/mnemo/demo.html", import.meta.url)), "utf8");
+const html = readFileSync(process.argv[2] || fileURLToPath(new URL("../src/transfusion/demo.html", import.meta.url)), "utf8");
 const source = html.split('<script type="module">')[1].split("</script>")[0];
 const prefix = source.slice(0,source.indexOf("const byId ="));
 assert(!prefix.includes("import "), "demo should be offline");

@@ -75,10 +75,11 @@ function result(kind, value) {
 
 async function bind(mode, name, fn) {
   if (mode === "blood") {
-    const { MN_BUILD, MN_TARGET } = process.env;
-    if (!MN_BUILD || !["native", "wasm"].includes(MN_TARGET))
-      throw Error("expected MN_BUILD and MN_TARGET=native or wasm");
-    const port = (await import(pathToFileURL(resolve(MN_BUILD, "bridge.mjs")))).default;
+    const build = process.env.TRANSFUSION_BUILD || process.env.MN_BUILD;
+    const target = process.env.TRANSFUSION_TARGET || process.env.MN_TARGET;
+    if (!build || !["native", "wasm"].includes(target))
+      throw Error("expected TRANSFUSION_BUILD and TRANSFUSION_TARGET=native or wasm");
+    const port = (await import(pathToFileURL(resolve(build, "bridge.mjs")))).default;
     if (Object.hasOwn(port, fn.symbol)) return port[fn.symbol];
     throw Error("missing Blood export " + fn.symbol);
   }

@@ -8,7 +8,7 @@ import unittest
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC))
-from mnemo.snippet import LANGUAGES, snippet
+from transfusion.snippet import LANGUAGES, snippet
 
 MODERN = "2026-07-28"
 LEGACY = "2025-11-25"
@@ -29,7 +29,7 @@ def call(ident, args):
 class Stdio(unittest.TestCase):
     def exchange(self, *messages):
         with TemporaryDirectory(prefix="mn-stdio-") as work:
-            p = subprocess.run([sys.executable, str(SRC.parent / "bin/mnemo"), "mcp"], cwd=work,
+            p = subprocess.run([sys.executable, str(SRC.parent / "bin/transfusion"), "mcp"], cwd=work,
                                input=b"\n".join(messages) + b"\n", capture_output=True, timeout=180)
             self.assertEqual(p.returncode, 0, p.stderr[:500])
             self.assertEqual(p.stderr, b"")
@@ -77,7 +77,7 @@ class Stdio(unittest.TestCase):
         for response in (discover, listing, tool):
             result = response["result"]
             self.assertEqual(result["resultType"], "complete")
-            self.assertEqual(result["_meta"][PREFIX + "serverInfo"]["name"], "mnemo")
+            self.assertEqual(result["_meta"][PREFIX + "serverInfo"]["name"], "transfusion")
         self.assertIn("v_n * v_n", tool["result"]["structuredContent"]["code"]["port.blood"])
         self.assertEqual([r["error"]["code"] for r in (missing, wrong, malformed)], [-32602, -32022, -32602])
         self.assertEqual(wrong["error"]["data"]["supported"], [MODERN, LEGACY])

@@ -3,15 +3,15 @@ requires = ["uv_build>=0.11,<0.12"]
 build-backend = "uv_build"
 
 [project]
-name = "mnemo"
+name = "transfusion"
 version = "0.1.0"
-description = "Mnemo: translate functions and source trees to Blood. Verify behavior and speed on native and WebAssembly."
+description = "Transfusion: Code in. Blood out. Translate, verify, and measure code migrated to Blood on native and WebAssembly."
 requires-python = ">=3.11"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Neutron-0" }]
-keywords = ["blood", "migration", "differential-testing", "profiling", "wasm"]
+keywords = ["blood", "transfusion", "migration", "differential-testing", "profiling", "wasm"]
 
 [project.urls]
 Repository = "https://github.com/Neutron-0/mnemo"
@@ -19,9 +19,10 @@ Documentation = "https://github.com/Neutron-0/mnemo/tree/main/docs"
 Issues = "https://github.com/Neutron-0/mnemo/issues"
 
 [project.scripts]
-mnemo = "mnemo.cli:main"
+transfusion = "transfusion.cli:main"
+mnemo = "transfusion.cli:main_legacy"
 
 [tool.uv.build-backend]
-module-name = "mnemo"
-source-include = ["bin/mnemo", "package.json", "demo/**", "evidence/**", "tests/**", "docs/**", "examples/**", "scripts/**", "THIRD_PARTY.md", "SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md", "llms.txt"]
-source-exclude = ["**/.mnemo", "**/.mnemo/**", "**/.blood", "**/.blood/**", "**/__pycache__", "**/*.pyc", "**/.b2-*/**", "**/.DS_Store"]
+module-name = "transfusion"
+source-include = ["bin/transfusion", "bin/transfusion.cmd", "bin/mnemo", "bin/mnemo.cmd", "package.json", "demo/**", "evidence/**", "tests/**", "docs/**", "examples/**", "scripts/**", "THIRD_PARTY.md", "CREDITS.md", "SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md", "llms.txt"]
+source-exclude = ["**/.transfusion", "**/.transfusion/**", "**/.mnemo", "**/.mnemo/**", "**/.blood", "**/.blood/**", "**/__pycache__", "**/*.pyc", "**/.b2-*/**", "**/.DS_Store"]

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Emit blocked selections as non-exported `assert(false) // TODO(Mnemo): ...` Blood stubs so partial packages still pass `blood check`; `--strict` exit behavior is unchanged. Record unsupported Rust structs and enums under `skipped` instead of dropping them silently.
+- Emit blocked selections as non-exported `assert(false) // TODO(Transfusion): ...` Blood stubs so partial packages still pass `blood check`; `--strict` exit behavior is unchanged. Record unsupported Rust structs and enums under `skipped` instead of dropping them silently.
 - Translate the scalar Rust macro subset: `assert!`/`assert_eq!`/`assert_ne!`, `debug_assert*`, `matches!`, `dbg!`, and `panic!`/`todo!`/`unreachable!`/`unimplemented!`. Literal messages are preserved as comments; formatted messages and unknown macros are refused locally.
 
 ## 0.1.0

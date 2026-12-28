@@ -6,8 +6,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from mnemo.core import Problem, digest, wire
-from mnemo.snippet import LANGUAGES, MAX_SOURCE_BYTES, snippet
+from transfusion.core import Problem, digest, wire
+from transfusion.snippet import LANGUAGES, MAX_SOURCE_BYTES, snippet
 
 
 SOURCES = {
@@ -46,7 +46,7 @@ class Snippet(unittest.TestCase):
         self.assertTrue(report["partial"])
         self.assertEqual((report["blocked"], report["emitted"]), (1, 2))
         self.assertIn("pub fn port_upper() -> i32", report["code"]["port.blood"])
-        self.assertIn("assert(false) // TODO(Mnemo):", report["code"]["port.blood"])
+        self.assertIn("assert(false) // TODO(Transfusion):", report["code"]["port.blood"])
         self.assertNotIn('@export("port_upper")', report["code"]["port.blood"])
         selected = snippet(source, "python", functions=["price"])
         self.assertFalse(selected["partial"])

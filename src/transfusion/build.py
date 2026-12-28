@@ -156,7 +156,7 @@ def build(root, config, *, compiler="blood", destination=None):
     cmd = [str(exe), "build", entry, "--release"]
     # Older Apple Clang versions build native binaries but lack a wasm32 backend.
     wasm_env = os.environ.copy()
-    if compiler_for_wasm := wasm_env.get("MN_WASM_CC"):
+    if compiler_for_wasm := (wasm_env.get("TRANSFUSION_WASM_CC") or wasm_env.get("MN_WASM_CC")):
         wasm_env["BLOOD_CC"] = compiler_for_wasm
     abi = {"version": 1, "compiler": tool, "sources": before, "entry": entry,
            "machine": platform.machine(), "os": sys.platform, "diagnostics": warnings}
@@ -219,6 +219,6 @@ def targets(root, config, *, compiler="blood", shared=None):
                 for name in config.get("targets", ["native"])}, out, abi
     runners = {}
     for name, cmd in config["adapters"].items():
-        env = dict(MN_BUILD=str(out), MN_TARGET=name, MN_MODE="blood")
+        env = dict(MN_BUILD=str(out), TRANSFUSION_TARGET=name, MN_MODE="blood")
         runners[name] = (cmd, env, abi[name]["sha256"])
     return runners, out, abi

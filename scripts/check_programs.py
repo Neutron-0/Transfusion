@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = ROOT / "bin/mnemo"
+CLI = ROOT / "bin/transfusion"
 
 PROGRAM = '''def fare(stops: int) -> int:
     if stops <= 0:
@@ -105,7 +105,7 @@ def execute(root, name, files, entry, flags, *dependencies):
     else:
         if report["emitted"] != (1 if name == "headers" else 2) or report["exports"] != 1:
             raise ValueError(f"unexpected number of bodies or exports in {name}")
-        check_dependencies(project, out / "mnemo.json", dependencies, env)
+        check_dependencies(project, out / "transfusion.json", dependencies, env)
     print("PASS", name, report["emitted"], "bodies", report["targets"], flush=True)
 
 
@@ -166,7 +166,7 @@ def repair(root):
     if wrong == original:
         raise ValueError("did not introduce the deliberate arithmetic defect")
     path.write_text(wrong)
-    if draft["next"] != {"argv": ["mnemo", "verify", "draft", "--agent"], "runs_code": True}:
+    if draft["next"] != {"argv": ["transfusion", "verify", "draft", "--agent"], "runs_code": True}:
         raise ValueError("unexpected draft handoff")
     failure = agent(*draft["next"]["argv"][1:], "--target", "both", "--count", "8", expected=1)
     incident = agent("status", "draft", "--agent")
@@ -183,7 +183,7 @@ def repair(root):
     if (result["targets"] != ["native", "wasm"] or result["verified_samples"] != 16
             or result["generated_samples"] != 7):
         raise ValueError("the recorded, reduced and unseen inputs did not run on both targets")
-    if result["next"] != {"argv": ["mnemo", "status", "draft", "--agent"], "runs_code": False}:
+    if result["next"] != {"argv": ["transfusion", "status", "draft", "--agent"], "runs_code": False}:
         raise ValueError("unexpected status handoff")
     final = agent(*result["next"]["argv"][1:])
     if final["status"] != "sampled" or final["verified_samples"] != 16:

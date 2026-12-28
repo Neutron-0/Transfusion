@@ -1,10 +1,10 @@
-# Mnemo
+# Transfusion
 
 > Translate supported functions into editable Blood. Verify native and WebAssembly builds locally without an AI subscription.
 
 ## Start
 
-- [Agent workflow](docs/agents.md#machine-contract) — Resume with `mnemo status --agent`. Use `--agent` for concise JSON and `--json` for full evidence.
+- [Agent workflow](docs/agents.md#machine-contract) — Resume with `transfusion status --agent`. Use `--agent` for concise JSON and `--json` for full evidence.
 - [MCP](docs/agents.md#optional-mcp-server) — Translate inline source without running it or altering the project.
 - [Automatic translation](docs/translation.md) — Translate a file, directory or Cargo workspace. Inspect emitted functions and skips.
 - [Standalone commands](docs/translation.md#translate-a-python-command) — Python commands with zero or more integer input lines and one integer result.
@@ -16,7 +16,7 @@
 - [Install](docs/install.md) — Local wheel, npm tarball, compiler and Wasm linker.
 - [Function examples](docs/languages.md) — Python, JavaScript, TypeScript, C, C++, Rust and Go to Blood.
 - [Workflow](docs/workflow.md) — Profile a workload, choose a boundary and replay the change.
-- [Agent skill](src/mnemo/skills/mnemo/SKILL.md) — Portable task instructions for Codex, Claude Code and OpenCode.
+- [Agent skill](src/transfusion/skills/transfusion/SKILL.md) — Portable task instructions for Codex, Claude Code and OpenCode.
 - [Protocol](docs/protocol.md) — Executable, byte, structured-input and file effect contracts.
 - [Bindings](docs/bridges.md) — Native and WebAssembly callers, shadow and rollback.
 

@@ -7,9 +7,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from mnemo import command
-from mnemo.core import Problem, open_seal, save, un64
-from mnemo.session import Session
+from transfusion import command
+from transfusion.core import Problem, open_seal, save, un64
+from transfusion.session import Session
 
 
 CAT = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"]
@@ -20,13 +20,13 @@ class Routes(unittest.TestCase):
         temp = TemporaryDirectory(prefix="mn-routes-")
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.tracked = self.root / "mnemo.json"
-        self.generated = self.root / ".mnemo" / "plan.json"
+        self.tracked = self.root / "transfusion.json"
+        self.generated = self.root / ".transfusion" / "plan.json"
         self.plan = {"version": 1, "original": CAT, "cases": ["sample"],
                      "port": {"kind": "command", "command": CAT}}
 
     def cli(self, *args, status=0, data=b"request"):
-        proc = subprocess.run([sys.executable, str(ROOT / "bin/mnemo"), *args], cwd=self.root,
+        proc = subprocess.run([sys.executable, str(ROOT / "bin/transfusion"), *args], cwd=self.root,
                               input=data, capture_output=True, timeout=120)
         self.assertEqual(proc.returncode, status, (proc.stdout, proc.stderr))
         return proc

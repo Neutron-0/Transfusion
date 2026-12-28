@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 
-RUNTIME = Path(__file__).resolve().parents[1] / "src/mnemo/runtime"
+RUNTIME = Path(__file__).resolve().parents[1] / "src/transfusion/runtime"
 NODE = shutil.which("node")
 SAFE = 2**53 - 1
 
@@ -49,7 +49,7 @@ class Adapters(unittest.TestCase):
             cmd = [sys.executable, "-B", self.out / "call.py"]
         request = rows if isinstance(rows, str) else json.dumps({"function": name, "inputs": rows})
         proc = subprocess.run([*cmd, mode], input=request, cwd=self.root, text=True, timeout=15,
-                              env=dict(os.environ, MN_BUILD=str(self.build), MN_TARGET=target),
+                              env=dict(os.environ, MN_BUILD=str(self.build), TRANSFUSION_TARGET=target),
                               capture_output=True)
         if error is not None:
             self.assertNotEqual(proc.returncode, 0, request)
@@ -213,7 +213,7 @@ export default {mn_f: (a, b) => a + b, mn_g: x => x,
                 call("unsafe", [[]], error="lossless")
                 call("nonfinite", [[]], error="lossless")
                 call("g", '{"function":"g","inputs":[[1.0000000000000001]]}', error="round-trip")
-                self.invoke(runtime, "f", [[1, 2]], "blood", "other", error="MN_TARGET")
+                self.invoke(runtime, "f", [[1, 2]], "blood", "other", error="TRANSFUSION_TARGET")
 
     def test_invalid_rows_are_rejected_before_calling(self):
         functions = {"f": fn(["i32", "u32", "bool", "bytes", "u64"], "i32")}

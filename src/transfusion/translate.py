@@ -197,9 +197,9 @@ def _lower_modules(paths, base, wanted, entry_file=None):
 def _stub(symbol, location, line, name, reason):
     """Render a compilable placeholder that still makes the gap obvious."""
     cleaned = re.sub(r"[\x00-\x1f\x7f]+", " ", str(reason)).strip()[:240] or "not translated"
-    return (f"// TODO(Mnemo): {location}:{line} {name} was not translated: {cleaned}\n"
+    return (f"// TODO(Transfusion): {location}:{line} {name} was not translated: {cleaned}\n"
             f"pub fn {symbol}() -> i32 {{\n"
-            f"    assert(false) // TODO(Mnemo): {cleaned}\n"
+            f"    assert(false) // TODO(Transfusion): {cleaned}\n"
             f"}}")
 
 
@@ -336,7 +336,7 @@ def _manifest(base, out, record, exports, *, label, target, custom, count, seed,
     if custom is None:
         manifest["domain"] = {"type": "calls", "min": low, "max": high,
                               "functions": {name: fn["params"] for name, fn in exports.items()}}
-    path = out / ("mnemo.json" if label == "caller" else label + ".json")
+    path = out / ("transfusion.json" if label == "caller" else label + ".json")
     save(path, manifest, new=True)
     record["plan"] = path.name
     return path
@@ -358,8 +358,8 @@ def _prepare(base, out, units, report, *, target, custom, count, seed, low, high
         plan = dict(version=1, original=["python3", relative(original, out)], protocol="stdio",
                     cases=requests, timeout=180, port=dict(kind="app", dir="port", entry="main",
                     targets=["native", "wasm"] if target == "both" else ["native"]))
-        save(out / "mnemo.json", plan, new=True)
-        rec["plan"] = "mnemo.json"
+        save(out / "transfusion.json", plan, new=True)
+        rec["plan"] = "transfusion.json"
         return
 
     selected = [(rec, exports) for rec, _, exports in units if exports]
@@ -571,7 +571,7 @@ def describe(report, out):
     from shlex import quote
     plans = [r["plan"] for r in report["files"] if "plan" in r]
     if report["status"] == "sampled" and len(plans) == 1:
-        text.append(f"Audit   mnemo audit --plan {quote(path_argument(out / plans[0]))}")
+        text.append(f"Audit   transfusion audit --plan {quote(path_argument(out / plans[0]))}")
     elif not plans and (report.get("exports") or report.get("kind") == "app"):
-        text.append(f"Verify trusted source   mnemo verify {quote(path_argument(out))}")
+        text.append(f"Verify trusted source   transfusion verify {quote(path_argument(out))}")
     return "\n".join(text)

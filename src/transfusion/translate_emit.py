@@ -193,7 +193,7 @@ class Emitter:
 
     @staticmethod
     def trap_statement(node):
-        message = comment_text(getattr(node, "mnemo_message", "") or "")
+        message = comment_text(getattr(node, "transfusion_message", "") or "")
         return "assert(false)" + (f" // {message}" if message else "")
 
     def trap_value(self, node, kind):
@@ -577,7 +577,7 @@ class Emitter:
             return vector, False
         if isinstance(node, ast.Assert):
             line = f"assert({self.condition(node.test)})"
-            message = comment_text(getattr(node, "mnemo_message", "") or "")
+            message = comment_text(getattr(node, "transfusion_message", "") or "")
             if message:
                 line += f" // {message}"
             always_stops = (isinstance(node.test, ast.Constant) and node.test.value is False

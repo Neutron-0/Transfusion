@@ -111,7 +111,7 @@ def run(folder, source, batches=None):
         for name, rows in batches.items():
             print(json.dumps(dict(function=name, inputs=rows)), file=stream)
     generated = folder / "translated"
-    cli = ROOT / "bin/mnemo"
+    cli = ROOT / "bin/transfusion"
     with tempfile.TemporaryDirectory(prefix="mn-oss-") as tmp:
         env = {**os.environ, "BLOOD_DB": str(Path(tmp) / "store")}
         cmd = [cli, "translate", source, generated, "--strict", "--verify",

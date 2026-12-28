@@ -5,7 +5,7 @@ For loops, helper calls and multi-file inputs, start with
 files below and substitute its name in this command.
 
 ```sh
-mnemo translate bill.py draft -f calculate --strict
+transfusion translate bill.py draft -f calculate --strict
 ```
 
 The seven `lift` examples below check a narrower problem. Each computes a
@@ -13,7 +13,7 @@ product minus three for two integers from 2 through 4. Choose **one** in a
 fresh directory. The [test driver](../scripts/lifts.py) replays all nine
 possible calls on native and WebAssembly and switches back to the original.
 
-For `lift`, install [Mnemo and the compiler](install.md). Pass
+For `lift`, install [Transfusion and the compiler](install.md). Pass
 `--target both` when Node 24 and the Wasm toolchain are available. Native
 Node bindings also need Node headers.
 
@@ -31,7 +31,7 @@ def calculate(x, y):
 ```
 
 ```sh
-mnemo lift bill.py calculate --min 2 --max 4 --out calc
+transfusion lift bill.py calculate --min 2 --max 4 --out calc
 ```
 
 ## JavaScript to Blood
@@ -46,7 +46,7 @@ export function calculate(x, y) { return x * y - 3; }
 ```
 
 ```sh
-mnemo lift bill.mjs calculate --min 2 --max 4 --out calc
+transfusion lift bill.mjs calculate --min 2 --max 4 --out calc
 ```
 
 ## TypeScript to Blood
@@ -60,7 +60,7 @@ export function calculate(x: number, y: number): number { return x * y - 3; }
 ```
 
 ```sh
-mnemo lift bill.mts calculate --min 2 --max 4 --out calc
+transfusion lift bill.mts calculate --min 2 --max 4 --out calc
 ```
 
 ## C to Blood
@@ -74,7 +74,7 @@ int calculate(int x, int y) { return x * y - 3; }
 ```
 
 ```sh
-mnemo lift bill.c calculate --min 2 --max 4 --out calc
+transfusion lift bill.c calculate --min 2 --max 4 --out calc
 ```
 
 ## C++ to Blood
@@ -89,7 +89,7 @@ std::int32_t calculate(std::int32_t x, std::int32_t y) { return x * y - 3; }
 ```
 
 ```sh
-mnemo lift bill.cpp calculate --min 2 --max 4 --out calc
+transfusion lift bill.cpp calculate --min 2 --max 4 --out calc
 ```
 
 ## Rust to Blood
@@ -104,7 +104,7 @@ pub fn calculate(x: i32, y: i32) -> i32 { x * y - 3 }
 ```
 
 ```sh
-mnemo lift bill.rs calculate --min 2 --max 4 --out calc
+transfusion lift bill.rs calculate --min 2 --max 4 --out calc
 ```
 
 For [linked crate modules](translation.md#select-files-and-functions) or
@@ -151,7 +151,7 @@ func calculate(x int32, y int32) int32 { return x * y - 3 }
 ```
 
 ```sh
-mnemo lift bill.go calculate --min 2 --max 4 --out calc
+transfusion lift bill.go calculate --min 2 --max 4 --out calc
 ```
 
 ## Try the result
@@ -159,16 +159,16 @@ mnemo lift bill.go calculate --min 2 --max 4 --out calc
 These commands work after any one example above. The CLI chooses the only verified target or prefers native when both exist.
 
 ```sh
-mnemo audit --plan calc.json
-printf '[4,3]' | mnemo run --mode original --plan calc.json
-printf '[4,3]' | mnemo run --mode shadow --plan calc.json
-printf '[4,3]' | mnemo run --mode blood --plan calc.json
-printf '[4,3]' | mnemo run --mode original --plan calc.json
+transfusion audit --plan calc.json
+printf '[4,3]' | transfusion run --mode original --plan calc.json
+printf '[4,3]' | transfusion run --mode shadow --plan calc.json
+printf '[4,3]' | transfusion run --mode blood --plan calc.json
+printf '[4,3]' | transfusion run --mode original --plan calc.json
 ```
 
 Each command that sends `[4,3]` should print **9**. The last one explicitly switches back. Sending `[5,3]` must be blocked. To change the domain, start a new lift in a different output directory and inspect the new bounds.
 
-Read `calc/port/port.blood` for the generated function and `calc/port/port_tests.blood` for tests captured from the original. After editing, run `mnemo verify --plan calc.json`. Keep the source file and its generated plan together.
+Read `calc/port/port.blood` for the generated function and `calc/port/port_tests.blood` for tests captured from the original. After editing, run `transfusion verify --plan calc.json`. Keep the source file and its generated plan together.
 
 ## What about larger functions?
 

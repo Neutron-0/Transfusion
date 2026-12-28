@@ -6,7 +6,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-CLI = [sys.executable, str(Path(__file__).resolve().parents[1] / "bin/mnemo")]
+CLI = [sys.executable, str(Path(__file__).resolve().parents[1] / "bin/transfusion")]
 CAT = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"]
 ECHO_EMPTY = [sys.executable, "-c", "print('[]')"]
 ECHO_WRONG = [sys.executable, "-c", "print('wrong')"]
@@ -57,7 +57,7 @@ class Client(unittest.TestCase):
         self.assertEqual((result["emitted"], result["blocked"], result["more_issues"]), (1, 300, 295))
         self.assertLess(len(json.dumps(result)), 2200)
         self.assertIn("reason", result["issues"][0])
-        self.assertEqual(result["next"], {"argv": ["mnemo", "verify", name, "--agent"],
+        self.assertEqual(result["next"], {"argv": ["transfusion", "verify", name, "--agent"],
                                           "runs_code": True})
         self.assertTrue((self.cwd / result["report"]).is_file())
         port = self.cwd / result["edit"][0]
@@ -113,18 +113,18 @@ if __name__ == "__main__":
         (self.cwd / "cost.py").write_text(SOURCE)
         default = {"version": 1, "original": [sys.executable, "-c", "open('wrong', 'w').close()"],
                    "cases": [""], "port": {"kind": "command", "command": CAT}}
-        (self.cwd / "mnemo.json").write_text(json.dumps(default))
+        (self.cwd / "transfusion.json").write_text(json.dumps(default))
         first = self.invoke("translate", "cost.py", "./--agent", "--agent")
         second = self.invoke("status", "./--agent", "--agent")
         for reply in [first, second]:
-            self.assertEqual(reply["next"]["argv"], ["mnemo", "verify", "./--agent", "--agent"])
+            self.assertEqual(reply["next"]["argv"], ["transfusion", "verify", "./--agent", "--agent"])
         result = self.invoke(*first["next"]["argv"][1:], "--compiler", "./missing", code=2)
         self.assertIn("missing", result["reason"])
         self.assertFalse((self.cwd / "wrong").exists())
-        self.assertFalse((self.cwd / ".mnemo").exists())
+        self.assertFalse((self.cwd / ".transfusion").exists())
 
     def test_nested_explicit_and_generated_plan_regression_paths(self):
-        for relative in ("draft/mnemo.json", "project/.mnemo/plan.json"):
+        for relative in ("draft/transfusion.json", "project/.transfusion/plan.json"):
             path = self.cwd / relative
             path.parent.mkdir(parents=True)
             path.write_text(json.dumps({"version": 1, "original": CAT, "cases": ["cost"],

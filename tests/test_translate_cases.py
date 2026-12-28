@@ -7,8 +7,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from mnemo.core import Problem, parse, wire
-from mnemo.translate_cases import cases
+from transfusion.core import Problem, parse, wire
+from transfusion.translate_cases import cases
 
 
 def sample(params, count=64, seed=17, low=-20, high=20):
@@ -18,7 +18,7 @@ def sample(params, count=64, seed=17, low=-20, high=20):
 
 class TranslationCases(unittest.TestCase):
     def test_fresh_rows_exclude_recordings_and_regressions_per_function(self):
-        from mnemo.cases import generate, valid
+        from transfusion.cases import generate, valid
 
         signatures = {"add": ["i32", "i32"], "distance": ["str", "str"], "weight": ["bytes"]}
         domain = dict(type="calls", functions=signatures, min=-16, max=16)
@@ -40,7 +40,7 @@ class TranslationCases(unittest.TestCase):
             self.assertFalse(valid(dict(function=function, inputs=inputs), domain))
 
     def test_no_fresh_claim_when_domain_exhausted(self):
-        from mnemo.cases import generate
+        from transfusion.cases import generate
         spec = dict(type="calls", functions={"id": ["i32"]}, min=0, max=3)
         prior = [{"function": "id", "inputs": [[1], [2], [0]]}]
         self.assertEqual(generate(spec, 1, 42, prior), [{"function": "id", "inputs": [[3]]}])
@@ -124,18 +124,18 @@ class TranslationCases(unittest.TestCase):
                             for a, buf, b, n in rows))
         self.assertIn(("é", "e\u0301"), [(a, b) for a, _, b, _ in rows])
         size = len(wire([batch]))
-        with patch("mnemo.translate_cases.LIMIT", size):
+        with patch("transfusion.translate_cases.LIMIT", size):
             self.assertEqual(cases(*args), [batch])
-        with patch("mnemo.translate_cases.LIMIT", size - 1), self.assertRaises(Problem):
+        with patch("transfusion.translate_cases.LIMIT", size - 1), self.assertRaises(Problem):
             cases(*args)
 
     def test_wire_budget_includes_all_batches(self):
         functions = {"one": {"params": ["bytes"]}, "two": {"params": ["bool"]}}
         args = functions, 8, 17, -1, 1
         size = len(wire(cases(*args)))
-        with patch("mnemo.translate_cases.LIMIT", size):
+        with patch("transfusion.translate_cases.LIMIT", size):
             self.assertEqual(len(cases(*args)), 2)
-        with patch("mnemo.translate_cases.LIMIT", size - 1), self.assertRaises(Problem):
+        with patch("transfusion.translate_cases.LIMIT", size - 1), self.assertRaises(Problem):
             cases(*args)
 
     def test_reject_invalid_specs_counts_and_bounds(self):

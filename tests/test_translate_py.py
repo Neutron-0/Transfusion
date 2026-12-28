@@ -11,9 +11,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from mnemo.core import Problem, digest
-from mnemo.translate_emit import emit
-from mnemo.translate_py import dependencies, parse, sibling_links
+from transfusion.core import Problem, digest
+from transfusion.translate_emit import emit
+from transfusion.translate_py import dependencies, parse, sibling_links
 
 
 KERNELS = '''from __future__ import annotations

@@ -15,7 +15,7 @@ SOURCE = (ROOT / "examples/boundary/tasks.py").read_text()
 
 def compare(args):
     commands = {
-        "mnemo": [str(args.cli.resolve()), "profile", "--json", "--", "python3", "tasks.py"],
+        "transfusion": [str(args.cli.resolve()), "profile", "--json", "--", "python3", "tasks.py"],
         "rust-anything": [str(args.rust.resolve()), "profile", ".", "--json", "--", "python3", "tasks.py"],
         "agnogad": [str(args.agnogad.resolve()), "profile", ".", "--cmd", "python3 tasks.py", "--json"],
         "vincentkoc": ["node", str(args.vincentkoc.resolve()), "worth-it", ".", "tasks.py", "--json"],
@@ -47,5 +47,5 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for tool in ("rust", "agnogad", "vincentkoc", "out"):
         p.add_argument("--" + tool, required=True, type=Path)
-    p.add_argument("--cli", default=ROOT / "bin/mnemo", type=Path)
+    p.add_argument("--cli", default=ROOT / "bin/transfusion", type=Path)
     compare(p.parse_args())

@@ -166,9 +166,11 @@ def oracle(library, fn):
 
 def bind(mode, spec, name, fn):
     if mode == "blood":
-        if os.environ.get("MN_TARGET") != "native" or not os.environ.get("MN_BUILD"):
-            raise ValueError("expected MN_BUILD and MN_TARGET=native")
-        path = Path(os.environ["MN_BUILD"]).resolve() / "native.py"
+        target = os.environ.get("TRANSFUSION_TARGET") or os.environ.get("MN_TARGET")
+        build_dir = os.environ.get("TRANSFUSION_BUILD") or os.environ.get("MN_BUILD")
+        if target != "native" or not build_dir:
+            raise ValueError("expected TRANSFUSION_BUILD and TRANSFUSION_TARGET=native")
+        path = Path(build_dir).resolve() / "native.py"
         return native_call(fn["params"], module(path, path.read_bytes()).exports[fn["symbol"]])
     if mode != "original":
         raise ValueError("expected original or blood")

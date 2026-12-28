@@ -71,7 +71,7 @@ async function verified(cli, path, command, spec, specHash, target) {
     if (!equal(abi.exports[fn.symbol], {args: fn.params, result: fn.result}))
       throw Error("wrong ABI for " + name);
   }
-  // Bind the audited target explicitly. Concurrent loads must never change MN_TARGET.
+  // Bind the audited target explicitly. Concurrent loads must never change TRANSFUSION_TARGET.
   const build = resolve(dirname(path), proof.directory);
   const { file, sha256 } = abi[target];
   const library = resolve(build, file);
@@ -87,7 +87,7 @@ async function verified(cli, path, command, spec, specHash, target) {
 }
 
 /** Load pure synchronous functions. Only shadow and blood need the CLI and saved build. */
-export async function loadPort(plan, {mode = "original", target = "native", report, cli = "mnemo"} = {}) {
+export async function loadPort(plan, {mode = "original", target = "native", report, cli = "transfusion"} = {}) {
   if (!["original", "shadow", "blood"].includes(mode) || !["native", "wasm"].includes(target))
     throw TypeError("expected original, shadow or blood and a native or wasm target");
   if (mode === "shadow" && typeof report !== "function")

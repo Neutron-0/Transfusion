@@ -4,17 +4,17 @@
 
 | Goal | Command |
 | --- | --- |
-| Find a boundary and start a local plan | `mnemo go -- python3 workload.py` |
-| Explore another hypothesis without replacing a plan | `mnemo profile --boundary-us 3 --kernel 2 -- node bench.mjs` |
-| Compare any two programs directly | `mnemo compare --cases corpus.jsonl -- ./old ::: ./new` |
-| Generate and test a small arithmetic port | `mnemo lift math.py score --min 1 --max 20` |
-| Freeze the current original | `mnemo record` |
-| Replay both implementations | `mnemo verify` |
-| Challenge two compilers | `mnemo verify --against /opt/blood-old/blood --compiler /opt/blood-new/blood` |
-| Measure complete calls and processes | `mnemo bench --pairs 11` |
-| Recheck saved files and calculations | `mnemo audit` |
-| Generate callable artifacts | `mnemo build port --entry distance --target both --node --out release` |
-| Deliver a local input through a verified route | `mnemo run --mode shadow --target native` |
+| Find a boundary and start a local plan | `transfusion go -- python3 workload.py` |
+| Explore another hypothesis without replacing a plan | `transfusion profile --boundary-us 3 --kernel 2 -- node bench.mjs` |
+| Compare any two programs directly | `transfusion compare --cases corpus.jsonl -- ./old ::: ./new` |
+| Generate and test a small arithmetic port | `transfusion lift math.py score --min 1 --max 20` |
+| Freeze the current original | `transfusion record` |
+| Replay both implementations | `transfusion verify` |
+| Challenge two compilers | `transfusion verify --against /opt/blood-old/blood --compiler /opt/blood-new/blood` |
+| Measure complete calls and processes | `transfusion bench --pairs 11` |
+| Recheck saved files and calculations | `transfusion audit` |
+| Generate callable artifacts | `transfusion build port --entry distance --target both --node --out release` |
+| Deliver a local input through a verified route | `transfusion run --mode shadow --target native` |
 
 All measurements are local. Start with trusted code and a disposable copy of any writable data.
 The toolkit executes the commands you supply. A profiler, a fresh working directory and a timeout
@@ -22,7 +22,7 @@ are not security sandboxes. See [execution and privacy](../SECURITY.md).
 
 ## Resume a migration
 
-Run `mnemo status --agent` before starting work. Pass an existing
+Run `transfusion status --agent` before starting work. Pass an existing
 translation directory or `--plan FILE` to select a specific result. The command
 reads local state and audits a saved pass without executing the project.
 `empty` means it found no default plan or conventional draft. It never crawls
@@ -35,16 +35,16 @@ For raw stdin pass `--stdin path`. For a JSON Lines corpus pass `--cases path`. 
 request is profiled unless the plan supplies a separate `workload`. Without either, stdin is empty.
 
 ```sh
-mnemo go -- python3 app.py
+transfusion go -- python3 app.py
 ```
 
 The first run executes the workload once. The CLI selects a measured function
 and its reachable helpers where it has a profile. For short or uninstrumented
 commands it can try the source file passed to the program. Inspect the result
-in `.mnemo/draft/port/` and the skipped functions in
-`.mnemo/draft/translation.json`. A repeat keeps your edits.
+in `.transfusion/draft/port/` and the skipped functions in
+`.transfusion/draft/translation.json`. A repeat keeps your edits.
 
-Run `mnemo verify .mnemo/draft` to test that draft against
+Run `transfusion verify .transfusion/draft` to test that draft against
 trusted code. Importing a module can run top-level statements. Keep workload
 drivers separate from pure libraries or guard the Python entry point with
 `if __name__ == "__main__":`. Function checks cover the library boundary.
@@ -53,7 +53,7 @@ The workload plan tests your integrated application separately. For a supported
 run can wire the generated application into the workload plan directly. Repeat
 `go` to verify the command on the saved input. No production switch occurs.
 
-Use `--profile-only` to skip drafting. Private state lives in `.mnemo/`.
+Use `--profile-only` to skip drafting. Private state lives in `.transfusion/`.
 Open `TASK.md` and `profile.json` for the ranked choices, inventory, imports, local dependencies,
 call graph, cost assumptions and limitations. Source files are never patched by this command.
 Use `--plain` if instrumentation changes the program's behavior. With a JSONL corpus
@@ -62,8 +62,8 @@ run checks the stored corpus or the actual stdin bytes before running the worklo
 A changed input requires review.
 
 ```sh
-mnemo go --cases requests.jsonl -- python3 adapter.py
-mnemo go --stdin request.bin -- ./decoder
+transfusion go --cases requests.jsonl -- python3 adapter.py
+transfusion go --stdin request.bin -- ./decoder
 ```
 
 These commands describe separate projects. Each plan owns one original workload.
@@ -104,7 +104,7 @@ inferred source set before treating either as complete. Long I/O waits can look 
 
 ## 2. Choose a migration boundary
 
-Keep either a tracked `mnemo.json` or the generated `.mnemo/plan.json` as
+Keep either a tracked `transfusion.json` or the generated `.transfusion/plan.json` as
 the default. If both exist, choose one explicitly with `--plan`. A missing explicit plan
 blocks execution. To compare alternate ports,
 use `--plan other.json` on record, verify, bench, audit and run. Paths are relative to the
@@ -132,9 +132,9 @@ automatic production traffic proxy, database capture or GUI driver.
 
 ### A library
 
-See the [Python plan](../examples/distance/mnemo.json), [Node plan](../examples/distance/leven.json)
-and [Pixelmatch plan](../examples/pixelmatch/mnemo.json). The port declares a Blood
-package, its entry and one command per backend. The runner sets MN_BUILD, MN_TARGET and
+See the [Python plan](../examples/distance/transfusion.json), [Node plan](../examples/distance/leven.json)
+and [Pixelmatch plan](../examples/pixelmatch/transfusion.json). The port declares a Blood
+package, its entry and one command per backend. The runner sets MN_BUILD, TRANSFUSION_TARGET and
 MN_MODE. Each request must use the generated bridge. See [bindings](bridges.md).
 
 ### Automatic lifting
@@ -160,7 +160,7 @@ behavior. Prefer .mjs and .mts or declare an ESM package. This path does not cov
 arbitrary statements, comments inside an expression, dependencies or general applications.
 
 The original compiled-language adapters use Python ctypes to call the source library.
-The compiler output lives under .mnemo/oracles. A source or library change requires
+The compiler output lives under .transfusion/oracles. A source or library change requires
 a fresh lift. Compare the actual production binding separately before rollout. In particular,
 a ctypes timing cannot predict the cost of a direct C call.
 
@@ -186,10 +186,10 @@ A failing run invalidates the latest pass. A minimized input becomes a regressio
 future runs. Preserve the regression even after the port is repaired.
 
 ```sh
-mnemo verify
-mnemo verify --seed 90210 --fresh 24
-mnemo bench --pairs 11
-mnemo audit
+transfusion verify
+transfusion verify --seed 90210 --fresh 24
+transfusion bench --pairs 11
+transfusion audit
 ```
 
 The second command requires a generator domain. The two-compiler comparison uses separate

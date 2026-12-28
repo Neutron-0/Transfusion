@@ -18,8 +18,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = json.loads((ROOT / "package.json").read_text())["version"]
 NEEDED = ("agent.py", "mcp.py", "status.py", "snippet.py", "api.py", "translate.py", "translate_app.py", "translate_links.py", "translate_vectors.py", "runtime/port.mjs", "runtime/call.py", "runtime/call.mjs", "runtime/addon.c", "runtime/native.py", "runtime/bridge.mjs", "runtime/web.mjs", "runtime/wasi.mjs",
-          "demo.html", "skills/mnemo/SKILL.md", "cli.py")
-PRIVATE = {".git", ".mnemo", ".blood", "__pycache__", "node_modules", "dist",
+          "demo.html", "skills/transfusion/SKILL.md", "cli.py")
+PRIVATE = {".git", ".transfusion", ".blood", "__pycache__", "node_modules", "dist",
            ".venv", ".lab", ".stackplus-review", ".DS_Store"}
 BAD = (".dylib", ".so", ".o", ".node", ".exe", ".pyc", ".pyo", ".wasm", ".a")
 
@@ -59,13 +59,13 @@ def inspect(file):
         local = re.search(rb"/(?:Users|private/var/folders|home/runner/work)/[A-Za-z0-9_.-]+/", payload)
         require(not local, f"local path in {name}")
     for part in NEEDED:
-        require(any(name.endswith("mnemo/"+part) for name in names), f"{file} missing {part}")
+        require(any(name.endswith("transfusion/"+part) for name in names), f"{file} missing {part}")
     print(f"Checked {file.name} · {len(names)} members", flush=True)
 
 
 def environment(work):
     env = {k:v for k,v in os.environ.items()
-           if k in ("PATH","TMPDIR","LANG","LC_ALL","BLOOD_CC","BLOOD_WASM_LD","MN_WASM_CC","NODE_INCLUDE",
+           if k in ("PATH","TMPDIR","LANG","LC_ALL","BLOOD_CC","BLOOD_WASM_LD","TRANSFUSION_WASM_CC","NODE_INCLUDE",
                     "SYSTEMROOT","SDKROOT","DEVELOPER_DIR","CC","CXX")}
     home = work / "home"
     home.mkdir()
@@ -81,8 +81,8 @@ def check_wheel_api(python, cwd, env):
     # Generate the caller without compiling. Rollback must need no native artifacts.
     result = command([python, "-I", "-B", "-c", """
 from pathlib import Path
-from mnemo.api import load_port
-from mnemo.translate import lower, _manifest
+from transfusion.api import load_port
+from transfusion.translate import lower, _manifest
 
 source = Path.cwd() / "subtotal.py"
 source.write_text("def subtotal(qty, cents): return qty * cents")
@@ -136,26 +136,26 @@ def agent_smoke(cli, cwd, env):
 def exercise(cli, cwd, env, full):
     def invoke(*args, allowed=0):
         return command([cli,*args], cwd, env, allowed=allowed)
-    require(invoke("--version").strip() == "mnemo " + VERSION, "version drift")
+    require(invoke("--version").strip() == "transfusion " + VERSION, "version drift")
     agent_smoke(cli, cwd, env)
     invoke("doctor", "--json")
     invoke("demo")
-    page = cwd / "mnemo-demo.html"
-    require(page.read_bytes() == (ROOT/"src/mnemo/demo.html").read_bytes(), "wrong demo")
+    page = cwd / "transfusion-demo.html"
+    require(page.read_bytes() == (ROOT/"src/transfusion/demo.html").read_bytes(), "wrong demo")
     command(["node", ROOT/"scripts/check_demo.mjs",page], cwd, env)
     for agent, folder in [("codex",".agents"),("claude",".claude"),("opencode",".opencode")]:
         invoke("skill",agent)
-        installed = cwd / folder / "skills/mnemo/SKILL.md"
-        require(installed.read_bytes() == (ROOT/"src/mnemo/skills/mnemo/SKILL.md").read_bytes(),
+        installed = cwd / folder / "skills/transfusion/SKILL.md"
+        require(installed.read_bytes() == (ROOT/"src/transfusion/skills/transfusion/SKILL.md").read_bytes(),
                 f"{agent} skill drift")
     (cwd/"calc.py").write_text("def score(x):\n    return x*x+1\nprint(sum(score(i) for i in range(10000)))\n")
     p = json.loads(invoke("go","--json","--","python3","calc.py"))
     require(p["method"] == "cProfile" and any(n["name"]=="score" for n in p["nodes"].values()),
             "no measured function in clean install")
     require(p.get("draft", {}).get("emitted") == 1, "no automatic Blood draft on first run")
-    draft = cwd / ".mnemo/draft/port/port.blood"
+    draft = cwd / ".transfusion/draft/port/port.blood"
     require("port_score" in draft.read_text(), "missing measured function")
-    resume = json.loads(invoke("status", ".mnemo/draft", "--agent"))
+    resume = json.loads(invoke("status", ".transfusion/draft", "--agent"))
     require(resume["status"] == "emitted" and resume["next"]["runs_code"], "wrong draft handoff")
     emitted = json.loads(invoke("translate", "calc.py", "review", "--json"))
     require(emitted["status"] == "emitted" and emitted["emitted"] == 1, "bad source translation")
@@ -181,7 +181,7 @@ def exercise(cli, cwd, env, full):
         require(data["status"] == "sampled" and data["targets"] == ["native"], "lift failed")
         command(["blood","test"],cwd / "lifted/port",env)
         invoke("audit","--plan","lifted.json")
-        shutil.copytree(ROOT/"examples/cli",cwd/"cli",ignore=shutil.ignore_patterns(".mnemo","__pycache__"))
+        shutil.copytree(ROOT/"examples/cli",cwd/"cli",ignore=shutil.ignore_patterns(".transfusion","__pycache__"))
         app = json.loads(invoke("verify","--json","--plan","cli/mnemo.json"))
         require(app["targets"]==["native","wasm"], "missing application target")
     print(f"Clean install passed · {cli.parent.name}/{cli.name} · full={full}",flush=True)
@@ -206,7 +206,7 @@ def package(out, full):
     with tempfile.TemporaryDirectory(prefix="mn-release-") as temp:
         work = Path(temp)
         env = environment(work)
-        source = work / f"mnemo-{VERSION}"
+        source = work / f"transfusion-{VERSION}"
         source.mkdir()
         source_copy(source)
         env["SOURCE_DATE_EPOCH"] = "1798329600"
@@ -223,7 +223,7 @@ def package(out, full):
                     arc.writestr(item, file.read_bytes())
         for artifact in out.iterdir():
             inspect(artifact)
-        shutil.copyfile(source / "src/mnemo/demo.html",out/"mnemo-demo.html")
+        shutil.copyfile(source / "src/transfusion/demo.html",out/"transfusion-demo.html")
         for form in ("wheel","source","npm","zip"):
             room = work/form
             room.mkdir()
@@ -232,18 +232,18 @@ def package(out, full):
                 archive = next(out.glob("*.tgz"))
                 command(["npm","install","--prefix",room,"--offline","--ignore-scripts",
                          "--no-save","--no-package-lock","--no-audit","--no-fund",archive],room,local)
-                cli = room / "node_modules/.bin/mnemo"
+                cli = room / "node_modules/.bin/transfusion"
             elif form == "zip":
                 with zipfile.ZipFile(zipfile_path) as arc:
                     arc.extractall(room)
-                cli = room / source.name / "bin/mnemo"
+                cli = room / source.name / "bin/transfusion"
                 cli.chmod(0o755)
             else:
                 archive = next(out.glob("*.whl" if form=="wheel" else "*.tar.gz"))
                 command(["uv","venv","--offline","--python",sys.executable,"venv"],room,local)
                 command(["uv","pip","install","--offline","--no-deps","--python",room/"venv/bin/python",archive],
                         room,local)
-                cli = room / "venv/bin/mnemo"
+                cli = room / "venv/bin/transfusion"
             caller = room/"example project"
             caller.mkdir()
             print(f"Testing {form}",flush=True)

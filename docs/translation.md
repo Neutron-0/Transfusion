@@ -1,6 +1,6 @@
 # Translate source to Blood
 
-`mnemo translate` writes an editable Blood package without changing the
+`transfusion translate` writes an editable Blood package without changing the
 original. Start in a fresh directory with the [CLI on your PATH](install.md).
 Save this as `maths.py`.
 
@@ -12,9 +12,9 @@ def gcd(a: int, b: int) -> int:
 ```
 
 ```sh
-mnemo translate maths.py draft
+transfusion translate maths.py draft
 cat draft/port/port.blood
-mnemo translate maths.py tested --verify --target both --strict
+transfusion translate maths.py tested --verify --target both --strict
 ```
 
 The first command needs no compiler. Add `--check` to run `blood check`
@@ -41,8 +41,8 @@ if __name__ == "__main__":
 ```
 
 ```sh
-mnemo translate fare.py fares --app --verify --target both
-printf '6\n' | mnemo run --plan fares/mnemo.json --mode blood
+transfusion translate fare.py fares --app --verify --target both
+printf '6\n' | transfusion run --plan fares/transfusion.json --mode blood
 ```
 
 Expect `250`. Use `--app` on one Python file without `-f`. Define pure functions
@@ -57,8 +57,8 @@ each one exactly once in order. Stay within signed 32-bit arithmetic.
 ## Select files and functions
 
 ```sh
-mnemo translate shop-js draft-js -f charge --strict
-mnemo translate Cargo.toml draft-rs -f total --strict
+transfusion translate shop-js draft-js -f charge --strict
+transfusion translate Cargo.toml draft-rs -f total --strict
 ```
 
 These examples use the [shop sources](../scripts/check_programs.py). Put the
@@ -96,7 +96,7 @@ including helpers. `exports` counts callable entry points. Check `partial`,
 `blocked`, `skipped`, `unreadable` and `missing` even when a comparison passed.
 
 Every selected function without a translatable body gets a non-exported trapping
-stub in the generated Blood (`assert(false) // TODO(Mnemo): ...`), so a partial
+stub in the generated Blood (`assert(false) // TODO(Transfusion): ...`), so a partial
 package still passes `blood check`. Its report row has `status: "blocked"` and
 `"stub": true`; it is not an export and is never verified. Rust structs and enums
 that cannot be translated are listed under each file's `skipped` array (name,
@@ -123,7 +123,7 @@ with input constraints, supply valid calls explicitly.
 
 ```sh
 printf '%s\n' '{"function":"gcd","inputs":[[54,24],[-21,14],[0,0]]}' > cases.jsonl
-mnemo translate maths.py replay --verify --cases cases.jsonl
+transfusion translate maths.py replay --verify --cases cases.jsonl
 ```
 
 Each JSON Lines record names one unambiguous export and gives a nonempty batch
@@ -138,7 +138,7 @@ rows after reviewing the first results. The CLI excludes recorded rows and
 saved regressions for each function. The same seed repeats the same challenge.
 
 ```sh
-mnemo verify tested --fresh 8 --seed 731 --agent
+transfusion verify tested --fresh 8 --seed 731 --agent
 ```
 
 Check `generated_samples` in the reply. Each export receives eight new rows.
@@ -150,9 +150,9 @@ Use an independently chosen corpus for those cases.
 ## Edit and replay
 
 To check the draft from the first example, edit `draft/port/port.blood` and
-run `mnemo verify draft --target both`. This prepares callers and
+run `transfusion verify draft --target both`. This prepares callers and
 checks your actual edits. The first check sets the targets and the corpus.
-Run `mnemo verify draft` again to replay every configured module,
+Run `transfusion verify draft` again to replay every configured module,
 including any saved regressions. Use a new translation for a different input
 set. Both forms run trusted original code, including module initialization.
 
@@ -160,13 +160,13 @@ For just one plan, use the following commands with the `tested` folder from
 the first example. Keep the original source and generated caller in place.
 
 ```sh
-plan=tested/mnemo.json
-mnemo verify --plan "$plan"
-mnemo audit --plan "$plan"
+plan=tested/transfusion.json
+transfusion verify --plan "$plan"
+transfusion audit --plan "$plan"
 request='{"function":"gcd","inputs":[[54,24],[-21,14],[0,0]]}'
-printf '%s\n' "$request" | mnemo run --plan "$plan" --mode shadow
-printf '%s\n' "$request" | mnemo run --plan "$plan" --mode blood --target wasm
-printf '%s\n' "$request" | mnemo run --plan "$plan" --mode original
+printf '%s\n' "$request" | transfusion run --plan "$plan" --mode shadow
+printf '%s\n' "$request" | transfusion run --plan "$plan" --mode blood --target wasm
+printf '%s\n' "$request" | transfusion run --plan "$plan" --mode original
 ```
 
 `audit` checks saved evidence against current files without rerunning the code.
@@ -186,11 +186,11 @@ From a checkout with the CLI installed, translate two real functions from
 They compute edit distance with nested loops and local lists.
 
 ```sh
-mnemo translate examples/distance/upstream/levenshtein_distance.py text-port \
+transfusion translate examples/distance/upstream/levenshtein_distance.py text-port \
   -f levenshtein_distance -f levenshtein_distance_optimized --strict
-mnemo verify text-port --target both
+transfusion verify text-port --target both
 printf '%s' '{"function":"levenshtein_distance","inputs":[["kitten","sitting"],["a🦀b","ab"],["café","café"]]}' |
-  mnemo run --plan text-port/mnemo.json --mode blood --target wasm
+  transfusion run --plan text-port/transfusion.json --mode blood --target wasm
 ```
 
 Expect `[3,1,2]`. The last pair compares a single precomposed é with an e and a
@@ -206,9 +206,9 @@ With the [Python package](install.md#install-a-local-package) available, load
 the generated Python library plan in the same process as your application.
 
 ```python
-from mnemo.api import load_port
+from transfusion.api import load_port
 
-plan = "tested/mnemo.json"
+plan = "tested/transfusion.json"
 events = []
 shadow = load_port(plan, mode="shadow", report=events.append)
 assert shadow.gcd(54, 24) == 6
@@ -226,13 +226,13 @@ mode runs Python with just the plan, spec and original source.
 ## Call from Node
 
 A verified JavaScript or TypeScript translation includes `port.mjs`. Given
-the shop example, run `mnemo verify draft-js --target both`.
+the shop example, run `transfusion verify draft-js --target both`.
 In a Node 24 ES module beside the output directory, call the same export.
 
 ```js
 import { loadPort } from "./draft-js/port.mjs"
 
-const plan = new URL("./draft-js/mnemo.json", import.meta.url)
+const plan = new URL("./draft-js/transfusion.json", import.meta.url)
 const events = []
 const shop = await loadPort(plan, {
   mode: "shadow", target: "wasm", report: event => events.push(event)

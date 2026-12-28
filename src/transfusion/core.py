@@ -14,7 +14,12 @@ from pathlib import Path, PurePath
 
 LIMIT = 16 * 1024 * 1024
 ROOT = Path(__file__).resolve().parent
-STATE = ".mnemo"
+STATE = ".transfusion"
+LEGACY_STATE = ".mnemo"
+
+
+def env_get(name, default=None):
+    return os.environ.get(f"TRANSFUSION_{name}") or os.environ.get(f"MN_{name}") or default
 
 
 class Problem(Exception):
@@ -110,6 +115,14 @@ def mkdir(path):
     require(not path.is_symlink(), f"refusing symlink {path}")
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
     return path
+
+
+def existing_state(root):
+    if (root / STATE).exists():
+        return root / STATE
+    if (root / LEGACY_STATE).exists():
+        return root / LEGACY_STATE
+    return None
 
 
 def state(root):

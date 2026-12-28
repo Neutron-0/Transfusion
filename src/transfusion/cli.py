@@ -33,16 +33,16 @@ class _Parser(argparse.ArgumentParser):
 
 
 def parser(machine=None):
-    p = _Parser(prog="mnemo", allow_abbrev=False,
+    p = _Parser(prog="transfusion", allow_abbrev=False,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description="Translate code to Blood. Check it against the original. Measure the result.",
-        epilog="Start with source    mnemo translate src draft --agent\n"
-               "Start with a run     mnemo go -- python3 workload.py\n"
-               "Resume safely        mnemo status --agent\n"
-               "Set up agents        mnemo skill all\n"
+        epilog="Start with source    transfusion translate src draft --agent\n"
+               "Start with a run     transfusion go -- python3 workload.py\n"
+               "Resume safely        transfusion status --agent\n"
+               "Set up agents        transfusion skill all\n"
                "Inspect --help on a command for its inputs and outputs.")
     p.machine = machine
-    p.add_argument("-V", "--version", action="version", version=f"mnemo {__version__}")
+    p.add_argument("-V", "--version", action="version", version=f"transfusion {__version__}")
     sub = p.add_subparsers(dest="action", required=True, metavar="COMMAND")
 
     def command(name, help):
@@ -143,7 +143,10 @@ def parser(machine=None):
     sub.add_parser("mcp", help="serve static source translation over MCP stdio", allow_abbrev=False,
                    description="Serve translate_source over stdio. No source execution, network or project edits.")
     a = command("demo", "save the self-contained Pixelmatch replay for a browser")
-    a.add_argument("--out", type=Path, default=Path("mnemo-demo.html"))
+    a.add_argument("--out", type=Path, default=Path("transfusion-demo.html"))
+    a = command("migrate", "inspect or migrate legacy .mnemo state and mnemo.json plans")
+    a.add_argument("path", nargs="?", type=Path, default=Path("."))
+    a.add_argument("--check", action="store_true", help="report legacy artifacts without copying")
     command("doctor", "check runtime and compiler availability")
     return p
 
@@ -157,13 +160,13 @@ def _profile_text(report):
         lines.append(f"\nPlan  {report['plan']}   ·   Agent task  {STATE}/TASK.md")
         if report.get("draft", {}).get("emitted"):
             if report["draft"]["kind"] == "app":
-                lines.append(f"Verify the command  mnemo verify {STATE}/draft")
+                lines.append(f"Verify the command  transfusion verify {STATE}/draft")
             elif report["draft"]["exports"]:
-                lines.append(f"Check trusted code  mnemo verify {STATE}/draft")
+                lines.append(f"Check trusted code  transfusion verify {STATE}/draft")
             else:
                 lines.append("No exported function. Select a callable entry with translate --function NAME.")
         else:
-            lines.append("Review the plan. Add a Blood port, then rerun this command or use mnemo verify.")
+            lines.append("Review the plan. Add a Blood port, then rerun this command or use transfusion verify.")
     if report.get("evidence"):
         lines.append(_verdict(report["evidence"]))
     return "\n".join(lines)
@@ -209,15 +212,15 @@ def dispatch(a):
         if data.get("partial"):
             lines.append("Partial translation. Review skipped functions in translation.json.")
         if data["status"] == "empty":
-            lines.append("Translate a file with mnemo translate PATH or profile a workload with go.")
+            lines.append("Translate a file with transfusion translate PATH or profile a workload with go.")
         if data.get("translation") and data["status"] in ("emitted", "checked", "edited"):
             from shlex import quote
             from .core import path_argument
-            lines.append("Verify trusted code   mnemo verify " + quote(path_argument(data["translation"])))
+            lines.append("Verify trusted code   transfusion verify " + quote(path_argument(data["translation"])))
         return data, "\n".join(lines)
     if a.action in ("go", "profile", "compare"):
         cmd = a.workload[1:] if a.workload[:1] == ["--"] else a.workload
-        require(cmd, f"usage: mnemo {a.action} -- <workload>")
+        require(cmd, f"usage: transfusion {a.action} -- <workload>")
         if a.action == "go":
             report = go(a, cmd)
             return report, _profile_text(report)
@@ -258,7 +261,7 @@ def dispatch(a):
         manifest = lift(root, a.source, a.function, a.out, a.min, a.max, a.target)
         data = Session.from_path(manifest).verify()
         return data, (f"Port  {a.out}/port/port.blood · Plan  {manifest.name}\n" + _verdict(data) +
-                      f"\nNext  mnemo audit --plan {manifest.name}")
+                      f"\nNext  transfusion audit --plan {manifest.name}")
     if a.action == "skill":
         data = install_skill(a.client, root, check=a.check)
         if "file" in data:
@@ -272,11 +275,19 @@ def dispatch(a):
         require(not a.out.is_symlink() and a.out.read_bytes() == payload,
                 "destination differs, choose a new --out")
         return {"file": str(a.out.resolve())}, f"Open {a.out.resolve()} in a browser. Everything runs offline."
+    if a.action == "migrate":
+        from .command import migrate_project
+        data = migrate_project(a.path, check=a.check)
+        if not data["actions"]:
+            return data, "No legacy Mnemo state or plan found."
+        lines = [f"{item['source']} -> {item['target']} ({item['status']})" for item in data["actions"]]
+        return data, "\n".join(lines)
     if a.action == "doctor":
         data = {exe: shutil.which(exe) for exe in ["blood", "clang", "wasm-ld", "node", "go", "rustc"]}
         import os
         data.update(python=sys.version.split()[0], wasm_linker=os.getenv("BLOOD_WASM_LD") or data["wasm-ld"])
-        data["wasm_cc"] = os.getenv("MN_WASM_CC") or os.getenv("BLOOD_CC") or data["clang"]
+        data["wasm_cc"] = (os.getenv("TRANSFUSION_WASM_CC") or os.getenv("MN_WASM_CC")
+                           or os.getenv("BLOOD_CC") or data["clang"])
         if data["blood"]:
             data["compiler"] = compiler_info()[1]["version"]
         return data, "\n".join(f"{item:12} {path or 'not found'}" for item, path in data.items())
@@ -375,3 +386,8 @@ def main(argv=None):
     except KeyboardInterrupt:
         msg = "Interrupted. No new passing verdict."
         return _emit(args, {"status": "incomplete", "reason": msg}, msg, 130)
+
+
+def main_legacy(argv=None):
+    """Compatibility entrypoint for legacy `mnemo` invocations."""
+    return main(argv)

@@ -5,8 +5,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from mnemo.core import Problem
-from mnemo.translate_tokens import Cursor, Token, lex
+from transfusion.core import Problem
+from transfusion.translate_tokens import Cursor, Token, lex
 
 
 def cursor(source, language):

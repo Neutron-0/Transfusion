@@ -7,10 +7,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from mnemo.command import install_skill
-from mnemo.core import Problem
+from transfusion.command import install_skill
+from transfusion.core import Problem
 
-SKILL = Path("skills/mnemo/SKILL.md")
+SKILL = Path("skills/transfusion/SKILL.md")
 AGENTS = {"codex": ".agents", "claude": ".claude", "opencode": ".opencode"}
 
 
@@ -33,7 +33,7 @@ class SkillInstall(unittest.TestCase):
         tmp = TemporaryDirectory(prefix="mn-skill-")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
-        self.content = (ROOT / "src/mnemo" / SKILL).read_bytes()
+        self.content = (ROOT / "src/transfusion" / SKILL).read_bytes()
 
     def test_inspection_leaves_empty_project_untouched(self):
         result = install_skill("all", self.root, check=True)
@@ -65,7 +65,7 @@ class SkillInstall(unittest.TestCase):
         report = install_skill("all", self.root, check=True)
         self.assertFalse(report["current"])
         self.assertEqual([s["state"] for s in report["skills"]], ["missing", "missing", "different"])
-        with self.assertRaisesRegex(Problem, r"\.opencode/skills/mnemo/SKILL.md"):
+        with self.assertRaisesRegex(Problem, r"\.opencode/skills/transfusion/SKILL.md"):
             install_skill("all", self.root)
         self.assertEqual(list(self.root.iterdir()), [self.root / ".opencode"])
         self.assertEqual(local.read_bytes(), changed)

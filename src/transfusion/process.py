@@ -223,16 +223,17 @@ def observe(cmd, root, value, protocol, *, timeout=30, extra=None, witness=None,
     start = perf_counter_ns()
     data = payload(value, protocol)
     encode = perf_counter_ns() - start
-    with TemporaryDirectory(prefix="mnemo-") as temp:
+    with TemporaryDirectory(prefix="transfusion-") as temp:
         folder = Path(temp) / "effects"
         folder.mkdir()
         receipt = Path(temp) / "calls"
-        env = {k: v for k, v in os.environ.items() if not k.startswith("MN_")}
-        env.update(MN_EFFECTS=str(folder), PYTHONDONTWRITEBYTECODE="1")
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith("TRANSFUSION_") and not k.startswith("MN_")}
+        env.update(TRANSFUSION_EFFECTS=str(folder), PYTHONDONTWRITEBYTECODE="1")
         if extra:
             env.update(extra)
         if witness:
-            env["MN_WITNESS"] = str(receipt)
+            env["TRANSFUSION_WITNESS"] = str(receipt)
         out, err, code, duration, rss, cpu = spawn(
             cmd, folder if scratch else root, data, env=env, timeout=timeout)
         require(code in allowed, f"{cmd[0]} exited {code}: {err[:450].decode(errors='replace')}")

@@ -10,7 +10,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "demo"
-SRC = ROOT / "src" / "mnemo"
+SRC = ROOT / "src" / "transfusion"
 PM = ROOT / "examples" / "pixelmatch"
 
 

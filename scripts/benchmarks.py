@@ -22,7 +22,7 @@ def benchmark(out, cli, pairs, fixed=False):
         # Temporary checkout identities must not leave compiler stores behind.
         env = {**os.environ, "BLOOD_DB": str(Path(tmp) / "store")}
         shutil.copytree(ROOT / "examples/distance", folder, ignore=shutil.ignore_patterns(
-            ".mnemo", "__pycache__", ".DS_Store"))
+            ".transfusion", "__pycache__", ".DS_Store"))
         for experiment, plan in runs:
             if fixed:
                 spec = json.loads((folder / "mnemo.json").read_text())
@@ -57,7 +57,7 @@ def benchmark(out, cli, pairs, fixed=False):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out", type=Path, required=True, help="new output directory")
-    p.add_argument("--cli", type=Path, default=ROOT / "bin" / "mnemo")
+    p.add_argument("--cli", type=Path, default=ROOT / "bin" / "transfusion")
     p.add_argument("--pairs", type=int, default=11)
     p.add_argument("--fixed", action="store_true", help="hold Python calls at 16 and vary only the length")
     args = p.parse_args()

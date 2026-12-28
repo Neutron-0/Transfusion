@@ -10,7 +10,7 @@ from .snippet import LANGUAGES, snippet
 _MODERN = "2026-07-28"
 _LEGACY = "2025-11-25"
 _PREFIX = "io.modelcontextprotocol/"
-_INFO = {"name": "mnemo", "version": __version__}
+_INFO = {"name": "transfusion", "version": __version__}
 _CAPABILITIES = {"tools": {}}
 # Allow a 64 KiB source even with JSON's six-byte ASCII character escapes.
 _FRAME = 512 * 1024

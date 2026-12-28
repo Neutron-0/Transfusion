@@ -13,7 +13,7 @@ def render(social=False):
     height = 640 if social else 420
     offset = (height - 420) // 2
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="{height}" viewBox="0 0 1280 {height}" role="img" aria-labelledby="title description">',
-           '<title id="title">Mnemo · Same count. Wrong image.</title>',
+           '<title id="title">Transfusion · Same count. Wrong image.</title>',
            '<desc id="description">A Pixelmatch port reports 38, identical to JavaScript, but paints 38 pixels blue instead of red. Both images come from the recorded run.</desc>',
            f'<rect width="1280" height="{height}" fill="{DARK}"/>',
            f'<g transform="translate(0 {offset})">']
@@ -22,11 +22,11 @@ def render(social=False):
         out.append(f'<text x="{x}" y="{y}" font-family="{font}" font-size="{size}" font-weight="{weight}" fill="{color}" letter-spacing="{spacing}">{value}</text>')
     logo = (ROOT / "docs/assets/logo.svg").read_text().strip()
     out.append(logo.replace('width="128" height="128"', 'x="40" y="28" width="58" height="58"'))
-    text(110,65,"Mnemo",25,weight=700,spacing=-.7)
+    text(110,65,"Transfusion",25,weight=700,spacing=-.7)
     text(44,172,"Same count.",74,weight=700,spacing=-3)
     text(44,248,"Wrong image.",74,weight=700,spacing=-3)
     text(48,314,"Migrate to Blood. Check every byte.",24,"#c2c3c8")
-    text(48,371,"$ mnemo go -- node app.mjs",18,"#ff8896",mono=True)
+    text(48,371,"$ transfusion go -- node app.mjs",18,"#ff8896",mono=True)
     for i, (field, display) in enumerate([("expected","JavaScript"), ("actual","Blood · mutant")]):
         obj = DATA[field]["stdout"]
         pixels = bytes(obj["mutations"]["output"])

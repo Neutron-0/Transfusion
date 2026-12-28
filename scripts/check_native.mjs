@@ -11,7 +11,7 @@ const report = JSON.parse(readFileSync(join(root, "replay.json")));
 const folder = key => join(root, report[key].directory);
 if (process.argv.length === 3) {
   for (const first of ["broken", "fixed"]) {
-    const env = {...process.env, MN_TARGET: "native", LD_LIBRARY_PATH: folder(first)};
+    const env = {...process.env, TRANSFUSION_TARGET: "native", LD_LIBRARY_PATH: folder(first)};
     execFileSync(process.execPath, [process.argv[1], root, first], {env, stdio: "inherit"});
   }
 } else {

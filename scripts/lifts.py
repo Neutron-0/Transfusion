@@ -52,7 +52,7 @@ def test(cli, lang, both):
                 answer = invoke("run","--plan","calc.json","--mode",mode,"--target",target,data="[4,3]")
                 if json.loads(answer) != 9:
                     raise SystemExit(f"{lang} {target} {mode} did not return 9")
-        if (root / ".mnemo").is_symlink() or source.read_text() != SOURCES[lang]:
+        if (root / ".transfusion").is_symlink() or source.read_text() != SOURCES[lang]:
             raise SystemExit("source drift")
         source.write_text(SOURCES[lang].replace("- 3","- 2"))
         invoke("audit","--plan","calc.json",status=2)
@@ -62,7 +62,7 @@ def test(cli, lang, both):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--cli",type=Path,default=ROOT / "bin/mnemo")
+    p.add_argument("--cli",type=Path,default=ROOT / "bin/transfusion")
     p.add_argument("--both",action="store_true")
     p.add_argument("languages",nargs="*",default=list(SOURCES))
     a=p.parse_args()

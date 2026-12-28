@@ -7,9 +7,9 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from mnemo.core import Problem
-from mnemo.translate_emit import emit
-from mnemo.translate_go import parse
+from transfusion.core import Problem
+from transfusion.translate_emit import emit
+from transfusion.translate_go import parse
 
 
 def functions(code):

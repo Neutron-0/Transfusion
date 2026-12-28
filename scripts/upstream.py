@@ -49,8 +49,8 @@ def run(cache, bundle):
         shutil.copyfile(example / "bridge.mjs", work / "pixel.mjs")
         errors = 0
         for mode in ("original", "native", "wasm"):
-            env = dict(os.environ, MN_TARGET=mode)
-            for k in ("UPDATE", "MN_WITNESS", "NODE_OPTIONS"):
+            env = dict(os.environ, TRANSFUSION_TARGET=mode)
+            for k in ("UPDATE", "TRANSFUSION_WITNESS", "NODE_OPTIONS"):
                 env.pop(k, None)
             if mode == "original":
                 shutil.copyfile(pm / "index.js", work / "index.js")

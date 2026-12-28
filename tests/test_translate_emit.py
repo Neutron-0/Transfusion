@@ -5,9 +5,9 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from mnemo.core import Problem
-from mnemo.translate_emit import emit
-from mnemo.translation import Function
+from transfusion.core import Problem
+from transfusion.translate_emit import emit
+from transfusion.translation import Function
 
 
 def render(body, params=(("x", "i32"),), result="i32", language="python", helpers=()):
@@ -172,7 +172,7 @@ class Emit(unittest.TestCase):
         code = render("assert x > 0\nreturn x", language="rust")
         self.assertIn("assert((v_x > 0i32))", code)
         halted = ast.Assert(test=ast.Constant(False), msg=None)
-        halted.mnemo_message = "stop\nnow"
+        halted.transfusion_message = "stop\nnow"
         fn = Function("halt", [], "i32", [halted], 1)
         code = emit(fn, {}, {"halt": "halt"}, "rust")
         self.assertIn("assert(false) // stop now", code)

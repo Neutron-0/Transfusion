@@ -7,10 +7,10 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from mnemo.core import Problem, file_hash, load, save, seal
-from mnemo.session import Failure, Session
-from mnemo.status import inspect_status
-from mnemo.translate import lower
+from transfusion.core import Problem, file_hash, load, save, seal
+from transfusion.session import Failure, Session
+from transfusion.status import inspect_status
+from transfusion.translate import lower
 
 
 CAT = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"]
@@ -34,7 +34,7 @@ class Status(unittest.TestCase):
         tmp = TemporaryDirectory(prefix="mn-inspect-")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
-        self.plan = self.root / "mnemo.json"
+        self.plan = self.root / "transfusion.json"
         self.config = dict(version=1, original=CAT, protocol="json",
                            cases=[{"private": "secret label"}],
                            port={"kind": "command", "command": CAT})
@@ -55,8 +55,8 @@ class Status(unittest.TestCase):
         save(self.plan, self.config)
         report = self.inspect()
         self.assertEqual(report["status"], "planned")
-        self.assertEqual(report["plan"], "mnemo.json")
-        self.assertFalse((self.root / ".mnemo").exists())
+        self.assertEqual(report["plan"], "transfusion.json")
+        self.assertFalse((self.root / ".transfusion").exists())
         self.assertEqual(self.inspect(plan=Path("unknown.json"))["status"], "blocked")
 
     def test_checked_against_files_without_replaying_commands(self):
@@ -70,7 +70,7 @@ class Status(unittest.TestCase):
         self.assertEqual(report["status"], "sampled")
         self.assertEqual(report["targets"], ["command"])
         self.assertEqual(report["verified_samples"], 1)
-        self.assertEqual(report["evidence"], ".mnemo/latest.json")
+        self.assertEqual(report["evidence"], ".transfusion/latest.json")
         (self.root / "dep.py").write_text("version = 2")
         self.assertEqual(self.inspect()["status"], "stale")
         runner.invalidate("secret label")
@@ -88,7 +88,7 @@ class Status(unittest.TestCase):
         self.assertEqual(self.inspect()["status"], "stale")
 
     def test_profile_and_conflicting_defaults(self):
-        plan = self.root / ".mnemo/plan.json"
+        plan = self.root / ".transfusion/plan.json"
         save(plan, self.config)
         runner = Session.from_path(plan)
         seal(plan.parent / "first.json", dict(identity=runner.inputs(), input=self.config["cases"][0],
@@ -96,7 +96,7 @@ class Status(unittest.TestCase):
         save(plan.parent / "draft/translation.json", {"status": "checked"})
         report = self.inspect()
         self.assertEqual(report["status"], "profiled")
-        self.assertEqual(report["draft"], ".mnemo/draft")
+        self.assertEqual(report["draft"], ".transfusion/draft")
         save(self.plan, self.config)
         with self.assertRaisesRegex(Problem, "both"):
             self.inspect()
@@ -153,7 +153,7 @@ class Status(unittest.TestCase):
         source.write_text("def square(x): return x * x\n")
         out = self.root / "review"
         lower(source, out)
-        other = out / "mnemo.json"
+        other = out / "transfusion.json"
         save(other, self.config)
         Session.from_path(other).verify()
         self.assertEqual(self.inspect(plan=other)["status"], "sampled")
@@ -169,8 +169,8 @@ class Status(unittest.TestCase):
         self.plan.with_name("alias.json").symlink_to(self.plan)
         with self.assertRaises(Problem):
             self.inspect(plan=Path("alias.json"))
-        save(self.root / ".mnemo/other.json", {"secret label": "secret label"})
-        (self.root / ".mnemo/latest.json").symlink_to("other.json")
+        save(self.root / ".transfusion/other.json", {"secret label": "secret label"})
+        (self.root / ".transfusion/latest.json").symlink_to("other.json")
         self.assertEqual(self.inspect()["status"], "blocked")
         out = self.root / "review"
         save(out / "translation.json", {"status": "sampled", "version": 1})

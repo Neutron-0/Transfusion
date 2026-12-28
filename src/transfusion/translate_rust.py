@@ -247,7 +247,7 @@ def _macro_name(path: list[str]) -> str | None:
 def _trap(message: str | None = None) -> ast.Call:
     call = _call("__trap")
     if message:
-        call.mnemo_message = message
+        call.transfusion_message = message
     return call
 
 
@@ -643,7 +643,7 @@ class _Rust(Cursor):
         self.end()
         node = ast.Assert(test=test, msg=None)
         if message:
-            node.mnemo_message = message
+            node.transfusion_message = message
         return [*setup, node]
 
     def _matches_macro(self, closer: str, start: int) -> ast.expr:
@@ -707,9 +707,9 @@ class _Rust(Cursor):
 
     def _trap_statement(self, value: ast.Call) -> ast.Assert:
         node = ast.Assert(test=ast.Constant(False), msg=None)
-        message = getattr(value, "mnemo_message", None)
+        message = getattr(value, "transfusion_message", None)
         if message:
-            node.mnemo_message = message
+            node.transfusion_message = message
         return node
 
     def _match(self) -> ast.expr:

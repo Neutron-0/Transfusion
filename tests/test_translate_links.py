@@ -6,10 +6,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from mnemo.core import Problem, file_hash
-from mnemo.translate_links import js_dependencies, resolve
-from mnemo.translate_js import parse
-from mnemo.translate_emit import emit
+from transfusion.core import Problem, file_hash
+from transfusion.translate_links import js_dependencies, resolve
+from transfusion.translate_js import parse
+from transfusion.translate_emit import emit
 
 
 class StaticLinks(unittest.TestCase):

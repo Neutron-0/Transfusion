@@ -12,7 +12,7 @@ import sys
 import sysconfig
 import tempfile
 
-CLI = Path(__file__).resolve().parents[1] / "bin/mnemo"
+CLI = Path(__file__).resolve().parents[1] / "bin/transfusion"
 
 
 def screen(folder, files, check):

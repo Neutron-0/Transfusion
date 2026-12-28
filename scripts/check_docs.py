@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/"src"))
-from mnemo import __version__
+from transfusion import __version__
 from lifts import SOURCES
 
 
@@ -67,8 +67,8 @@ if __name__=="__main__":
     py=tomllib.loads((ROOT/"pyproject.toml").read_text())["project"]
     npm=json.loads((ROOT/"package.json").read_text())
     check(py["version"] == npm["version"] == __version__, "version mismatch")
-    check(set(py["scripts"]) == set(npm["bin"]) == {"mnemo"}, "launcher drift")
-    html=(ROOT / "src/mnemo/demo.html").read_text()
+    check(set(py["scripts"]) == set(npm["bin"]) == {"transfusion", "mnemo"}, "launcher drift")
+    html=(ROOT / "src/transfusion/demo.html").read_text()
     check("@@STYLE@@" not in html and "<script type=\"module\">" in html, "unbuilt demo")
     page=Elements()
     page.feed(html)
@@ -113,5 +113,5 @@ if __name__=="__main__":
         check(marker in (ROOT / f"docs/assets/{name}.svg").read_text(), "badge drift")
     check((ROOT / "demo/style.css").read_text() in html and
           (ROOT / "demo/client.js").read_text() in html and
-          (ROOT / "src/mnemo/runtime/web.mjs").read_text() in html, "rebuild the offline page")
+          (ROOT / "src/transfusion/runtime/web.mjs").read_text() in html, "rebuild the offline page")
     print(f"Checked {links()} local links, {len(page.ids)} demo elements, SVGs and version {__version__}")

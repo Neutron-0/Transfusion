@@ -5,10 +5,10 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from mnemo.core import Problem
-from mnemo.translate_c import parse
-from mnemo.translate_emit import emit
-from mnemo.translate_oracle import _units
+from transfusion.core import Problem
+from transfusion.translate_c import parse
+from transfusion.translate_emit import emit
+from transfusion.translate_oracle import _units
 
 
 class CTranslation(unittest.TestCase):

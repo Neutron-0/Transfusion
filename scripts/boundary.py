@@ -16,11 +16,11 @@ def run(out, pairs):
     with tempfile.TemporaryDirectory(prefix="mn-boundary-") as tmp:
         project = Path(tmp) / "boundary"
         shutil.copytree(ROOT / "examples/boundary",project,ignore=shutil.ignore_patterns(
-            ".mnemo","__pycache__"))
+            ".transfusion","__pycache__"))
         # Both callers share the same source checkout and compatible store.
         env = {**os.environ, "BLOOD_DB": str(Path(tmp) / "store")}
         def cli(*args):
-            p = subprocess.run([ROOT / "bin/mnemo", *args],cwd=project, env=env,
+            p = subprocess.run([ROOT / "bin/transfusion", *args],cwd=project, env=env,
                                capture_output=True, text=True)
             if p.returncode:
                 raise SystemExit((p.stderr + p.stdout)[:1400])

@@ -12,16 +12,16 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from mnemo.bench import interval, summary
-from mnemo.build import read_abi
-from mnemo.cases import generate, shrink, valid
-from mnemo.core import (Problem, difference, key, open_seal, parse, save, seal,
+from transfusion.bench import interval, summary
+from transfusion.build import read_abi
+from transfusion.cases import generate, shrink, valid
+from transfusion.core import (Problem, difference, key, open_seal, parse, save, seal,
                                  un64, wire)
-from mnemo.lift import extract, expression
-from mnemo.process import checked, observe, spawn
-from mnemo.profile import inventory, profile, rank
-from mnemo.command import recommendations
-from mnemo.session import Failure, Session
+from transfusion.lift import extract, expression
+from transfusion.process import checked, observe, spawn
+from transfusion.profile import inventory, profile, rank
+from transfusion.command import recommendations
+from transfusion.session import Failure, Session
 
 
 class Algebra(unittest.TestCase):
@@ -130,10 +130,10 @@ class Live(unittest.TestCase):
     def scripts(self, original, port):
         for name, code in (("o.py", original), ("c.py", port)):
             (self.root / name).write_text(code + "\n")
-        save(self.root / "mnemo.json", self.config)
+        save(self.root / "transfusion.json", self.config)
 
     def cli(self, *args, status=0):
-        result = subprocess.run([sys.executable, str(ROOT / "bin" / "mnemo"), *args], cwd=self.root,
+        result = subprocess.run([sys.executable, str(ROOT / "bin" / "transfusion"), *args], cwd=self.root,
                                 capture_output=True, text=True, timeout=150)
         self.assertEqual(result.returncode, status, (result.stdout, result.stderr))
         return result
@@ -163,7 +163,7 @@ class Live(unittest.TestCase):
         self.assertIn("first response", res.stderr)
         with self.assertRaises(Problem):
             Session(self.root).audit()
-        self.assertFalse((self.root / ".mnemo/recording.json").exists())
+        self.assertFalse((self.root / ".transfusion/recording.json").exists())
         session = Session(self.root)
         session.record(refresh=True)
         self.assertEqual(session.verify()["status"], "sampled")
@@ -209,9 +209,9 @@ class Live(unittest.TestCase):
             s.audit()
 
     def test_side_effects(self):
-        cases = [("import os, pathlib; p = pathlib.Path(os.environ['MN_EFFECTS']) / 'report'; p.write_text('MODE'); print(1)", ("700", "755"))]
+        cases = [("import os, pathlib; p = pathlib.Path(os.environ['TRANSFUSION_EFFECTS']) / 'report'; p.write_text('MODE'); print(1)", ("700", "755"))]
         if os.name != "nt":
-            cases.append(("import os, pathlib; d = pathlib.Path(os.environ['MN_EFFECTS']) / 'out'; d.mkdir(mode=0oMODE); print(1)", ("700", "755")))
+            cases.append(("import os, pathlib; d = pathlib.Path(os.environ['TRANSFUSION_EFFECTS']) / 'out'; d.mkdir(mode=0oMODE); print(1)", ("700", "755")))
         for thing, (left, right) in cases:
             self.scripts(thing.replace("MODE", left), thing.replace("MODE", right))
             s = Session(self.root, self.config, tag=key(thing)[:8])
@@ -269,10 +269,10 @@ class Live(unittest.TestCase):
         other = self.root / "other"
         other.mkdir()
         (other / "cases.jsonl").write_text('{"k":2}\n[true,3]\n')
-        p = subprocess.run([sys.executable, str(ROOT / "bin/mnemo"), "go", "--json", "--cases", "cases.jsonl",
+        p = subprocess.run([sys.executable, str(ROOT / "bin/transfusion"), "go", "--json", "--cases", "cases.jsonl",
                             "--", *CAT], capture_output=True, text=True, cwd=other, check=True)
         self.assertEqual(json.loads(p.stdout)["method"], "process")
-        self.assertEqual(open_seal(other / ".mnemo/first.json")["outcome"]["stdout"], {"k": 2})
+        self.assertEqual(open_seal(other / ".transfusion/first.json")["outcome"]["stdout"], {"k": 2})
 
     def test_inventory_and_lift_limits(self):
         p = self.root / "scores.py"

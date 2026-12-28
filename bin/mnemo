@@ -3,6 +3,6 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from mnemo.cli import main
+from transfusion.cli import main_legacy
 
-raise SystemExit(main())
+raise SystemExit(main_legacy())

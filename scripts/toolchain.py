@@ -52,7 +52,7 @@ def install(destination, cache):
         targets = subprocess.check_output([clang, "--print-targets"], text=True)
         if "wasm32" not in targets:
             raise SystemExit("installed Clang lacks wasm32")
-        print(f"Set MN_WASM_CC to {clang} to use SDK Clang for Wasm builds only.")
+        print(f"Set TRANSFUSION_WASM_CC to {clang} to use SDK Clang for Wasm builds only.")
     print(f"Add {compiler.parent} to PATH and set BLOOD_WASM_LD to {linker}.")
     return compiler.parent, linker
 
@@ -60,7 +60,7 @@ def install(destination, cache):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--dir",type=Path,required=True)
-    p.add_argument("--cache",type=Path,default=Path(".mnemo/downloads"))
+    p.add_argument("--cache",type=Path,default=Path(".transfusion/downloads"))
     p.add_argument("--ci-env",type=Path,help="append tool paths in GitHub environment format")
     args = p.parse_args()
     folder, ld = install(args.dir.resolve(),args.cache.resolve())
@@ -68,4 +68,4 @@ if __name__ == "__main__":
         with args.ci_env.open("a") as f:
             print(f"BLOOD_BIN={folder}\nBLOOD_WASM_LD={ld}",file=f)
             if sys.platform == "darwin":
-                print(f"MN_WASM_CC={ld.with_name('clang')}", file=f)
+                print(f"TRANSFUSION_WASM_CC={ld.with_name('clang')}", file=f)

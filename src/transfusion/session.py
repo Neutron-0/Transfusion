@@ -14,11 +14,13 @@ from . import __version__
 from .bench import audit_timings, measure
 from .build import blood_sources, check_build, targets
 from .cases import generate, shrink, valid
-from .core import (STATE, Problem, argv, difference, digest, executable, file_hash, key, language_files,
-                   load, mkdir, open_seal, parse, relative, require, save, seal, state, wire, within)
+from .core import (LEGACY_STATE, STATE, Problem, argv, difference, digest, executable,
+                   existing_state, file_hash, key, language_files, load, mkdir, open_seal,
+                   parse, relative, require, save, seal, state, wire, within)
 from .process import observe, payload
 
-PLAN = "mnemo.json"
+PLAN = "transfusion.json"
+LEGACY_PLAN = "mnemo.json"
 _DEFAULT_PLAN = object()  # A supplied plan can decode to JSON null.
 FIELDS = {"version", "protocol", "original", "cases", "sources", "port", "timeout", "allowed",
           "scratch", "domain", "seed", "fresh", "benchmark", "min_speedup", "repeats",
@@ -30,7 +32,15 @@ def plan_path(root):
     generated = root / STATE / "plan.json"
     require(not (explicit.exists() and generated.exists()),
             f"found both {PLAN} and {STATE}/plan.json. Keep one default plan or select a file with --plan")
-    return explicit if explicit.exists() else generated
+    if explicit.exists() or generated.exists():
+        return explicit if explicit.exists() else generated
+    legacy_explicit = root / LEGACY_PLAN
+    legacy_generated = root / LEGACY_STATE / "plan.json"
+    require(not (legacy_explicit.exists() and legacy_generated.exists()),
+            f"found both {LEGACY_PLAN} and {LEGACY_STATE}/plan.json. Keep one default plan or select a file with --plan")
+    if legacy_explicit.exists() or legacy_generated.exists():
+        return legacy_explicit if legacy_explicit.exists() else legacy_generated
+    return generated
 
 
 def _arrays(items):
@@ -55,7 +65,9 @@ class Failure(Exception):
 
 
 def session_root(path):
-    return path.parent.parent if path.name == "plan.json" and path.parent.name == STATE else path.parent
+    if path.name == "plan.json" and path.parent.name in (STATE, LEGACY_STATE):
+        return path.parent.parent
+    return path.parent
 
 
 class Session:
@@ -64,7 +76,7 @@ class Session:
         require(path.is_file(), f"plan not found: {path}")
         path = path.resolve()
         root, tag = session_root(path), None
-        if root == path.parent and path.name != PLAN:
+        if root == path.parent and path.name not in (PLAN, LEGACY_PLAN):
             tag = "plan-" + key(path.name)[:16]
         result = cls(root, load(path), tag=tag, read_only=read_only)
         result.path = path
@@ -72,14 +84,20 @@ class Session:
 
     def __init__(self, root, config=_DEFAULT_PLAN, *, tag=None, read_only=False):
         self.root = root.resolve()
-        self.work = self.root / STATE if read_only else state(self.root)
+        legacy = existing_state(self.root)
+        if read_only:
+            self.work = legacy or (self.root / STATE)
+        elif legacy and legacy.name == LEGACY_STATE and not (self.root / STATE).exists():
+            self.work = legacy
+        else:
+            self.work = state(self.root)
         require(not self.work.is_symlink(), "refusing a symlinked state directory")
         if tag:
             self.work = self.work / tag if read_only else mkdir(self.work / tag)
             require(not self.work.is_symlink(), "refusing a symlinked evidence directory")
         self.path = plan_path(self.root) if config is _DEFAULT_PLAN else None
         if self.path:
-            require(self.path.is_file(), "start with mnemo go -- <workload>")
+            require(self.path.is_file(), "start with transfusion go -- <workload>")
             config = load(self.path)
         require(isinstance(config, dict) and config.get("version") == 1, "expected a version 1 plan")
         unknown = set(config) - FIELDS
@@ -281,10 +299,15 @@ class Session:
 
     def _saved(self):
         cases = []
-        for path in sorted(self.regressions().glob("mn-*.json")):
-            doc = open_seal(path)
-            require(doc["protocol"] == self.protocol, f"stale regression {path}")
-            cases.append(("regression", doc["input"], doc["expected"]))
+        seen = set()
+        for pattern in ("tf-*.json", "mn-*.json"):
+            for path in sorted(self.regressions().glob(pattern)):
+                if path in seen:
+                    continue
+                seen.add(path)
+                doc = open_seal(path)
+                require(doc["protocol"] == self.protocol, f"stale regression {path}")
+                cases.append(("regression", doc["input"], doc["expected"]))
         return cases
 
     def _failure(self, name, runner, value, expected, actual, budget, domain):
@@ -338,7 +361,7 @@ class Session:
         diff = difference(left, right)
         require(diff, "the discrepancy was not reproducible after reduction")
         fixture = dict(protocol=self.protocol, input=small, expected=left)
-        dest = mkdir(self.regressions()) / f"mn-{key(fixture)[:16]}.json"
+        dest = mkdir(self.regressions()) / f"tf-{key(fixture)[:16]}.json"
         if not dest.exists():
             seal(dest, fixture, new=True)
         require(key(open_seal(dest)) == key(fixture), "regression name conflict")

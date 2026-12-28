@@ -8,7 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-CLI = [sys.executable, str(Path(__file__).resolve().parents[1] / "bin/mnemo")]
+CLI = [sys.executable, str(Path(__file__).resolve().parents[1] / "bin/transfusion")]
 BLOOD = shutil.which(os.environ.get("BLOOD", "blood"))
 
 
@@ -57,10 +57,10 @@ class TranslateCLI(unittest.TestCase):
                           ("other", "blocked", True, "port_other")])
         self.assertIn("requires unsupported helper bad", rows[1]["reason"])
         code = (self.root / "blood-port/port/port.blood").read_text()
-        self.assertEqual(code.count("assert(false) // TODO(Mnemo):"), 2)
+        self.assertEqual(code.count("assert(false) // TODO(Transfusion):"), 2)
         self.assertIn("pub fn port_bad() -> i32", code)
         self.assertIn("pub fn port_other() -> i32", code)
-        self.assertIn("TODO(Mnemo): app.rs:1 bad was not translated:", code)
+        self.assertIn("TODO(Transfusion): app.rs:1 bad was not translated:", code)
         self.assertNotIn("@export", code)
 
     def test_duplicate_source_names_get_distinct_stub_symbols(self):
@@ -85,7 +85,7 @@ class TranslateCLI(unittest.TestCase):
         self.assertIn('@export("port_good")', code)
         self.assertIn("pub fn port_gap() -> i32", code)
         self.assertNotIn('@export("port_gap")', code)
-        self.assertIn("assert(false) // TODO(Mnemo):", code)
+        self.assertIn("assert(false) // TODO(Transfusion):", code)
         strict = self.cli("translate", "mix.rs", "strict", "--strict", status=2)
         self.assertTrue(strict["partial"])
         self.assertEqual(strict["emitted"], loose["emitted"])
@@ -205,7 +205,7 @@ class TranslateCLI(unittest.TestCase):
             "if __name__ == '__main__': print(total(50000))\n")
         args = ["--", sys.executable, "app.py"]
         self.cli("go", "--profile-only", *args)
-        self.assertFalse((self.root / ".mnemo/draft").exists())
+        self.assertFalse((self.root / ".transfusion/draft").exists())
         report = self.cli("go", *args)
         out = self.root / report["draft"]["directory"]
         data = json.loads((out / "translation.json").read_bytes())
@@ -216,7 +216,7 @@ class TranslateCLI(unittest.TestCase):
         self.assertFalse(rows["price"]["exported"])
         repeated = self.cli("go", *args)
         self.assertTrue(repeated["draft"]["kept"])
-        self.assertIn("verify .mnemo/draft", (out.parent / "TASK.md").read_text())
+        self.assertIn("verify .transfusion/draft", (out.parent / "TASK.md").read_text())
 
     def test_go_refuses_source_drift_before_sealing_the_first_response(self):
         (self.root / "lib.py").write_text("def price(x): return x + 1\n")
@@ -226,7 +226,7 @@ class TranslateCLI(unittest.TestCase):
         failure = self.cli("go", "--", sys.executable, "app.py", status=2)
         self.assertIn("changed", failure["reason"])
         for name in ("first.json", "draft", "plan.json"):
-            self.assertFalse((self.root / ".mnemo" / name).exists())
+            self.assertFalse((self.root / ".transfusion" / name).exists())
 
     def test_go_detects_complete_command_and_wires_actual_input(self):
         (self.root / "charge.py").write_text("def fee(x): return x+2\nprint(fee(int(input())))\n")
@@ -234,7 +234,7 @@ class TranslateCLI(unittest.TestCase):
         first = self.cli("go", "--stdin", "one", "--", sys.executable, "charge.py")
         self.assertEqual(first["draft"]["kind"], "app")
         plan = json.loads((self.root / first["plan"]).read_bytes())
-        self.assertEqual(plan["port"]["dir"], ".mnemo/draft/port")
+        self.assertEqual(plan["port"]["dir"], ".transfusion/draft/port")
         self.assertEqual(plan["cases"], [{"base64": "MTkK"}])
         self.assertNotIn("evidence", first)
 
@@ -254,7 +254,7 @@ class TranslateCLI(unittest.TestCase):
         result = self.cli("verify", "draft", "--compiler", "./missing", "--count", "3", status=2)
         self.assertIn("missing", result["reason"])
         self.assertEqual(out.read_text(), edited)
-        plan = self.root / "draft/mnemo.json"
+        plan = self.root / "draft/transfusion.json"
         self.assertEqual(len(json.loads(plan.read_bytes())["cases"][0]["inputs"]), 3)
         plan.write_text("{}")
         self.assertIn("plan changed", self.cli("verify", "draft", status=2)["reason"])

@@ -9,12 +9,12 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNTIME = ROOT / "src/mnemo/runtime"
+RUNTIME = ROOT / "src/transfusion/runtime"
 sys.path.insert(0, str(ROOT / "src"))
-from mnemo.build import blood_sources
-from mnemo.core import file_hash, save
-from mnemo.session import Session
-from mnemo.translate import _manifest, lower
+from transfusion.build import blood_sources
+from transfusion.core import file_hash, save
+from transfusion.session import Session
+from transfusion.translate import _manifest, lower
 
 
 @unittest.skipUnless(shutil.which("node"), "requires Node")
@@ -34,7 +34,7 @@ class NodePort(unittest.TestCase):
         _manifest(base, self.out, record, exports, label="caller", target="wasm", custom=custom,
                   count=3, seed=42, low=0, high=3, node=False, records=summary["files"])
         shutil.copyfile(RUNTIME / "port.mjs", self.out / "port.mjs")
-        return self.out / "mnemo.json"
+        return self.out / "transfusion.json"
 
     def node(self, body):
         script = self.root / "exercise.mjs"
@@ -42,10 +42,10 @@ class NodePort(unittest.TestCase):
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { loadPort } from "./translated/port.mjs";
-const plan = new URL("./translated/mnemo.json", import.meta.url);
+const plan = new URL("./translated/transfusion.json", import.meta.url);
 const cli = process.argv[2];
 ''' + body)
-        cli_name = "mnemo.cmd" if os.name == "nt" else "mnemo"
+        cli_name = "transfusion.cmd" if os.name == "nt" else "transfusion"
         proc = subprocess.run(["node", script, ROOT / "bin" / cli_name],
                               cwd=self.root, capture_output=True, text=True, timeout=60)
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -91,7 +91,7 @@ await assert.rejects(loadPort(plan), /maths.cjs changed/);
         (self.root / "init.mjs").write_text("// initialization\n")
         self.plan('import "./init.mjs";\nexport default function twice(x) { return x * 2; }')
         self.node('''
-assert.equal((await loadPort("translated/mnemo.json")).twice(-4), -8);
+assert.equal((await loadPort("translated/transfusion.json")).twice(-4), -8);
 writeFileSync("init.mjs", 'throw Error("stale code ran")');
 await assert.rejects(loadPort(plan), /init.mjs changed/);
 ''')
@@ -113,17 +113,17 @@ await assert.rejects(loadPort(plan), /init.mjs changed/);
                    exports=dict(port_score=dict(args=["i32"], result="i32")),
                    artifacts={p.name: file_hash(p) for p in build.iterdir()})
         save(build / "abi.json", abi)
-        with patch("mnemo.build.build", return_value=(build, abi)):
+        with patch("transfusion.build.build", return_value=(build, abi)):
             Session.from_path(plan).verify()
         self.node('''
 const events = [];
-process.env.MN_TARGET = "native";
+process.env.TRANSFUSION_TARGET = "native";
 const options = { cli, target: "wasm", mode: "blood" };
 const [blood, shadow] = await Promise.all([
   loadPort(plan, options),
   loadPort(plan, {...options, mode: "shadow", report: event => events.push(event)})
 ]);
-assert.equal(process.env.MN_TARGET, "native");
+assert.equal(process.env.TRANSFUSION_TARGET, "native");
 assert.equal(shadow.score.length, 1);
 assert.equal(shadow.score(1), 2);
 assert.deepEqual(events, []);

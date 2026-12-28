@@ -11,7 +11,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from mnemo.api import load_port
+from transfusion.api import load_port
 
 SOURCES = {
     "maths.py": """def gcd(a: int, b: int) -> int:
@@ -151,7 +151,7 @@ def run(root: Path, static: bool):
     for name, text in SOURCES.items():
         (source / name).write_text(text)
     out = root / "generated"
-    cli = ROOT / "bin/mnemo"
+    cli = ROOT / "bin/transfusion"
     with tempfile.TemporaryDirectory(prefix="mn-translate-store-") as tmp:
         env = {**os.environ, "BLOOD_DB": str(Path(tmp) / "store")}
         flags = [] if static else ["--verify", "--target", "both"]

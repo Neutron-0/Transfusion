@@ -1,4 +1,4 @@
-# Use Mnemo with a coding agent
+# Use Transfusion with a coding agent
 
 An agent can translate source without running it. Verification is a separate
 step that executes trusted code. No account, model or background service is
@@ -10,19 +10,19 @@ Install the [CLI](install.md) first. From your project, choose one command.
 
 | Agent | Command | Project file |
 | --- | --- | --- |
-| [Codex](https://developers.openai.com/codex/skills) | `mnemo skill codex` | `.agents/skills/mnemo/SKILL.md` |
-| [Claude Code](https://code.claude.com/docs/en/skills) | `mnemo skill claude` | `.claude/skills/mnemo/SKILL.md` |
-| [OpenCode](https://opencode.ai/docs/skills/) | `mnemo skill opencode` | `.opencode/skills/mnemo/SKILL.md` |
+| [Codex](https://developers.openai.com/codex/skills) | `transfusion skill codex` | `.agents/skills/transfusion/SKILL.md` |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `transfusion skill claude` | `.claude/skills/transfusion/SKILL.md` |
+| [OpenCode](https://opencode.ai/docs/skills/) | `transfusion skill opencode` | `.opencode/skills/transfusion/SKILL.md` |
 
-Use `mnemo skill all` for a shared project. Run
-`mnemo skill all --check --agent` to see which files are current,
+Use `transfusion skill all` for a shared project. Run
+`transfusion skill all --check --agent` to see which files are current,
 missing or different without writing. The installer checks all destinations
 before writing and keeps existing customizations. Start a new agent session
-or point it at the [portable instructions](../src/mnemo/skills/mnemo/SKILL.md).
+or point it at the [portable instructions](../src/transfusion/skills/transfusion/SKILL.md).
 
 ## Give your agent this task
 
-> Use Mnemo to translate the hot function in src/score.py and its helpers.
+> Use Transfusion to translate the hot function in src/score.py and its helpers.
 > Resume an existing port if one exists. Show me what translated and what you
 > skipped. Review imports before running anything. Test one real caller input and
 > one edge case. Keep the original selected. Report the smallest failure or the
@@ -35,7 +35,7 @@ works without a Blood installation.
 
 ```sh
 printf 'def fee(n): return 3 * n + 7\n' |
-  mnemo translate - --language python --agent
+  transfusion translate - --language python --agent
 ```
 
 Read the generated package in `code["package.blood"]` and the implementation
@@ -45,11 +45,11 @@ directory. Try this in an empty workspace with the
 
 ```sh
 printf 'def fee(n): return 3 * n + 7\n' > cost.py
-mnemo translate cost.py draft --agent
-mnemo status draft --agent
-mnemo verify draft --count 8 --min 0 --max 100 --agent
-mnemo verify draft --fresh 8 --seed 731 --agent
-mnemo status draft --agent
+transfusion translate cost.py draft --agent
+transfusion status draft --agent
+transfusion verify draft --count 8 --min 0 --max 100 --agent
+transfusion verify draft --fresh 8 --seed 731 --agent
+transfusion status draft --agent
 ```
 
 The first check records eight rows. The next checks those eight and eight more
@@ -90,19 +90,19 @@ Only `sampled` means the saved evidence passed the current checks. Inspect
 
 ## Optional MCP server
 
-For clients that accept a local stdio server, use `mnemo` as the command
+For clients that accept a local stdio server, use `transfusion` as the command
 and `["mcp"]` as its arguments. An absolute executable path also works.
 
 ```json
-{"command":"mnemo","args":["mcp"]}
+{"command":"transfusion","args":["mcp"]}
 ```
 
 For Codex, this command block belongs under a named `mcp_servers` entry in
 the [MCP configuration](https://developers.openai.com/codex/mcp). For example,
 
 ```toml
-[mcp_servers.mnemo]
-command = "mnemo"
+[mcp_servers.transfusion]
+command = "transfusion"
 args = ["mcp"]
 ```
 

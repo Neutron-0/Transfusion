@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from .build import blood_sources
-from .core import STATE, Problem, file_hash, key, load, open_seal, relative, require
+from .core import LEGACY_STATE, STATE, Problem, file_hash, key, load, open_seal, relative, require
 from .session import PLAN, Session, plan_path
 
 
@@ -179,6 +179,8 @@ def inspect_status(root: Path, path: Path | None = None, *, plan: Path | None = 
         result = _plan(root, _path(root, plan))
     else:
         state = _path(root, STATE)
+        if not state.exists() and (root / LEGACY_STATE).exists():
+            state = _path(root, LEGACY_STATE)
         _path(root, PLAN)
         _path(state, "plan.json")
         default = plan_path(root)

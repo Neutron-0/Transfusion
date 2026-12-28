@@ -14,7 +14,7 @@ language. End-to-end comparisons need no SDK.
 | json | One complete JSON value. Object order is immaterial. Array order, field presence, values, numeric type, Boolean type and signed zero matter. |
 | stderr | Exact raw bytes for either protocol. Include a stable error code in JSON if an exception is part of the API. |
 | exit | Defaults to 0. Add documented application errors with an array such as `"allowed":[0,7]`. A run made entirely of nonzero exits cannot pass. Signals, timeouts or invalid observations block comparison. |
-| Files | A fresh directory is supplied in MN_EFFECTS. Compare relative paths, file content digests and file or directory permission bits. Empty directories count. Symlinks and special files are refused. |
+| Files | A fresh directory is supplied in TRANSFUSION_EFFECTS. Compare relative paths, file content digests and file or directory permission bits. Empty directories count. Symlinks and special files are refused. |
 | Library calls | The generated adapter records the target artifact digest, successful invocation count and trap count out of band. Zero calls, wrong target or reported traps block a verdict. Set `port.calls` to a positive integer for an exact invocation count. Generated library plans use `"calls": "inputs"` to require one invocation per row in the request’s `inputs` array. |
 
 An object such as the following makes behavior that is usually hidden behind a function call
@@ -59,7 +59,7 @@ compared with an approximate tolerance.
 ```
 
 `cases` also accepts an inline array. Use `workload` for a representative profile input.
-That input joins the recorded cases if distinct. Use `scratch:true` to run with MN_EFFECTS
+That input joins the recorded cases if distinct. Use `scratch:true` to run with TRANSFUSION_EFFECTS
 as the working directory. Use absolute paths to scripts and executables in this mode.
 File effects outside that directory, transient writes, metadata such as timestamps, system
 calls, network traffic and live database state are unobserved unless your adapter exposes them.
@@ -99,6 +99,6 @@ successfully. Read its per-bucket decision before adopting a port. The `run` com
 passes through a permitted application's exit code. Use `--json` for machine-readable reports.
 
 Boundaries are explicit. Maximum input or captured stream size is 16 MiB per invocation.
-MN_EFFECTS accepts at most 1,024 entries and 16 MiB of file data. The timeout is per process,
+TRANSFUSION_EFFECTS accepts at most 1,024 entries and 16 MiB of file data. The timeout is per process,
 up to 3,600 seconds. This does not impose a CPU or memory quota. The runner uses POSIX process
 groups and wait4. Run hostile code only in an independently isolated environment.

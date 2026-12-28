@@ -159,7 +159,7 @@ def test(out, languages):
             code = NODE_TEST if lang == "node" else NODE_TEST.replace("const b =", "const b: Uint8Array =")
             (out / name).write_text(code)
             for target in ("native", "wasm"):
-                run(["node", name], MN_TARGET=target)
+                run(["node", name], TRANSFUSION_TARGET=target)
         else:
             if lang == "go":
                 (out / "go.mod").write_text("module example.org/caller\n\ngo 1.22\n")
@@ -180,7 +180,7 @@ if __name__ == "__main__":
         if args.bundle:
             shutil.copytree(args.bundle, out, ignore=shutil.ignore_patterns(".b2-*"))
         else:
-            subprocess.run([str(ROOT / "bin" / "mnemo"), "build", "tests/probe",
+            subprocess.run([str(ROOT / "bin" / "transfusion"), "build", "tests/probe",
                             "--entry", "trial", "--node", "--target", "both", "--out", str(out)],
                            cwd=ROOT, check=True)
         test(out, args.languages)

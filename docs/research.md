@@ -1,6 +1,6 @@
 # Design notes
 
-Mnemo translates supported functions into editable [Blood](https://github.com/anomalyco/blood)
+Transfusion translates supported functions into editable [Blood](https://github.com/anomalyco/blood)
 and checks the generated ports against the originals on native and WebAssembly targets. This
 page records the constraints behind the design and the limits of the translation coverage.
 Measured results and reproduction commands live in [evidence](evidence.md).

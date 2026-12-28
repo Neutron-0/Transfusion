@@ -82,7 +82,7 @@ jobs:
       - name: Compile real callers and replay both targets
         if: inputs.measurements != true
         run: |
-          ./bin/mnemo doctor
+          ./bin/transfusion doctor
           (cd examples/pixelmatch/port && blood test && blood lint)
           (cd examples/distance/port && blood test && blood lint)
           python3 scripts/abi.py
@@ -94,9 +94,9 @@ jobs:
           python3 scripts/verify_translations.py --out "$RUNNER_TEMP/translated-examples"
           python3 scripts/verify_translations.py --go-stdlib --out "$RUNNER_TEMP/translated-go"
           (cd examples/boundary/port && blood test && blood lint)
-          ./bin/mnemo verify --plan examples/cli/mnemo.json
-          ./bin/mnemo verify --plan examples/distance/mnemo.json
-          ./bin/mnemo verify --plan examples/distance/leven.json
+          ./bin/transfusion verify --plan examples/cli/transfusion.json
+          ./bin/transfusion verify --plan examples/distance/transfusion.json
+          ./bin/transfusion verify --plan examples/distance/leven.json
           python3 scripts/pixelmatch.py --out "$RUNNER_TEMP/replay"
           node scripts/check_native.mjs "$RUNNER_TEMP/replay"
           python3 scripts/demo.py "$RUNNER_TEMP/replay" --out "$RUNNER_TEMP/replay.html"
@@ -114,13 +114,13 @@ jobs:
 
       - name: Test the packaged interactive demo on the Linux runner
         if: runner.os == 'Linux' && inputs.measurements != true
-        run: node scripts/check_page.mjs "$RUNNER_TEMP/local-release/mnemo-demo.html"
+        run: node scripts/check_page.mjs "$RUNNER_TEMP/local-release/transfusion-demo.html"
 
       - name: Retain the checked packages for this exact commit
         if: runner.os == 'Linux' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: mnemo-${{ github.sha }}
+          name: transfusion-${{ github.sha }}
           path: ${{ runner.temp }}/local-release
           if-no-files-found: error
           compression-level: 0
@@ -148,6 +148,6 @@ jobs:
           python scripts/audit.py
           python scripts/check_docs.py
           node scripts/check_demo.mjs
-          .\bin\mnemo.cmd --version
-          .\bin\mnemo.cmd doctor
-          .\bin\mnemo.cmd status --agent
+          .\bin\transfusion.cmd --version
+          .\bin\transfusion.cmd doctor
+          .\bin\transfusion.cmd status --agent

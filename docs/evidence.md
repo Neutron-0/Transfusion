@@ -22,7 +22,7 @@ The [Go results](../evidence/go-stdlib.json) cover 1,153 calls, [Unicode edit di
 covers 2,048 and the [other five projects](../evidence/translated.json) account for 1,685.
 
 The [first replay](../evidence/translated.json) matched the original results on
-**1,685 inputs per target**, native and WebAssembly. Mnemo generated 11 function
+**1,685 inputs per target**, native and WebAssembly. Transfusion generated 11 function
 bodies for 10 selected exports. The extra body is imageproc’s private `num_features` helper.
 The replay ran on Ubuntu 24.04 and macOS 26.
 
@@ -44,7 +44,7 @@ and the number of calls per function against the saved results.
 python3 scripts/verify_translations.py --out translated-examples
 ```
 
-For repeat runs add `--cache .mnemo/inputs`. The script rechecks each
+For repeat runs add `--cache .transfusion/inputs`. The script rechecks each
 cached source and uses only named files. With a complete cache it needs no network.
 Transient source requests get up to three retries. A wrong digest stops the run.
 
@@ -151,10 +151,10 @@ work=$(mktemp -d)
 cp examples/boundary/tasks.py "$work/tasks.py"
 (
   cd "$work" || exit 1
-  mnemo go -- python3 tasks.py
-  mnemo go --pairs 11 -- python3 tasks.py
-  mnemo audit
-  mnemo run --mode blood
+  transfusion go -- python3 tasks.py
+  transfusion go --pairs 11 -- python3 tasks.py
+  transfusion audit
+  transfusion run --mode blood
 )
 ```
 
@@ -251,8 +251,8 @@ on the first run. The only switch is the imported implementation. The test file,
 assertions and decoder are unchanged across runs. UPDATE is removed from the test environment.
 
 ```sh
-mnemo build examples/pixelmatch/port --entry pixels --target both --node --out pixel-build
-python3 scripts/upstream.py --cache .mnemo/upstream --bundle pixel-build
+transfusion build examples/pixelmatch/port --entry pixels --target both --node --out pixel-build
+python3 scripts/upstream.py --cache .transfusion/upstream --bundle pixel-build
 ```
 
 The [TAP output](../evidence/upstream.tap) records 26 passes per implementation, including
@@ -350,7 +350,7 @@ also ran under extreme contention, with a one-minute load average above 500 at l
 
 ```sh
 python3 scripts/abi.py
-mnemo verify --plan examples/cli/mnemo.json --against /path/to/blood-0.0.24/blood
+transfusion verify --plan examples/cli/transfusion.json --against /path/to/blood-0.0.24/blood
 ```
 
 The [ABI test](../scripts/abi.py) compiles C, C++20, Rust and Go and runs Python, JS and TS

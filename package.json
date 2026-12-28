@@ -1,10 +1,11 @@
 {
-  "name": "mnemo",
+  "name": "transfusion",
   "version": "0.1.0",
-  "description": "Mnemo: translate Python, JavaScript, TypeScript, Rust, Go, C and C++ functions to Blood. Verify native and Wasm results.",
+  "description": "Transfusion: Code in. Blood out. Translate Python, JavaScript, TypeScript, Rust, Go, C and C++ functions to Blood. Verify native and Wasm results.",
   "keywords": [
     "blood",
     "blood-lang",
+    "transfusion",
     "migration",
     "wasm",
     "differential-testing",
@@ -13,12 +14,17 @@
   ],
   "license": "MIT",
   "bin": {
+    "transfusion": "bin/transfusion",
     "mnemo": "bin/mnemo"
   },
   "files": [
+    "bin/transfusion",
+    "bin/transfusion.cmd",
     "bin/mnemo",
-    "src/mnemo",
-    "THIRD_PARTY.md"
+    "bin/mnemo.cmd",
+    "src/transfusion",
+    "THIRD_PARTY.md",
+    "CREDITS.md"
   ],
   "scripts": {
     "test": "python3 -m unittest discover -s tests"

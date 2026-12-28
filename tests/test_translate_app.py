@@ -7,8 +7,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from mnemo.core import Problem
-from mnemo.translate_app import main_function, parse_app
+from transfusion.core import Problem
+from transfusion.translate_app import main_function, parse_app
 
 
 IDENTITY = "def keep(x: int) -> int: return x\n"

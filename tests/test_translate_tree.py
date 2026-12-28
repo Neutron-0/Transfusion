@@ -6,8 +6,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from mnemo.core import Problem
-from mnemo.translate_tree import discover, language
+from transfusion.core import Problem
+from transfusion.translate_tree import discover, language
 
 
 class SourceTree(unittest.TestCase):

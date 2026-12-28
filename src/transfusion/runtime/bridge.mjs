@@ -7,14 +7,14 @@ export { route } from "./web.mjs";
 
 const read = name => readFileSync(new URL(name, import.meta.url));
 const abi = JSON.parse(read("abi.json"));
-const target = process.env.MN_TARGET || "wasm";
+const target = process.env.TRANSFUSION_TARGET || "wasm";
 if (!["wasm", "native"].includes(target) || !abi[target]) throw Error("unbuilt Blood target");
 const { file, sha256 } = abi[target];
 const bytes = read(file);
 if (createHash("sha256").update(bytes).digest("hex") !== sha256)
   throw Error("Blood artifact differs from build manifest");
-const path = process.env.MN_WITNESS;
-const receipt = path ? {id: sha256, detail: Boolean(process.env.MN_DETAIL), calls: 0, traps: 0, marshal_ns: 0, invoke_ns: 0} : null;
+const path = process.env.TRANSFUSION_WITNESS;
+const receipt = path ? {id: sha256, detail: Boolean(process.env.TRANSFUSION_DETAIL || process.env.MN_DETAIL), calls: 0, traps: 0, marshal_ns: 0, invoke_ns: 0} : null;
 if (path) process.on("exit", () => writeFileSync(path, JSON.stringify(receipt)));
 function openNative() {
   const addon = "addon.node";

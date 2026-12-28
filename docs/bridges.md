@@ -3,7 +3,7 @@
 Build the distance library from the repository root.
 
 ```sh
-mnemo build examples/distance/port --entry distance --target both --node --out distance-build
+transfusion build examples/distance/port --entry distance --target both --node --out distance-build
 ```
 
 Use a new directory for each build. The compiler emits the header. The generator accepts its
@@ -20,7 +20,7 @@ your adapter uses only WebAssembly.
 | go/port.go | Go package bloodport, Call_NAME returns a value and an error using cgo |
 | native.py | Python ctypes, exports[name] |
 | port.wasm, web.mjs | Browser or runtime with WebAssembly, instantiate(abi, bytes) |
-| bridge.mjs, bridge.d.mts | Node ES module and TypeScript declarations. Default Wasm, MN_TARGET=native for an addon built with --node |
+| bridge.mjs, bridge.d.mts | Node ES module and TypeScript declarations. Default Wasm, TRANSFUSION_TARGET=native for an addon built with --node |
 | abi.json | Generated signatures, compiler and artifact digests |
 | app, app.wasm, wasi.mjs | Application mode. Use --target app or --target app-both, and invoke node wasi.mjs for WASI |
 
@@ -89,16 +89,16 @@ automatically selects a failed implementation.
 For a verified plan the CLI can execute one request explicitly from the repository root.
 
 ```sh
-mnemo verify --plan examples/distance/mnemo.json
-printf '%s' '{"left":"book","right":"back"}' | mnemo run --mode shadow --plan examples/distance/mnemo.json
-printf '%s' '{"left":"book","right":"back"}' | mnemo run --mode blood --plan examples/distance/mnemo.json
-printf '%s' '{"left":"book","right":"back"}' | mnemo run --mode original --plan examples/distance/mnemo.json
+transfusion verify --plan examples/distance/transfusion.json
+printf '%s' '{"left":"book","right":"back"}' | transfusion run --mode shadow --plan examples/distance/transfusion.json
+printf '%s' '{"left":"book","right":"back"}' | transfusion run --mode blood --plan examples/distance/transfusion.json
+printf '%s' '{"left":"book","right":"back"}' | transfusion run --mode original --plan examples/distance/transfusion.json
 ```
 
 The CLI defaults to original, audits a saved pass before selecting Blood, and never edits a
 production route. Each request uses a fresh process. Use the generated library inside an app to
 avoid a fresh process per call. In-process JS defaults to Wasm where present. For verification,
-the toolkit sets MN_TARGET explicitly. For a native-only Node build set MN_TARGET=native. The CLI picks native if available, or
+the toolkit sets TRANSFUSION_TARGET explicitly. For a native-only Node build set TRANSFUSION_TARGET=native. The CLI picks native if available, or
 the plan's only other verified target when none is specified.
 
 For a native Node call, the bridge checks both the addon and library digests, opens the

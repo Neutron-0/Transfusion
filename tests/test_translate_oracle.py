@@ -9,9 +9,9 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from mnemo import translate_c, translate_go, translate_rust
-from mnemo.core import Problem, file_hash
-from mnemo.translate_oracle import (_crate_units, _header_hashes, _units,
+from transfusion import translate_c, translate_go, translate_rust
+from transfusion.core import Problem, file_hash
+from transfusion.translate_oracle import (_crate_units, _header_hashes, _units,
                                              checked, compile_oracle, crate_sources)
 
 
@@ -162,7 +162,7 @@ class HeaderEvidence(unittest.TestCase):
             return checked(cmd, *args, **kwargs)
 
         dependencies = {}
-        with patch("mnemo.translate_oracle.checked", side_effect=change_header):
+        with patch("transfusion.translate_oracle.checked", side_effect=change_header):
             with self.assertRaisesRegex(Problem, "header dependencies changed"):
                 self.build("c", dependencies)
         self.assertEqual(dependencies, {})
@@ -178,7 +178,7 @@ class HeaderEvidence(unittest.TestCase):
                 _header_hashes(dep, "caller.c")
         source = self.src / "score.c"
         source.write_text('#include "../.env.secret"\n')
-        with patch("mnemo.translate_oracle.checked") as check:
+        with patch("transfusion.translate_oracle.checked") as check:
             with self.assertRaisesRegex(Problem, "private"):
                 compile_oracle(source, self.base / "caller", "c", self.functions)
             check.assert_not_called()

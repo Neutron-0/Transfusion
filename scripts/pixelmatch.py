@@ -11,8 +11,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from mnemo.core import file_hash, save, require
-from mnemo.session import Session, Failure
+from transfusion.core import file_hash, save, require
+from transfusion.session import Session, Failure
 
 
 def mutant(source):
@@ -26,7 +26,7 @@ def mutant(source):
 def replay(out, fresh):
     source = ROOT / "examples" / "pixelmatch"
     require(not out.exists(), "choose a new output directory")
-    shutil.copytree(source, out, ignore=shutil.ignore_patterns(".mnemo", "regressions",
+    shutil.copytree(source, out, ignore=shutil.ignore_patterns(".transfusion", "regressions",
                                                              "__pycache__", ".DS_Store"))
     port = out / "port" / "compare.blood"
     clean = port.read_text()

@@ -11,10 +11,10 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from mnemo.api import load_port
-from mnemo.core import Problem, file_hash, load, save
-from mnemo.session import Session
-from mnemo.translate import _manifest, lower
+from transfusion.api import load_port
+from transfusion.core import Problem, file_hash, load, save
+from transfusion.session import Session
+from transfusion.translate import _manifest, lower
 
 
 class Ports(unittest.TestCase):
@@ -41,7 +41,7 @@ def weight(data: bytes) -> int:
         (self.out / "caller/call.py").unlink()
         with patch.object(Session, "audit", side_effect=AssertionError):
             functions = load_port(str(self.plan))
-        self.assertFalse((self.out / ".mnemo").exists())
+        self.assertFalse((self.out / ".transfusion").exists())
         self.assertEqual(functions.score(5, b=2), 3)
         self.assertEqual(functions.score.__name__, "score")
         self.assertEqual(functions.score.__doc__, "Subtract b.")
@@ -141,7 +141,7 @@ def weight(data: bytes) -> int:
         # Use the real generated Python bridge, substituting only its C library
         # and the evidence normally produced by the compiler integration test.
         bridge = self.out / "native.py"
-        bridge.write_bytes((ROOT / "src/mnemo/runtime/native.py").read_bytes())
+        bridge.write_bytes((ROOT / "src/transfusion/runtime/native.py").read_bytes())
         exports = {fn["symbol"]: {"args": ["bytes" if kind == "str" else kind for kind in fn["params"]],
                                   "result": fn["result"]}
                    for fn in load(self.spec)["functions"].values()}

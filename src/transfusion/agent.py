@@ -15,7 +15,7 @@ def _command(*parts, runs=False):
     action, *tail = parts
     # The final token is always the output directory or a plan path. Path("./--agent")
     # normalizes away the dot and could otherwise dispatch against a default plan.
-    return {"argv": ["mnemo", action, *tail[:-1], path_argument(tail[-1]), "--agent"],
+    return {"argv": ["transfusion", action, *tail[:-1], path_argument(tail[-1]), "--agent"],
             "runs_code": runs}
 
 

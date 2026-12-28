@@ -45,8 +45,8 @@ def distance(a, b):
 
 def measure(folder, pairs):
     """Time the generated adapter against the upstream function in fresh processes."""
-    from mnemo.core import save
-    from mnemo.session import Session
+    from transfusion.core import save
+    from transfusion.session import Session
 
     out = folder / "translated"
     baseline = Session.from_path(out / "mnemo.json")
@@ -83,7 +83,7 @@ def measure(folder, pairs):
 def probe(folder):
     """Observe real adapter returns and reject substitution by the Python oracle."""
     sys.path.insert(0, str(ROOT / "src"))
-    from mnemo.api import load_port
+    from transfusion.api import load_port
 
     out = folder / "translated"
     metadata = json.loads((out / "translation.json").read_bytes())

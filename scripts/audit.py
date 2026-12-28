@@ -152,7 +152,7 @@ def audit_pixelmatch():
     check(identity(fixture["data"]) == fixture["sha256"], "damaged regression")
     check(fixture["data"]["input"] == reduced["input"] and
           fixture["data"]["expected"] == reduced["expected"], "different regression")
-    html = (ROOT / "src/mnemo/demo.html").read_text()
+    html = (ROOT / "src/transfusion/demo.html").read_text()
     payload = json.loads(re.search(r"^const dataset = (.*);$", html, re.M)[1])
     for version in ("broken", "fixed"):
         check(sha(base64.b64decode(payload[version], validate=True)) ==

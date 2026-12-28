@@ -12,9 +12,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from mnemo.core import Problem, b64, save, seal, un64
-from mnemo.lift import lift
-from mnemo.session import Failure, Session
+from transfusion.core import Problem, b64, save, seal, un64
+from transfusion.lift import lift
+from transfusion.session import Failure, Session
 
 
 CAT = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"]
@@ -29,7 +29,7 @@ class Replay(unittest.TestCase):
                      "port": {"kind": "command", "command": CAT}}
 
     def cli(self, *args, status=0):
-        proc = subprocess.run([sys.executable, str(ROOT / "bin/mnemo"), "go", "--plain", "--json",
+        proc = subprocess.run([sys.executable, str(ROOT / "bin/transfusion"), "go", "--plain", "--json",
                                *args, "--", *CAT], cwd=self.root, timeout=120,
                                capture_output=True, text=True)
         self.assertEqual(proc.returncode, status, proc.stdout + proc.stderr)
@@ -80,7 +80,7 @@ class Replay(unittest.TestCase):
         path.write_text('{"first":1}\n{"second":2}\n')
         args = ["--cases", path.name]
         self.assertEqual(self.cli(*args)["stage"], "profiled")
-        plan = self.root / ".mnemo/plan.json"
+        plan = self.root / ".transfusion/plan.json"
         config = json.loads(plan.read_bytes())
         config["port"] = self.plan["port"]
         save(plan, config)

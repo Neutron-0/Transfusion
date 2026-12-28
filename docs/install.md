@@ -2,14 +2,14 @@
 
 ## Run from a clean checkout
 
-Mnemo uses the Python standard library on POSIX. The CLI requires Python 3.11+.
+Transfusion uses the Python standard library on POSIX. The CLI requires Python 3.11+.
 The browser example includes compiled modules and does not require a Blood installation.
 Use this checkout or a locally built release. No registry publication is implied.
 
 ```sh
-./bin/mnemo --version
-./bin/mnemo doctor
-./bin/mnemo demo
+./bin/transfusion --version
+./bin/transfusion doctor
+./bin/transfusion demo
 ```
 
 For development, put this checkout's bin directory first in your shell's PATH.
@@ -18,13 +18,13 @@ Other projects use the same executable name. Check that help lists `go`, `lift`,
 
 ```sh
 export PATH="$PWD/bin:$PATH"
-mnemo --help
+transfusion --help
 ```
 
 ## Download tested packages
 
 Open [Migration checks](https://github.com/Neutron-0/mnemo/actions/workflows/ci.yml)
-and choose a successful push to `main`. In **Artifacts**, select `mnemo-`
+and choose a successful push to `main`. In **Artifacts**, select `transfusion-`
 followed by that commit's full revision. GitHub requires sign-in for Actions downloads.
 Unpack the artifact into a fresh directory. It contains the wheel, Python source package,
 npm tarball, source ZIP, offline demo and `SHA256SUMS`.
@@ -46,20 +46,20 @@ runtime. Install into a local environment to keep global commands untouched.
 ```sh
 uv build --offline
 uv venv --offline .venv
-uv pip install --offline --python .venv/bin/python dist/mnemo-0.1.0-py3-none-any.whl
-.venv/bin/mnemo --version
+uv pip install --offline --python .venv/bin/python dist/transfusion-0.1.0-py3-none-any.whl
+.venv/bin/transfusion --version
 ```
 
 With a local npm tarball, run the following from a separate, empty directory and substitute
 the path to your tarball.
 
 ```sh
-npm install --offline --ignore-scripts --no-audit --no-fund /path/to/mnemo-0.1.0.tgz
-./node_modules/.bin/mnemo doctor
+npm install --offline --ignore-scripts --no-audit --no-fund /path/to/transfusion-0.1.0.tgz
+./node_modules/.bin/transfusion doctor
 ```
 
 The npm package wraps the same Python command. Both the Python package and the
-npm package are named `mnemo`. Both install the `mnemo` command. Use only one in a given PATH. Remove the isolated environment or use
+npm package are named `transfusion`. Both install the `transfusion` command. Use only one in a given PATH. Remove the isolated environment or use
 your package manager to uninstall the corresponding package. Preserve any fixtures and
 reviewed plans before discarding local state.
 
@@ -80,7 +80,7 @@ pre-alpha and the exported ABI may change. Windows is outside the tested process
   The [WASI SDK 35 release](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35)
   supplies the linker used here. Keep its bin directory out of the native PATH to avoid
   selecting a cross-compiler by accident. If Apple Clang lacks the wasm32 backend, set
-  MN_WASM_CC to the SDK clang executable. The CLI supplies that path to Blood only for the
+  TRANSFUSION_WASM_CC to the SDK clang executable. The CLI supplies that path to Blood only for the
   WebAssembly build. Native libraries and Node addons keep using the host compiler.
 - Use Node 24 for the JS/TS adapters and WASI runner. The optional native Node connector
   needs the Node headers and a C compiler. Set NODE_INCLUDE to the directory containing
@@ -95,18 +95,18 @@ two public release assets with curl, verifies both before extraction and decline
 overwrite a previous installation. Use Python 3.12+ for this script. Review it first.
 
 ```sh
-python3 scripts/toolchain.py --dir .mnemo/tools
-export PATH="$PWD/.mnemo/tools/blood:$PATH"
-export BLOOD_WASM_LD="$(find "$PWD/.mnemo/tools/wasi" -name wasm-ld -print -quit)"
-export MN_WASM_CC="$(dirname "$BLOOD_WASM_LD")/clang"
-mnemo doctor
+python3 scripts/toolchain.py --dir .transfusion/tools
+export PATH="$PWD/.transfusion/tools/blood:$PATH"
+export BLOOD_WASM_LD="$(find "$PWD/.transfusion/tools/wasi" -name wasm-ld -print -quit)"
+export TRANSFUSION_WASM_CC="$(dirname "$BLOOD_WASM_LD")/clang"
+transfusion doctor
 ```
 
 The installer does not edit your shell profile. If a managed runner prevents atomic renames
 inside a workspace, use a writable private temporary directory for TMPDIR and XDG_CACHE_HOME.
 Reuse the verified installation across projects instead of making another compiler
 copy. The installer can reuse archives through `--cache DIRECTORY`. Its default
-download cache is `.mnemo/downloads`. The sample sweeps and lift tests
+download cache is `.transfusion/downloads`. The sample sweeps and lift tests
 use a private, temporary compiler store per experiment. The application itself lets
 Blood manage a compatible per-workspace store. No global update is required.
 
