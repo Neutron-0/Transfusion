@@ -13,15 +13,31 @@ from mnemo.status import inspect_status
 from mnemo.translate import lower
 
 
+CAT = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"]
+
+
+def _can_symlink(root: Path) -> bool:
+    probe, target = root / ".sym-probe", root / ".sym-target"
+    target.write_bytes(b"")
+    try:
+        probe.symlink_to(target)
+        return True
+    except OSError:
+        return False
+    finally:
+        probe.unlink(missing_ok=True)
+        target.unlink(missing_ok=True)
+
+
 class Status(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory(prefix="mn-inspect-")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
         self.plan = self.root / "mnemo.json"
-        self.config = dict(version=1, original=["/bin/cat"], protocol="json",
+        self.config = dict(version=1, original=CAT, protocol="json",
                            cases=[{"private": "secret label"}],
-                           port={"kind": "command", "command": ["/bin/cat"]})
+                           port={"kind": "command", "command": CAT})
 
     def inspect(self, *args, **kwargs):
         def snapshot():
@@ -61,7 +77,7 @@ class Status(unittest.TestCase):
         self.assertEqual(self.inspect()["status"], "incomplete")
 
     def test_mismatch_retains_only_local_fixture_reference(self):
-        save(self.plan, {**self.config, "port": {"kind": "command", "command": ["/bin/echo", "1"]}})
+        save(self.plan, {**self.config, "port": {"kind": "command", "command": [sys.executable, "-c", "print('1')"]}})
         with self.assertRaises(Failure):
             Session.from_path(self.plan).verify(budget=0)
         report = self.inspect()
@@ -147,6 +163,8 @@ class Status(unittest.TestCase):
         self.assertEqual(self.inspect(out)["status"], "stale")
 
     def test_symlinks_and_damaged_reports(self):
+        if not _can_symlink(self.root):
+            self.skipTest("symlinks require privilege on this Windows host")
         save(self.plan, self.config)
         self.plan.with_name("alias.json").symlink_to(self.plan)
         with self.assertRaises(Problem):

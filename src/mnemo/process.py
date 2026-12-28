@@ -1,7 +1,8 @@
-"""One bounded, fresh POSIX process per input. No implicit shell or retry."""
+"""One bounded, fresh process per input. No implicit shell or retry."""
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import os
 from pathlib import Path
 import selectors
@@ -9,27 +10,123 @@ import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory, TemporaryFile
-from threading import Timer
+from threading import Thread, Timer
 from time import perf_counter_ns
 
 from .core import (LIMIT, Problem, argv, b64, digest, parse, require, wire)
 
 
-def _stop(pid):
+def _stop(child):
+    if os.name == "nt":
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(["taskkill", "/PID", str(child.pid), "/T", "/F"],
+                           capture_output=True, timeout=5)
+        with contextlib.suppress(OSError):
+            child.kill()
+        return
     try:
-        os.killpg(pid, signal.SIGKILL)
+        os.killpg(child.pid, signal.SIGKILL)
     except PermissionError:
         # Some macOS runners permit signalling a direct child only.
         with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.kill(pid, signal.SIGKILL)
+            os.kill(child.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
+
+
+def _win_metrics(handle):
+    import ctypes.wintypes as wt
+
+    class _PMC(ctypes.Structure):
+        _fields_ = [
+            ("cb", wt.DWORD), ("PageFaultCount", wt.DWORD),
+            ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+            ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t),
+        ]
+
+    pmc = _PMC()
+    pmc.cb = ctypes.sizeof(pmc)
+    rss = 0
+    if ctypes.windll.kernel32.K32GetProcessMemoryInfo(handle, ctypes.byref(pmc), pmc.cb):
+        rss = int(pmc.PeakWorkingSetSize)
+    ct, et, kt, ut = wt.FILETIME(), wt.FILETIME(), wt.FILETIME(), wt.FILETIME()
+    cpu = 0
+    if ctypes.windll.kernel32.GetProcessTimes(handle, ctypes.byref(ct), ctypes.byref(et),
+                                              ctypes.byref(kt), ctypes.byref(ut)):
+        ticks = ((kt.dwHighDateTime << 32) | kt.dwLowDateTime) + ((ut.dwHighDateTime << 32) | ut.dwLowDateTime)
+        cpu = ticks * 100
+    return rss, cpu
+
+
+def _spawn_windows(cmd, cwd, stdin, env, timeout, limit):
+    captures = [bytearray(), bytearray()]
+    overflow = []
+    expired = []
+    start = perf_counter_ns()
+    try:
+        child = subprocess.Popen(cmd, stdin=stdin, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, cwd=cwd, env=env)
+    except OSError as exc:
+        raise Problem(f"cannot start {cmd[0]}: {exc}") from exc
+
+    def reader(stream, buf):
+        while True:
+            chunk = stream.read(65536)
+            if not chunk:
+                break
+            buf.extend(chunk)
+            if len(buf) > limit:
+                overflow.append(True)
+                _stop(child)
+                break
+
+    t_out = Thread(target=reader, args=(child.stdout, captures[0]), daemon=True)
+    t_err = Thread(target=reader, args=(child.stderr, captures[1]), daemon=True)
+    t_out.start()
+    t_err.start()
+
+    def abort():
+        expired.append(True)
+        _stop(child)
+
+    timer = Timer(timeout, abort)
+    timer.daemon = True
+    timer.start()
+    try:
+        child.wait()
+        duration = perf_counter_ns() - start
+        t_out.join(timeout=2)
+        t_err.join(timeout=2)
+        rss, cpu = _win_metrics(int(child._handle))
+    finally:
+        timer.cancel()
+        if child.returncode is None:
+            _stop(child)
+            child.wait()
+        child.stdout.close()
+        child.stderr.close()
+    require(not expired, f"timeout after {timeout:g}s running {cmd[0]}")
+    require(not overflow, f"{cmd[0]} exceeded output limit")
+    return bytes(captures[0]), bytes(captures[1]), child.returncode, duration, rss, cpu
 
 
 def spawn(cmd, cwd, data=b"", *, env=None, timeout=30.0, limit=LIMIT):
     require(0 < timeout <= 3600, "timeout must be between 0 and 3600 seconds")
     require(len(data) <= limit, "input exceeds byte limit")
     argv(cmd)
+    if os.name == "nt":
+        if cmd[0] in ("python3", "python"):
+            import shutil
+            found = shutil.which(cmd[0])
+            if not found or "WindowsApps" in Path(found).parts:
+                cmd = [sys.executable, *cmd[1:]]
+        with TemporaryFile() as stdin:
+            stdin.write(data)
+            stdin.seek(0)
+            return _spawn_windows(cmd, cwd, stdin, env, timeout, limit)
+
     captures = [bytearray(), bytearray()]
     expired = []
     with TemporaryFile() as stdin, selectors.DefaultSelector() as selector:
@@ -45,7 +142,7 @@ def spawn(cmd, cwd, data=b"", *, env=None, timeout=30.0, limit=LIMIT):
 
         def abort():
             expired.append(True)
-            _stop(child.pid)
+            _stop(child)
 
         timer = Timer(timeout, abort)
         timer.daemon = True
@@ -69,7 +166,7 @@ def spawn(cmd, cwd, data=b"", *, env=None, timeout=30.0, limit=LIMIT):
         finally:
             timer.cancel()
             if child.returncode is None:
-                _stop(child.pid)
+                _stop(child)
                 child.wait()
             child.stdout.close()
             child.stderr.close()

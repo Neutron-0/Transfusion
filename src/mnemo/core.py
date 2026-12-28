@@ -8,6 +8,7 @@ import json
 import math
 import os
 import shutil
+import sys
 import tempfile
 from pathlib import Path, PurePath
 
@@ -167,7 +168,16 @@ def argv(items):
 
 def executable(cmd, root):
     program = argv(cmd)[0]
-    found = root / program if "/" in program else shutil.which(program)
+    if Path(program).is_absolute():
+        found = Path(program)
+    elif "/" in program or "\\" in program:
+        found = root / program
+    else:
+        found = shutil.which(program)
+        if os.name == "nt" and program in ("python3", "python") and (
+            not found or "WindowsApps" in Path(found).parts
+        ):
+            found = sys.executable
     require(found and Path(found).is_file() and os.access(found, os.X_OK),
             f"could not run {program!r} in {root}")
     return Path(found).absolute()

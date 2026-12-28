@@ -29,7 +29,7 @@ def call(ident, args):
 class Stdio(unittest.TestCase):
     def exchange(self, *messages):
         with TemporaryDirectory(prefix="mn-stdio-") as work:
-            p = subprocess.run([SRC.parent / "bin/mnemo", "mcp"], cwd=work,
+            p = subprocess.run([sys.executable, str(SRC.parent / "bin/mnemo"), "mcp"], cwd=work,
                                input=b"\n".join(messages) + b"\n", capture_output=True, timeout=180)
             self.assertEqual(p.returncode, 0, p.stderr[:500])
             self.assertEqual(p.stderr, b"")

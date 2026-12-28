@@ -4,10 +4,11 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-CLI = Path(__file__).resolve().parents[1] / "bin/mnemo"
+CLI = [sys.executable, str(Path(__file__).resolve().parents[1] / "bin/mnemo")]
 BLOOD = shutil.which(os.environ.get("BLOOD", "blood"))
 
 
@@ -18,7 +19,7 @@ class TranslateCLI(unittest.TestCase):
         self.root = Path(tmp.name)
 
     def cli(self, action, *args, status=0):
-        proc = subprocess.run([CLI, action, "--json", *args], cwd=self.root,
+        proc = subprocess.run([*CLI, action, "--json", *args], cwd=self.root,
                               capture_output=True, text=True, timeout=180)
         self.assertEqual(proc.returncode, status, proc.stderr + proc.stdout[:500])
         return json.loads(proc.stdout)
@@ -89,7 +90,7 @@ class TranslateCLI(unittest.TestCase):
         self.assertTrue(strict["partial"])
         self.assertEqual(strict["emitted"], loose["emitted"])
         self.assertEqual((self.root / "strict/port/port.blood").read_text(), code)
-        plain = subprocess.run([CLI, "translate", "mix.rs", "explain"], cwd=self.root,
+        plain = subprocess.run([*CLI, "translate", "mix.rs", "explain"], cwd=self.root,
                                capture_output=True, text=True, timeout=180)
         self.assertEqual(plain.returncode, 0, plain.stderr)
         self.assertIn("gap", plain.stdout)
@@ -183,13 +184,13 @@ class TranslateCLI(unittest.TestCase):
                 "with open('hits','a') as counter: counter.write('x')\n"
                 "print(sum(charge(i) for i in range(5000)))\n")
         (self.root / "app.py").write_text(text)
-        result = self.cli("go", "--", "python3", "app.py")
+        result = self.cli("go", "--", sys.executable, "app.py")
         self.assertEqual(result["draft"]["emitted"], 1)
         draft = self.root / result["draft"]["directory"] / "port/port.blood"
         self.assertIn("port_charge", draft.read_text())
         self.assertEqual((self.root / "hits").read_text(), "x")
         draft.write_text("// user changes\n")
-        self.cli("go", "--", "python3", "app.py")
+        self.cli("go", "--", sys.executable, "app.py")
         self.assertEqual(draft.read_text(), "// user changes\n")
 
     def test_ranked_caller_drafts_its_imported_helper_not_unmeasured_code(self):
@@ -202,7 +203,7 @@ class TranslateCLI(unittest.TestCase):
             "    for i in range(n): s += price(i)\n"
             "    return s\n"
             "if __name__ == '__main__': print(total(50000))\n")
-        args = ["--", "python3", "app.py"]
+        args = ["--", sys.executable, "app.py"]
         self.cli("go", "--profile-only", *args)
         self.assertFalse((self.root / ".mnemo/draft").exists())
         report = self.cli("go", *args)
@@ -222,15 +223,15 @@ class TranslateCLI(unittest.TestCase):
         (self.root / "app.py").write_text(
             "import lib\nfrom pathlib import Path\nprint(lib.price(1))\n"
             "Path('lib.py').write_text('def price(x): return x + 9')\n")
-        failure = self.cli("go", "--", "python3", "app.py", status=2)
+        failure = self.cli("go", "--", sys.executable, "app.py", status=2)
         self.assertIn("changed", failure["reason"])
         for name in ("first.json", "draft", "plan.json"):
             self.assertFalse((self.root / ".mnemo" / name).exists())
 
     def test_go_detects_complete_command_and_wires_actual_input(self):
         (self.root / "charge.py").write_text("def fee(x): return x+2\nprint(fee(int(input())))\n")
-        (self.root / "one").write_text("19\n")
-        first = self.cli("go", "--stdin", "one", "--", "python3", "charge.py")
+        (self.root / "one").write_bytes(b"19\n")
+        first = self.cli("go", "--stdin", "one", "--", sys.executable, "charge.py")
         self.assertEqual(first["draft"]["kind"], "app")
         plan = json.loads((self.root / first["plan"]).read_bytes())
         self.assertEqual(plan["port"]["dir"], ".mnemo/draft/port")

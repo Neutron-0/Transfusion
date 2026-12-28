@@ -15,7 +15,7 @@ from .session import Failure, Session
 
 
 def compiler_path(value):
-    return str(Path(value).absolute()) if "/" in value else value
+    return str(Path(value).absolute()) if ("/" in value or "\\" in value) else value
 
 
 class _Parser(argparse.ArgumentParser):

@@ -1,4 +1,5 @@
 """Run Node against generated plans. Use a tiny Wasm fixture without a compiler."""
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -44,7 +45,8 @@ import { loadPort } from "./translated/port.mjs";
 const plan = new URL("./translated/mnemo.json", import.meta.url);
 const cli = process.argv[2];
 ''' + body)
-        proc = subprocess.run(["node", script, ROOT / "bin/mnemo"],
+        cli_name = "mnemo.cmd" if os.name == "nt" else "mnemo"
+        proc = subprocess.run(["node", script, ROOT / "bin" / cli_name],
                               cwd=self.root, capture_output=True, text=True, timeout=60)
         self.assertEqual(proc.returncode, 0, proc.stderr)
 

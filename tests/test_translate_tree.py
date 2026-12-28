@@ -45,7 +45,10 @@ class SourceTree(unittest.TestCase):
             self.write(f"{folder}/skip.py")
         self.write("src/.private.py")
         outside = self.write("../outside/leak.py")
-        (self.root / "file.py").symlink_to(outside)
+        try:
+            (self.root / "file.py").symlink_to(outside)
+        except OSError:
+            self.skipTest("symlinks require privilege on this Windows host")
         (self.root / "directory").symlink_to(outside.parent, target_is_directory=True)
         (self.root / "src/loop").symlink_to(self.root, target_is_directory=True)
         self.assertEqual(discover(self.root, exclude=self.root / "src/translated"), [keep])
@@ -54,7 +57,10 @@ class SourceTree(unittest.TestCase):
         source = self.write("module.py")
         self.assertEqual(discover(source), [source])
         alias = self.root / "alias.py"
-        alias.symlink_to(source)
+        try:
+            alias.symlink_to(source)
+        except OSError:
+            self.skipTest("symlinks require privilege on this Windows host")
         self.write(".hidden/private.py")
         for path in (alias, self.root / "missing.py", self.write("file.txt"),
                      self.write(".hidden.py"), self.root / ".hidden"):

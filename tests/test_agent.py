@@ -2,10 +2,14 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-CLI = Path(__file__).resolve().parents[1] / "bin/mnemo"
+CLI = [sys.executable, str(Path(__file__).resolve().parents[1] / "bin/mnemo")]
+CAT = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"]
+ECHO_EMPTY = [sys.executable, "-c", "print('[]')"]
+ECHO_WRONG = [sys.executable, "-c", "print('wrong')"]
 SOURCE = 'def fee(n): return n * 3 + 7\n'
 
 
@@ -16,7 +20,7 @@ class Client(unittest.TestCase):
         self.cwd = Path(work.name)
 
     def invoke(self, *args, data=b"", code=0):
-        result = subprocess.run([CLI, *args], cwd=self.cwd, input=data, capture_output=True, timeout=240)
+        result = subprocess.run([*CLI, *args], cwd=self.cwd, input=data, capture_output=True, timeout=240)
         self.assertEqual(result.returncode, code, result.stderr + result.stdout[:500])
         self.assertEqual(result.stderr, b"")
         self.assertEqual(len(result.stdout.splitlines()), 1)
@@ -85,7 +89,7 @@ if __name__ == "__main__":
         f.write("x")
     print(sum(fee(x) for x in range(5000)))
 ''')
-        data = self.invoke("go", "--agent", "--", "python3", "app.py", "--agent")
+        data = self.invoke("go", "--agent", "--", sys.executable, "app.py", "--agent")
         self.assertNotIn("inventory", data)
         self.assertNotIn("nodes", data)
         self.assertEqual(data["status"], "profiled")
@@ -100,15 +104,15 @@ if __name__ == "__main__":
         private = "agent-private-483"
         (self.cwd / "rows").write_text(json.dumps([private]) + "\n")
         data = self.invoke("compare", "--agent", "--budget", "0", "--cases", "rows",
-                           "--", "/bin/cat", ":::", "/bin/echo", "[]", code=1)
+                           "--", *CAT, ":::", *ECHO_EMPTY, code=1)
         self.assertEqual(data["status"], "mismatch")
         self.assertTrue((self.cwd / data["regression"]).is_file())
         self.assertNotIn(private, json.dumps(data))
 
     def test_literal_option_like_directory_cannot_dispatch_default_plan(self):
         (self.cwd / "cost.py").write_text(SOURCE)
-        default = {"version": 1, "original": ["python3", "-c", "open('wrong', 'w').close()"],
-                   "cases": [""], "port": {"kind": "command", "command": ["/bin/cat"]}}
+        default = {"version": 1, "original": [sys.executable, "-c", "open('wrong', 'w').close()"],
+                   "cases": [""], "port": {"kind": "command", "command": CAT}}
         (self.cwd / "mnemo.json").write_text(json.dumps(default))
         first = self.invoke("translate", "cost.py", "./--agent", "--agent")
         second = self.invoke("status", "./--agent", "--agent")
@@ -123,8 +127,8 @@ if __name__ == "__main__":
         for relative in ("draft/mnemo.json", "project/.mnemo/plan.json"):
             path = self.cwd / relative
             path.parent.mkdir(parents=True)
-            path.write_text(json.dumps({"version": 1, "original": ["/bin/cat"], "cases": ["cost"],
-                                        "port": {"kind": "command", "command": ["/bin/echo", "wrong"]}}))
+            path.write_text(json.dumps({"version": 1, "original": CAT, "cases": ["cost"],
+                                        "port": {"kind": "command", "command": ECHO_WRONG}}))
             failure = self.invoke("verify", "--plan", relative, "--agent", "--budget", "0", code=1)
             state = self.invoke("status", "--plan", relative, "--agent")
             self.assertEqual(state["status"], "mismatch")
@@ -134,7 +138,7 @@ if __name__ == "__main__":
     def test_one_command_request_is_not_three_observed_calls(self):
         (self.cwd / "rows").write_text('{"function":"f","inputs":[1,2,3]}\n')
         result = self.invoke("compare", "--agent", "--cases", "rows",
-                             "--", "/bin/cat", ":::", "/bin/cat")
+                             "--", *CAT, ":::", *CAT)
         self.assertEqual(result["verified_samples"], 1)
 
     def test_local_setup_in_one_request(self):

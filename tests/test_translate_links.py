@@ -208,7 +208,10 @@ class RuntimeDependencies(unittest.TestCase):
 
     def test_symlinked_files_directories_and_manifests_are_rejected(self):
         target = self.write("target/file.js", "export const x=1")
-        (self.root / "dir").symlink_to(target.parent)
+        try:
+            (self.root / "dir").symlink_to(target.parent)
+        except OSError:
+            self.skipTest("symlinks require privilege on this Windows host")
         (self.root / "alias.js").symlink_to(target)
         for request in ("./alias.js", "./dir/file.js", "./dir/../target/file.js"):
             source = self.write("main.js", f"import '{request}'")

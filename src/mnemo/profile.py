@@ -256,7 +256,7 @@ def profile(cmd, root, value, protocol, *, plain=False, timeout=60, boundary_us=
     # the project was entered through a symlink such as /var on macOS.
     root = Path(root).resolve()
     repo = inventory(root, excluded)
-    name = Path(cmd[0]).name
+    name = Path(cmd[0]).stem.lower()
     with tempfile.TemporaryDirectory(prefix="mn-profile-") as temp:
         folder = Path(temp)
         method, probe, env = "process", cmd, {}
@@ -288,7 +288,7 @@ def profile(cmd, root, value, protocol, *, plain=False, timeout=60, boundary_us=
         notes.append("No function profiler for this command. Only process and source data were measured.")
     elif sampled:
         notes.append("V8 edges are samples. Calls are coverage totals by file and name. Cuts are estimates.")
-    if os.getloadavg()[0] > (os.cpu_count() or 1):
+    if hasattr(os, "getloadavg") and os.getloadavg()[0] > (os.cpu_count() or 1):
         notes.append("High host load. Repeat on a quiet machine before relying on these estimates.")
     if total < 100:
         notes.append("Short run. Increase the workload before using the ranking.")

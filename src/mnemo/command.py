@@ -77,7 +77,7 @@ def _draft_choice(report, root, cmd):
 
 def _entry_script(root, cmd, files):
     """A complete integer stdin command can be replayed through the workload plan."""
-    if len(cmd) != 2 or Path(cmd[0]).name not in {"python", "python3"} or not cmd[1].endswith(".py"):
+    if len(cmd) != 2 or Path(cmd[0]).stem.lower() not in {"python", "python3"} or not cmd[1].endswith(".py"):
         return
     path = (root / cmd[1]).resolve()
     if not path.is_relative_to(root) or path.relative_to(root).as_posix() not in files:
@@ -284,6 +284,24 @@ def install_skill(agent, root, *, check=False):
 
     def inspect(relative):
         # Pin each directory as we descend. Never follow a linked skill or ancestor.
+        if os.name == "nt":
+            cur = root
+            for part in relative.parts[:-1]:
+                cur = cur / part
+                if cur.is_symlink():
+                    return "different"
+                if not cur.exists():
+                    return "missing"
+                if not cur.is_dir():
+                    return "different"
+            target = cur / relative.name
+            if target.is_symlink():
+                return "different"
+            if not target.exists():
+                return "missing"
+            if not target.is_file():
+                return "different"
+            return "current" if target.read_bytes() == content else "different"
         try:
             with ExitStack() as stack:
                 parent = None
@@ -306,7 +324,7 @@ def install_skill(agent, root, *, check=False):
     skills = []
     for name in paths if agent == "all" else (agent,):
         relative = Path(paths[name]) / "skills" / "mnemo" / "SKILL.md"
-        skills.append(dict(agent=name, file=str(relative), state=inspect(relative)))
+        skills.append(dict(agent=name, file=relative.as_posix(), state=inspect(relative)))
     if not check:
         for item in skills:
             require(item["state"] != "different",

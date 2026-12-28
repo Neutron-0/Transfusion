@@ -90,13 +90,13 @@ def response(args, data, code):
                       regression=data["regression"])
         if (name == "verify" and args.draft) or name == "translate":
             directory = args.draft if name == "verify" else args.out or args.destination or Path("blood-port")
-            report["regression"] = str(directory / data["regression"])
+            report["regression"] = (directory / data["regression"]).as_posix()
             report["next"] = _command("verify", directory, runs=True)
         elif getattr(args, "plan", None):
             from .session import session_root
             import os
             base = session_root(args.plan.resolve())
-            report["regression"] = os.path.relpath(base / data["regression"])
+            report["regression"] = Path(os.path.relpath(base / data["regression"])).as_posix()
             report["next"] = _command("verify", "--plan", args.plan, runs=True)
         if data.get("port", {}).get("blood"):
             report["review"] = "Inspect the failing fixture locally. Fix the port and rerun verification."

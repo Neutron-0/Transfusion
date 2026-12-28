@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import ast
 import itertools
+import os
 from pathlib import Path
 import re
+import sys
 
 from .core import Problem, atomic, mkdir, require, save, within
 from .session import Session

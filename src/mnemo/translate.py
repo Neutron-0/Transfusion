@@ -12,6 +12,7 @@ from importlib import import_module
 import os
 from pathlib import Path
 import re
+import sys
 from tempfile import TemporaryDirectory
 
 from .build import blood_sources, compiler_info

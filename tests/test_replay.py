@@ -17,17 +17,20 @@ from mnemo.lift import lift
 from mnemo.session import Failure, Session
 
 
+CAT = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"]
+
+
 class Replay(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory(prefix="mn-replay-")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.plan = {"version": 1, "original": ["/bin/cat"], "cases": ["a"],
-                     "port": {"kind": "command", "command": ["/bin/cat"]}}
+        self.plan = {"version": 1, "original": CAT, "cases": ["a"],
+                     "port": {"kind": "command", "command": CAT}}
 
     def cli(self, *args, status=0):
-        proc = subprocess.run([ROOT / "bin/mnemo", "go", "--plain", "--json",
-                               *args, "--", "/bin/cat"], cwd=self.root, timeout=120,
+        proc = subprocess.run([sys.executable, str(ROOT / "bin/mnemo"), "go", "--plain", "--json",
+                               *args, "--", *CAT], cwd=self.root, timeout=120,
                                capture_output=True, text=True)
         self.assertEqual(proc.returncode, status, proc.stdout + proc.stderr)
         return json.loads(proc.stdout)
@@ -97,7 +100,10 @@ class Replay(unittest.TestCase):
 
     def test_raw_bytes_reduce_on_octet_boundaries(self):
         self.plan["cases"] = [{"base64": b64(bytes(range(1, 28)) + b"\xff" + b"good")}]
-        self.plan["port"]["command"] = ["/usr/bin/env", "LC_ALL=C", "/usr/bin/tr", "-d", r"\377"]
+        self.plan["port"]["command"] = [
+            sys.executable, "-c",
+            "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read().replace(b'\\xff', b''))"
+        ]
         with self.assertRaises(Failure) as caught:
             Session(self.root, self.plan).verify(budget=45)
         reduced = caught.exception.report["reduced"]
@@ -105,11 +111,18 @@ class Replay(unittest.TestCase):
         self.assertEqual((reduced["before_bytes"], reduced["after_bytes"]), (32, 1))
 
     def test_repeated_input_cannot_have_two_stable_answers(self):
-        script = self.root / "answer.sh"
-        script.write_text('echo x >> "$1"; if [ "$(wc -l < "$1")" -le 2 ]; then echo one; else echo two; fi\n')
+        script = self.root / "answer.py"
+        script.write_text(
+            "import pathlib, sys\n"
+            "p = pathlib.Path(sys.argv[1])\n"
+            "lines = p.read_text().splitlines() if p.exists() else []\n"
+            "lines.append('x')\n"
+            "p.write_text('\\n'.join(lines) + '\\n')\n"
+            "print('one' if len(lines) <= 2 else 'two')\n"
+        )
         self.plan["cases"] = ["a", "a"]
-        self.plan["original"] = ["/bin/sh", script.name, "--left"]
-        self.plan["port"]["command"] = ["/bin/sh", script.name, "--right"]
+        self.plan["original"] = [sys.executable, script.name, "left.log"]
+        self.plan["port"]["command"] = [sys.executable, script.name, "right.log"]
         with self.assertRaisesRegex(Problem, "unstable"):
             Session(self.root, self.plan).verify()
 

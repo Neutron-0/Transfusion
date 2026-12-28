@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual as equal, promisify } from "node:util";
 
@@ -45,8 +45,10 @@ function typed(name, fn, call) {
 async function verified(cli, path, command, spec, specHash, target) {
   let proof;
   try {
-    const { stdout } = await execute(cli, ["audit", "--plan", path, "--json"],
-      { maxBuffer: 64 * 1024 * 1024, timeout: 120000 });
+    const opts = { maxBuffer: 64 * 1024 * 1024, timeout: 120000 };
+    const { stdout } = (process.platform === "win32" && /\.(cmd|bat)$/i.test(cli))
+      ? await execute("python", [cli.replace(/\.(cmd|bat)$/i, ""), "audit", "--plan", path, "--json"], opts)
+      : await execute(cli, ["audit", "--plan", path, "--json"], opts);
     proof = JSON.parse(stdout);
   } catch (error) {
     // The CLI prints a structured reason on stdout even when it exits nonzero.
@@ -58,7 +60,7 @@ async function verified(cli, path, command, spec, specHash, target) {
     throw Error("verify the " + target + " target first");
   if (!equal(proof.original.original.argv, command) ||
       !equal(proof.port.adapters[target].argv, ["node", command[1], "blood"]) ||
-      proof.original.sources[join(dirname(command[1]), "spec.json")] !== specHash)
+      proof.original.sources[posix.join(posix.dirname(command[1]), "spec.json")] !== specHash)
     throw Error("translation spec changed");
   const abi = proof.build;
   const sampled = new Set(proof.observations.filter(row =>
@@ -96,7 +98,7 @@ export async function loadPort(plan, {mode = "original", target = "native", repo
   if (version !== 1 || protocol !== "json" || original?.[0] !== "node" ||
       original[2] !== "original" || !/^caller(?:_[a-f0-9]+)?\/call\.mjs$/.test(original[1]))
     throw Error("expected a generated Node translation plan");
-  const specName = join(dirname(original[1]), "spec.json");
+  const specName = posix.join(posix.dirname(original[1]), "spec.json");
   if (!equal(sources, [specName])) throw Error("expected a tracked Node translation spec");
   const here = resolve(root, dirname(specName));
   const data = readFileSync(resolve(root, specName));

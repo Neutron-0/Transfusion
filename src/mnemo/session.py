@@ -377,7 +377,8 @@ class Session:
         corpus = self._corpus(baseline, saved, fresh, seed, bool(pairs))
         runners, out, abi = targets(self.root, self.port, compiler=compiler, shared=shared)
         evidence = dict(version=1, engine=__version__, python=platform.python_version(),
-                        started_utc=datetime.now(timezone.utc).isoformat(), load_average=list(os.getloadavg()),
+                        started_utc=datetime.now(timezone.utc).isoformat(),
+                        load_average=list(os.getloadavg()) if hasattr(os, "getloadavg") else [0.0, 0.0, 0.0],
                         logical_cpus=os.cpu_count(),
                         platform=[sys.platform, platform.machine(), platform.release()],
                         protocol=self.protocol, repeats=self.repeats, seed=seed, fresh=fresh,

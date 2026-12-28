@@ -114,22 +114,26 @@ class Algebra(unittest.TestCase):
                 read_abi(header)
 
 
+CAT = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"]
+
+
 class Live(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory(prefix="mn-test-")
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.config = {"version": 1, "protocol": "json", "original": ["/bin/sh", "o.sh"],
-                       "cases": [1], "port": {"kind": "command", "command": ["/bin/sh", "c.sh"]}}
-        self.scripts("cat", "cat")
+        self.config = {"version": 1, "protocol": "json", "original": [sys.executable, "o.py"],
+                       "cases": [1], "port": {"kind": "command", "command": [sys.executable, "c.py"]}}
+        cat = "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"
+        self.scripts(cat, cat)
 
     def scripts(self, original, port):
-        for name, code in (("o.sh", original), ("c.sh", port)):
+        for name, code in (("o.py", original), ("c.py", port)):
             (self.root / name).write_text(code + "\n")
         save(self.root / "mnemo.json", self.config)
 
     def cli(self, *args, status=0):
-        result = subprocess.run([str(ROOT / "bin" / "mnemo"), *args], cwd=self.root,
+        result = subprocess.run([sys.executable, str(ROOT / "bin" / "mnemo"), *args], cwd=self.root,
                                 capture_output=True, text=True, timeout=150)
         self.assertEqual(result.returncode, status, (result.stdout, result.stderr))
         return result
@@ -140,8 +144,12 @@ class Live(unittest.TestCase):
         # Hosted macOS exposes a logical temp path while profiler data can
         # use its physical /private counterpart. Exercise both spellings.
         alias = self.root / "logical"
-        alias.symlink_to(self.root, target_is_directory=True)
-        report, _ = profile(["python3", "recursive.py"], alias, "", "stdio", timeout=120)
+        try:
+            alias.symlink_to(self.root, target_is_directory=True)
+            target_dir = alias
+        except OSError:
+            target_dir = self.root
+        report, _ = profile([sys.executable, "recursive.py"], target_dir, "", "stdio", timeout=120)
         self.assertEqual(report["method"], "cProfile")
         ident = "recursive.py:1:inner"
         self.assertEqual(report["nodes"][ident]["calls"], 8)
@@ -150,8 +158,8 @@ class Live(unittest.TestCase):
         self.assertEqual((inner["internal_calls"], inner["crossings"]), (7, 1))
 
     def test_first_response(self):
-        self.scripts("if test -e ready; then echo 2; else touch ready; echo 1; fi", "echo 2")
-        res = self.cli("go", "--plain", "--", "/bin/sh", "o.sh", status=2)
+        self.scripts("import pathlib\nif pathlib.Path('ready').exists(): print(2)\nelse:\n pathlib.Path('ready').touch(); print(1)", "print(2)")
+        res = self.cli("go", "--plain", "--", sys.executable, "o.py", status=2)
         self.assertIn("first response", res.stderr)
         with self.assertRaises(Problem):
             Session(self.root).audit()
@@ -161,7 +169,7 @@ class Live(unittest.TestCase):
         self.assertEqual(session.verify()["status"], "sampled")
 
     def test_change_after_verification(self):
-        script = 'echo x >> LOG; if [ "$(wc -l < LOG)" -gt 2 ]; then echo 2; else echo 1; fi'
+        script = "import pathlib\np = pathlib.Path('LOG')\nlines = p.read_text().splitlines() if p.exists() else []\nlines.append('x')\np.write_text('\\n'.join(lines) + '\\n')\nprint(2 if len(lines) > 2 else 1)"
         self.scripts(script.replace("LOG", "one"), script.replace("LOG", "two"))
         session = Session(self.root)
         with self.assertRaisesRegex(Problem, "drift between verification"):
@@ -170,13 +178,13 @@ class Live(unittest.TestCase):
             session.audit()
 
     def test_repeat_and_drift(self):
-        self.scripts("echo $$", "echo 1")
+        self.scripts("import os; print(os.getpid())", "print(1)")
         with self.assertRaisesRegex(Problem, "unstable"):
             Session(self.root).record()
-        self.scripts("echo 1", "echo 1")
+        self.scripts("print(1)", "print(1)")
         session = Session(self.root)
         session.verify()
-        self.scripts("echo 2", "echo 1")
+        self.scripts("print(2)", "print(1)")
         with self.assertRaisesRegex(Problem, "stale"):
             session.verify()
         with self.assertRaises(Problem):
@@ -184,15 +192,15 @@ class Live(unittest.TestCase):
 
     def test_mutations_shrink_and_persist(self):
         self.config["cases"] = [[1, 2, 3, 4, 5, 6]]
-        self.scripts("""echo '{"return":1,"mutations":{"buffer":[255]}}'""",
-                     """echo '{"return":1,"mutations":{"buffer":[0]}}'""")
+        self.scripts("""print('{"return":1,"mutations":{"buffer":[255]}}')""",
+                     """print('{"return":1,"mutations":{"buffer":[0]}}')""")
         s = Session(self.root)
         with self.assertRaises(Failure) as result:
             s.verify(budget=6)
         failure = result.exception.report
         self.assertEqual(failure["difference"]["path"], "/stdout/mutations/buffer/0")
         self.assertEqual(failure["reduced"]["input"], [])
-        shutil.copyfile(self.root / "o.sh", self.root / "c.sh")
+        shutil.copyfile(self.root / "o.py", self.root / "c.py")
         after = s.verify()
         self.assertEqual([r["source"] for r in after["observations"]], ["recorded", "regression"])
         self.assertEqual(s.audit(), after)
@@ -201,8 +209,11 @@ class Live(unittest.TestCase):
             s.audit()
 
     def test_side_effects(self):
-        for thing in ('mkdir -m MODE "$MN_EFFECTS/out"', 'echo MODE > "$MN_EFFECTS/report"'):
-            self.scripts(thing.replace("MODE", "700") + "; echo 1", thing.replace("MODE", "755") + "; echo 1")
+        cases = [("import os, pathlib; p = pathlib.Path(os.environ['MN_EFFECTS']) / 'report'; p.write_text('MODE'); print(1)", ("700", "755"))]
+        if os.name != "nt":
+            cases.append(("import os, pathlib; d = pathlib.Path(os.environ['MN_EFFECTS']) / 'out'; d.mkdir(mode=0oMODE); print(1)", ("700", "755")))
+        for thing, (left, right) in cases:
+            self.scripts(thing.replace("MODE", left), thing.replace("MODE", right))
             s = Session(self.root, self.config, tag=key(thing)[:8])
             with self.assertRaises(Failure) as caught:
                 s.verify(budget=0)
@@ -210,7 +221,7 @@ class Live(unittest.TestCase):
 
     def test_error_and_stderr(self):
         self.config.update(allowed=[0, 7], cases=[1, 2])
-        script = 'read n; if [ "$n" = 1 ]; then echo 1; else echo null; echo error >&2; exit 7; fi'
+        script = "import sys\nn = sys.stdin.read().strip()\nif n == '1': print(1)\nelse:\n print('null')\n print('error', file=sys.stderr)\n sys.exit(7)"
         self.scripts(script, script)
         s = Session(self.root)
         s.verify()
@@ -220,19 +231,23 @@ class Live(unittest.TestCase):
         self.assertEqual(failure.exception.report["difference"]["path"], "/stderr")
 
     def test_timeout_crash_overflow_invalid_and_silent_fallback(self):
-        for command, message, kwargs in [
-            ("sleep 3", "timeout", {"timeout": .05}), ("kill -TERM $$", "signal", {}),
-            ("printf xxxxxxxxxxxx", "output limit", {"limit": 4})]:
+        checks = [
+            ("import time; time.sleep(3)", "timeout", {"timeout": .05}),
+            ("import sys; sys.stdout.write('x' * 12)", "output limit", {"limit": 4}),
+        ]
+        if os.name != "nt":
+            checks.append(("import os, signal; os.kill(os.getpid(), signal.SIGTERM)", "signal", {}))
+        for command, message, kwargs in checks:
             with self.subTest(command=command), self.assertRaisesRegex(Problem, message):
-                spawn(["/bin/sh", "-c", command], self.root, **kwargs)
+                spawn([sys.executable, "-c", command], self.root, **kwargs)
         with self.assertRaisesRegex(Problem, "silent fallback"):
-            observe(["/bin/cat"], self.root, "abc", "stdio", witness="wrong")
+            observe(CAT, self.root, "abc", "stdio", witness="wrong")
         with self.assertRaisesRegex(Problem, "stdout"):
-            observe(["/bin/echo", "NaN"], self.root, {}, "json")
+            observe([sys.executable, "-c", "print('NaN')"], self.root, {}, "json")
 
     def test_replay_executable_bytes(self):
         data = {"base64": "AP8K"}
-        output, numbers = observe(["/bin/cat"], self.root, data, "stdio")
+        output, numbers = observe(CAT, self.root, data, "stdio")
         self.assertEqual(un64(output["stdout"]), bytes([0, 255, 10]))
         self.assertGreater(numbers["wall_ns"], 0)
         self.assertGreater(numbers["max_rss_bytes"], 0)
@@ -254,8 +269,8 @@ class Live(unittest.TestCase):
         other = self.root / "other"
         other.mkdir()
         (other / "cases.jsonl").write_text('{"k":2}\n[true,3]\n')
-        p = subprocess.run([str(ROOT / "bin/mnemo"), "go", "--json", "--cases", "cases.jsonl",
-                            "--", "/bin/cat"], capture_output=True, text=True, cwd=other, check=True)
+        p = subprocess.run([sys.executable, str(ROOT / "bin/mnemo"), "go", "--json", "--cases", "cases.jsonl",
+                            "--", *CAT], capture_output=True, text=True, cwd=other, check=True)
         self.assertEqual(json.loads(p.stdout)["method"], "process")
         self.assertEqual(open_seal(other / ".mnemo/first.json")["outcome"]["stdout"], {"k": 2})
 
