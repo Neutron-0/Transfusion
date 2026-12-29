@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import random
 import wave
+import sys
 
 import film_score_v2 as synth
 from film_score_v3 import N, RATE, BEAT, impact, pluck
@@ -37,6 +38,40 @@ def air(seed):
     return sample
 
 
+def cue_texture(kind, seed):
+    """Original short sound-design voices with distinct envelopes."""
+    rng = random.Random(seed)
+    state = 0.
+    def sample(t, d):
+        nonlocal state
+        state = .84*state + .16*rng.uniform(-1, 1)
+        q = t/d
+        if kind == 'scan':
+            phase = math.tau*(280*t+600*t*t)
+            env = math.sin(math.pi*q)**2
+        elif kind == 'probe':
+            phase = math.tau*720*t
+            env = min(1,t/.003)*math.exp(-18*t)*min(1,(d-t)/.03)
+        else:
+            phase = math.tau*(180*t-65*t*t/max(d,.01))
+            env = min(1,t/.008)*math.exp(-5*t)*min(1,(d-t)/.06)
+        return .10*env*(.45*math.sin(phase)+state)
+    return sample
+
+
+def save_cue(path, voice, duration, pan):
+    samples = array('h')
+    left, right = math.sqrt((1-pan)/2), math.sqrt((1+pan)/2)
+    for i in range(round(duration*RATE)):
+        v = voice(i/RATE, duration)
+        samples.extend((round(v*left*32767), round(v*right*32767)))
+    if sys.byteorder != 'little':
+        samples.byteswap()
+    with wave.open(str(path), 'wb') as f:
+        f.setparams((2, 2, RATE, 0, 'NONE', 'not compressed'))
+        f.writeframes(samples.tobytes())
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     timeline = json.loads((ROOT/'docs/film/sync-v31.json').read_text(encoding='utf-8'))
@@ -60,6 +95,25 @@ def main():
     # A sustained answering phrase emerges in the final speech gap.
     for b, n in [(79, 57),(80.5, 62),(82, 69),(84, 62)]:
         synth.add(music,b*BEAT,1.0,0,pluck(n,.055))
+    # A slower answering melody creates distinct phrases across the acts.
+    # Keep the middle register clear while speech is expected.
+    for b, n, length in [(3.5, 57, 1.1),(12, 62, 1.4),(22.5, 65, .8),
+                         (27, 64, 1.5),(38, 57, .9),(46, 60, .7),
+                         (50, 58, 1.2),(58, 55, 1.2),(66, 60, .7),
+                         (72, 65, .8),(76, 69, 1.4)]:
+        level = .05*(1-.45*speech_envelope(b*BEAT))
+        synth.add(music,b*BEAT,length*BEAT,-.18,pluck(n,level))
+    library = OUT/'v3.2-cue-library'
+    library.mkdir(exist_ok=True)
+    for i, (t, kind, dur, pan) in enumerate([
+        (3.61,'scan',.14,-.3),(7.30,'scan',.20,.3),
+        (10.55,'probe',.12,.2),(16.17,'probe',.12,0),
+        (22.50,'fall',.45,-.15),(25.31,'probe',.14,-.2),
+        (29.06,'probe',.12,.2),(31.74,'scan',.13,.3),
+        (35.45,'scan',.18,-.2),(38.28,'scan',.16,0)]):
+        name = f'{i:02d}-{kind}.wav'
+        save_cue(library/name, cue_texture(kind, 810+i), dur, pan)
+        synth.add(effects,t,dur,pan,cue_texture(kind,810+i))
     for i, t in enumerate((0, 7.5, 18.75, 22.5, 25.3, 31.875, 38.4)):
         synth.add(ambience,t, min(4.5,41.25-t),(-.35,.35)[i%2],air(320+i))
     for bus in (music,effects,ambience):
@@ -80,7 +134,8 @@ def main():
     gain = .60/max(abs(x) for ch in raw for x in ch)
     for name, bus in [('music',music),('sound-effects',effects),('ambience',ambience),
                       ('instrumental-premix',raw)]:
-        synth.write(OUT/f'v3.2-{name}.wav',bus,gain)
+        suffix = '' if name == 'instrumental-premix' else '-final'
+        synth.write(OUT/f'v3.2-{name}{suffix}.wav',bus,gain)
     print('V3.2 stems rendered. No narration or final mix has been fabricated.')
 
 

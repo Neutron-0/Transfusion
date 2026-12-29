@@ -23,11 +23,12 @@ def main():
     # Center mono dialogue. Gentle filtering and compression are starting values.
     graph = (f'[0:a]highpass=f=75,lowpass=f=16000,'
              f'acompressor=threshold=0.16:ratio=2:attack=15:release=120,'
-             f'volume={a.voice_gain}dB,pan=stereo|c0=c0|c1=c0[vo];'
-             '[vo][1:a][2:a][3:a]amix=inputs=4:normalize=0:duration=longest[mix]')
+             f'deesser=i=0.15,volume={a.voice_gain}dB,pan=stereo|c0=c0|c1=c0[vo];'
+             '[vo][1:a][2:a][3:a]amix=inputs=4:normalize=0:duration=longest,'
+             'alimiter=limit=0.89:level=false:latency=true[mix]')
     subprocess.run(['ffmpeg','-v','error','-n','-i',str(a.aligned_human_voice),
-                    '-i',str(OUT/'v3.2-music.wav'),'-i',str(OUT/'v3.2-sound-effects.wav'),
-                    '-i',str(OUT/'v3.2-ambience.wav'),'-filter_complex',graph,
+                    '-i',str(OUT/'v3.2-music-final.wav'),'-i',str(OUT/'v3.2-sound-effects-final.wav'),
+                    '-i',str(OUT/'v3.2-ambience-final.wav'),'-filter_complex',graph,
                     '-map','[mix]','-t','41.25','-ar','48000','-ac','2',
                     '-c:a','pcm_s24le',str(a.output)],check=True)
     print('Review the mix for clipping, intelligibility, timing and loudness before export.')

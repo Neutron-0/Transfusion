@@ -6,6 +6,9 @@ emphasis are in the [script](transfusion-film-v3.2-narration-script.md).
 The score keeps 128 BPM and changes register and density under the voice.
 Music ducks smoothly 220 ms before each window and releases over 480 ms.
 Effects remain restrained during speech. All times are seconds.
+The final instrumental stems add a slower answering melody and original
+scan, probe and falling-tone layers at the listed transitions. Their exact
+durations and stereo positions are in the score source and cue library.
 
 | Voice window | Picture and emotional intention | Music and effects |
 | --- | --- | --- |
