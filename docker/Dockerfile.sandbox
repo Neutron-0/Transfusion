@@ -1,0 +1,10 @@
+FROM r2b-e2e:latest
+
+ENV RUSTUP_HOME=/opt/rustup \
+    CARGO_HOME=/opt/cargo \
+    PATH=/opt/cargo/bin:/opt/blood:$PATH
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+    sh -s -- -y --no-modify-path --profile minimal --default-toolchain nightly-2026-12-20 && \
+    rustup component add --toolchain nightly-2026-12-20 rustc-dev llvm-tools rust-src && \
+    rustc --version && cargo --version

@@ -14,7 +14,7 @@ from .core import Problem, atomic, mkdir, require, wire
 from .translate import translate
 from .translate_cases import cases as generate_cases
 
-DEFAULT_SANDBOX_IMAGE = "r2b-e2e:latest"
+DEFAULT_SANDBOX_IMAGE = "tf-sandbox:latest"
 
 
 @dataclass
@@ -76,12 +76,12 @@ def record_rust_cases(
     param_types: list[str],
     result_type: str,
     inputs: list[list[Any]],
+    *,
+    image: str = DEFAULT_SANDBOX_IMAGE,
 ) -> list[PortCase]:
-    """Compile and run the original Rust function to record expected outputs."""
-    require(shutil.which("rustc") is not None, "rustc is required to record original Rust outputs")
+    """Compile and run the original Rust function inside --network=none container."""
     require(inputs, "at least one input row is required")
     rust_src = source_path.read_text(encoding="utf-8")
-    # Strip `pub` is fine; compile as a standalone binary with a main() driver.
     lines = [
         "#![allow(dead_code)]",
         rust_src,
@@ -98,17 +98,16 @@ def record_rust_cases(
     with TemporaryDirectory(prefix="tf-rust-oracle-") as tmp:
         root = Path(tmp)
         driver = root / "oracle.rs"
-        exe = root / "oracle.exe"
         driver.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        comp = subprocess.run(
-            ["rustc", "-C", "overflow-checks=yes", str(driver), "-o", str(exe)],
-            capture_output=True, text=True, timeout=60,
+        proc = _run_in_sandbox(
+            root,
+            "rustc -C overflow-checks=yes oracle.rs -o oracle && ./oracle",
+            image=image,
         )
-        require(comp.returncode == 0, f"failed to compile original Rust: {comp.stderr.strip()}")
-        run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
-        require(run.returncode == 0, f"original Rust trapped/failed: {run.stderr.strip()}")
+        require(proc.returncode == 0,
+                f"original Rust oracle failed in sandbox: {(proc.stdout + proc.stderr).strip()}")
 
-    raw_lines = [ln.strip() for ln in run.stdout.splitlines() if ln.strip() != ""]
+    raw_lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip() != ""]
     require(len(raw_lines) == len(inputs),
             f"expected {len(inputs)} outputs from Rust oracle, got {len(raw_lines)}")
     recorded: list[PortCase] = []
@@ -227,7 +226,7 @@ def port_single_function(
         batch, = generate_cases({function_name: {"params": param_types}}, count, seed, low, high)
         inputs = batch["inputs"]
 
-    recorded = record_rust_cases(source_path, function_name, param_types, result_type, inputs)
+    recorded = record_rust_cases(source_path, function_name, param_types, result_type, inputs, image=image)
 
     blood_files = sorted(p for p in pkg_dir.glob("*.blood") if p.name != "package.blood")
     if candidate_override is not None and blood_files:
