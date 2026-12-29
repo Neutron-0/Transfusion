@@ -12,13 +12,15 @@ const assets=join(root,"docs","assets");
 const edge=process.env.TRANSFUSION_BROWSER ||
   (process.platform==="win32"?"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe":"chromium");
 const v2=process.argv.includes("--v2");
-const v3=process.argv.includes("--v3");
-const stem=v3?"transfusion-intro-v3":v2?"transfusion-intro-v2":"transfusion-intro";
+const v31=process.argv.includes("--v31");
+const v3=process.argv.includes("--v3")||v31;
+const stem=v31?"transfusion-intro-v3.1":v3?"transfusion-intro-v3":v2?"transfusion-intro-v2":"transfusion-intro";
 const renderFn=v3?"renderFrameV3":v2?"renderFrameV2":"renderFrame";
 const fps=v3?24:30, duration=v3?41.25:v2?36:58;
 const frames=Math.round(fps*duration);
 const audioPath=v3?join(assets,stem+"-soundtrack.wav"):v2?join(assets,"transfusion-intro-v2-soundtrack.wav"):join(assets,"film-audio","mix.wav");
 const capture=JSON.parse(await readFile(join(assets,v3?"film-v3-vm-evidence.json":"demo-capture.json"),"utf8"));
+const sync=v31?JSON.parse(await readFile(join(root,"docs","film","sync-v31.json"),"utf8")):null;
 const profile=await mkdtemp(join(tmpdir(),"tf-film-"));
 let browser,encoder,ws;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -57,16 +59,17 @@ try {
     await sleep(100);
   }
   const data=JSON.stringify(capture);
+  const syncArg=sync?","+JSON.stringify(sync):"";
   if(v3 && process.argv.includes("--keyframes")){
     const dir=join(root,".lab","v3-keyframes");await mkdir(dir,{recursive:true});
     const times=[1.8,5.6,9.4,13.1,16.9,20.7,23.3,27.2,30.5,33.7,37,40];
     for(let i=0;i<times.length;i++){
-      const png=await evaluate(`${renderFn}(${times[i]}, ${data}); document.querySelector('canvas').toDataURL('image/png').split(',')[1]`);
+      const png=await evaluate(`${renderFn}(${times[i]}, ${data}${syncArg}); document.querySelector('canvas').toDataURL('image/png').split(',')[1]`);
       await writeFile(join(dir,String(i).padStart(2,"0")+".png"),Buffer.from(png,"base64"));
     }
     console.log("Rendered 12 V3 keyframes");process.exitCode=0;
   } else {
-  await evaluate(`window.capture = ${data}; ${renderFn}(${v3?40:v2?33.7:54}, capture)`);
+  await evaluate(`window.capture = ${data}; window.filmSync = ${JSON.stringify(sync)}; ${renderFn}(${v3?40:v2?33.7:54}, capture, filmSync)`);
   if(!v2 && !v3) for(const [source,out,width] of [
     ["logo.svg","logo-2048.png",2048],["logo-dark.svg","logo-dark-2048.png",2048],
     ["avatar.svg","avatar.png",512],["social.svg","social.png",1200]]) {
@@ -77,11 +80,11 @@ try {
   }
   const poster=await evaluate("document.querySelector('canvas').toDataURL('image/png').split(',')[1]");
   await writeFile(join(assets,stem+"-poster.png"),Buffer.from(poster,"base64"));
-  const frameDir=join(root,".lab","v3-frames");
+  const frameDir=join(root,".lab",v31?"v31-frames":"v3-frames");
   if(v3){
     await mkdir(frameDir,{recursive:true});
     for(let frame=0;frame<frames;frame++){
-      const b64=await evaluate(`${renderFn}(${frame}/${fps}, capture); document.querySelector('canvas').toDataURL('image/jpeg', 0.94).split(',')[1]`);
+      const b64=await evaluate(`${renderFn}(${frame}/${fps}, capture, filmSync); document.querySelector('canvas').toDataURL('image/jpeg', 0.94).split(',')[1]`);
       await writeFile(join(frameDir,String(frame).padStart(4,"0")+".jpg"),Buffer.from(b64,"base64"));
       if(frame%60===0) console.log(`Rendered ${frame}/${frames}`);
     }
