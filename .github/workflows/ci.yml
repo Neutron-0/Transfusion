@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 60
     env:
       PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -48,11 +49,19 @@ jobs:
           python3 scripts/audit.py
           python3 scripts/check_docs.py
           node scripts/check_demo.mjs
+
+      - name: Validate film and audio
+        if: runner.os == 'Linux'
+        run: python3 scripts/check_film.py
       - name: Install a pinned compiler and linker in runner scratch
         run: |
           python3 scripts/toolchain.py --dir "$RUNNER_TEMP/mn" --cache "$RUNNER_TEMP/archives" --ci-env "$GITHUB_ENV"
       - name: Expose the Blood compiler
         run: echo "$BLOOD_BIN" >> "$GITHUB_PATH"
+
+      - name: Replay film evidence with the native compiler
+        if: inputs.measurements != true
+        run: python3 scripts/capture_film.py --out "$RUNNER_TEMP/film-capture.json"
       - name: Collect and independently audit measurements
         if: inputs.measurements
         run: |
@@ -94,8 +103,9 @@ jobs:
           python3 scripts/verify_translations.py --out "$RUNNER_TEMP/translated-examples"
           python3 scripts/verify_translations.py --go-stdlib --out "$RUNNER_TEMP/translated-go"
           (cd examples/boundary/port && blood test && blood lint)
-          ./bin/transfusion verify --plan examples/cli/transfusion.json
-          ./bin/transfusion verify --plan examples/distance/transfusion.json
+          # These tracked plans also identify the recorded benchmark evidence.
+          ./bin/transfusion verify --plan examples/cli/mnemo.json
+          ./bin/transfusion verify --plan examples/distance/mnemo.json
           ./bin/transfusion verify --plan examples/distance/leven.json
           python3 scripts/pixelmatch.py --out "$RUNNER_TEMP/replay"
           node scripts/check_native.mjs "$RUNNER_TEMP/replay"
@@ -130,6 +140,7 @@ jobs:
     timeout-minutes: 30
     env:
       PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:

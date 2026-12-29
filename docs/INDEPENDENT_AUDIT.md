@@ -1,5 +1,11 @@
 # Independent Engineering Audit
 
+## Overhaul verification
+
+The overhaul starts from `53fcc67` on `overhaul/original-readme-visuals`. Run [52370216420](https://github.com/Neutron-0/transfusion/actions/runs/52370216420) failed on Ubuntu in the real-caller step because CI named `examples/cli/transfusion.json`, while the tracked evidence plan is `examples/cli/mnemo.json`. The distance example had the same naming mismatch. CI now selects the tracked plans explicitly, preserving the identities used by the benchmark audit. The earlier `verify_distance.py` plan resolution remains unchanged.
+
+The creative changes and media validation are documented in [the identity guide](design/identity.md) and [film guide](demo-video.md). The baseline findings below record the earlier audit and its toolchain.
+
 **Repository:** `Neutron-0/transfusion`  
 **Branch / HEAD:** `overhaul/original-readme-visuals` (`bcfe3e3`, branched from `main` at `9e33866`)  
 **Audit Date:** 2026-12-29  
