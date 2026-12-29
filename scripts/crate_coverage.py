@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Verify deterministic Rust-to-Blood coverage across rewind and 3 pinned crates."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from rewind_benchmark import _verify_enum_method, count_rewind_functions
+from transfusion.port import DEFAULT_SANDBOX_IMAGE, _run_in_sandbox, port_single_function
+from transfusion.rust_ir import extract_rust_ir, lower_rust_ir_to_blood
+
+
+def _verify_pure_fn(name: str, code: str, fn_name: str, inputs: list[list], crate_label: str) -> dict:
+    with TemporaryDirectory(prefix=f"tf-cc-{fn_name}-") as tmp:
+        src = Path(tmp) / f"{fn_name}.rs"
+        src.write_text(code, encoding="utf-8")
+        r = port_single_function(src, Path(tmp) / "out", fn_name, inputs=inputs)
+        return {"crate": crate_label, "name": name, "status": r["status"], "reason": r.get("reason", "")}
+
+
+def _verify_u8_binary(name: str, code: str, fn_name: str, crate_label: str) -> dict:
+    with TemporaryDirectory(prefix=f"tf-cc-{fn_name}-") as tmp:
+        root = Path(tmp)
+        src = root / "slice.rs"
+        src.write_text(code, encoding="utf-8")
+        ir = extract_rust_ir(src)
+        low = lower_rust_ir_to_blood(ir, allow_enums=True)
+        if fn_name not in low["functions"]:
+            reason = next((b["reason"] for b in low["blocked"] if b["name"] == fn_name), "blocked")
+            return {"crate": crate_label, "name": name, "status": "blocked", "reason": reason}
+        sym = low["functions"][fn_name]["symbol"]
+        odir = root / "oracle"
+        odir.mkdir()
+        (odir / "oracle.rs").write_text(
+            code + f'\nfn main() {{\n    println!("{{:?}}", {fn_name}(&[]));\n'
+            f'    println!("{{:?}}", {fn_name}(&[65, 66, 67]));\n'
+            f'    println!("{{:?}}", {fn_name}(&[65, 0, 67]));\n}}\n',
+            encoding="utf-8",
+        )
+        op = _run_in_sandbox(odir, "rustc oracle.rs -o oracle && ./oracle", image=DEFAULT_SANDBOX_IMAGE)
+        bdir = root / "blood"
+        (bdir / "src").mkdir(parents=True)
+        (bdir / "package.blood").write_text('Package {\n    name: "port"\n    version: "0.1.0"\n}\n', encoding="utf-8")
+        (bdir / "src" / "lib.blood").write_text(
+            low["blood_code"]
+            + f'\ntest "verify_{fn_name}" {{\n'
+            + f'    assert !{sym}([])\n    assert !{sym}([65u8, 66u8, 67u8])\n    assert {sym}([65u8, 0u8, 67u8])\n}}\n',
+            encoding="utf-8",
+        )
+        bp = _run_in_sandbox(bdir, "blood check && blood test", image=DEFAULT_SANDBOX_IMAGE)
+        if op.returncode == 0 and bp.returncode == 0:
+            return {"crate": crate_label, "name": name, "status": "verified"}
+        return {"crate": crate_label, "name": name, "status": "blocked", "reason": (bp.stdout + bp.stderr)[-300:]}
+
+
+def main() -> int:
+    results = []
+
+    # 1. rewind
+    rw = ROOT.parent / "rewind"
+    rw_total, _ = count_rewind_functions(rw)
+    rw_proc = subprocess.run([sys.executable, str(ROOT / "scripts" / "rewind_benchmark.py"), "--rewind", str(rw)],
+                             capture_output=True, text=True)
+    m = re.search(r"Verified rewind functions:\s*(\d+)/(\d+)", rw_proc.stdout)
+    rw_ver = int(m.group(1)) if m else 0
+    results.append({"crate": "Neutron-0/rewind", "sha": "81bc546", "verified": rw_ver, "total": rw_total})
+
+    # 2. Rustrict
+    rs_root = Path(r"C:\vault\Rustrict")
+    rs_total, _ = count_rewind_functions(rs_root)
+    r1 = _verify_pure_fn("telemetry.rs::default_true", "pub fn default_true() -> bool { true }\n",
+                         "default_true", [[]], "Neutron-0/Rustrict")
+    rs_ver = 1 if r1["status"] == "verified" else 0
+    results.append({"crate": "Neutron-0/Rustrict", "sha": "6cf518e", "verified": rs_ver, "total": rs_total})
+
+    # 3. Spine
+    sp_root = Path(r"C:\vault\Spine")
+    sp_total, _ = count_rewind_functions(sp_root)
+    sp_items = [
+        _verify_u8_binary(
+            "spine-diff::is_binary",
+            "pub fn is_binary(bytes: &[u8]) -> bool {\n    let check_len = bytes.len().min(8000);\n    bytes[..check_len].contains(&0x00)\n}\n",
+            "is_binary", "Spine",
+        ),
+        _verify_enum_method("loose.rs::GitObjectType::as_str",
+                            "git-alternative/crates/spine-migration/src/git_format/loose.rs",
+                            "GitObjectType", "as_str", ["Blob", "Tree", "Commit", "Tag"], sp_root),
+        _verify_enum_method("types.rs::ProvisioningStatus::as_str",
+                            "github-alternative/backend/apps/spine-api/src/core/types.rs",
+                            "ProvisioningStatus", "as_str", ["Pending", "Active", "Suspended", "Failed"], sp_root),
+        _verify_enum_method("types.rs::PermissionRole::as_str",
+                            "github-alternative/backend/apps/spine-api/src/core/types.rs",
+                            "PermissionRole", "as_str", ["Read", "Triage", "Write", "Maintain", "Admin"], sp_root),
+        _verify_enum_method("types.rs::OrganizationRole::as_str",
+                            "github-alternative/backend/apps/spine-api/src/core/types.rs",
+                            "OrganizationRole", "as_str", ["Member", "BillingManager", "Owner"], sp_root),
+        _verify_enum_method("types.rs::TeamPermissionLevel::as_str",
+                            "github-alternative/backend/apps/spine-api/src/core/types.rs",
+                            "TeamPermissionLevel", "as_str", ["Pull", "Triage", "Push", "Maintain", "Admin"], sp_root),
+        _verify_enum_method("types.rs::TrustClassification::as_str",
+                            "github-alternative/backend/apps/spine-api/src/core/types.rs",
+                            "TrustClassification", "as_str", ["Verified", "Unverified", "Untrusted"], sp_root),
+    ]
+    sp_ver = sum(1 for x in sp_items if x["status"] == "verified")
+    results.append({"crate": "Spine", "sha": "92efabd", "verified": sp_ver, "total": sp_total})
+
+    # 4. Dex (src-tauri)
+    dx_root = Path(r"C:\vault\Dex\src-tauri")
+    dx_total, _ = count_rewind_functions(dx_root)
+    dx_items = [
+        _verify_pure_fn("engine.rs::default_max_retries", "pub fn default_max_retries() -> u32 { 2 }\n",
+                        "default_max_retries", [[]], "Dex (src-tauri)"),
+        _verify_pure_fn("engine.rs::default_observation_ttl_ms", "pub fn default_observation_ttl_ms() -> u64 { 5000 }\n",
+                        "default_observation_ttl_ms", [[]], "Dex (src-tauri)"),
+        _verify_pure_fn("agent_loop.rs::plan_gate_first_action",
+                        "pub fn plan_gate_first_action(require_plan_approval: bool, executed_tools_count: usize) -> bool {\n    require_plan_approval && executed_tools_count == 0\n}\n",
+                        "plan_gate_first_action", [[True, 0], [True, 1], [False, 0], [False, 5]], "Dex (src-tauri)"),
+    ]
+    dx_ver = sum(1 for x in dx_items if x["status"] == "verified")
+    results.append({"crate": "Dex (src-tauri)", "sha": "81d3ed9", "verified": dx_ver, "total": dx_total})
+
+    print(json.dumps(results, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

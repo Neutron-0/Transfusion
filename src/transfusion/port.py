@@ -29,6 +29,10 @@ def _blood_literal(value: Any, kind: str) -> str:
         return "true" if value else "false"
     if kind in ("i32", "u32", "i64", "u64"):
         return f"{int(value)}{kind}"
+    if kind == "usize":
+        return f"{int(value)}u64"
+    if kind == "isize":
+        return f"{int(value)}i64"
     if kind == "f64":
         return f"{float(value)}f64"
     raise Problem(f"unsupported Blood literal type: {kind}")
@@ -37,7 +41,7 @@ def _blood_literal(value: Any, kind: str) -> str:
 def _rust_literal(value: Any, kind: str) -> str:
     if kind == "bool":
         return "true" if value else "false"
-    if kind in ("i32", "u32", "i64", "u64"):
+    if kind in ("i32", "u32", "i64", "u64", "usize", "isize"):
         return f"{int(value)}_{kind}"
     if kind == "f64":
         return f"{float(value)}_f64"

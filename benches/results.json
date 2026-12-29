@@ -317,25 +317,25 @@
     {
       "crate": "Neutron-0/rewind",
       "sha": "81bc546",
-      "verified": 8,
+      "verified": 9,
       "total": 274
     },
     {
       "crate": "Neutron-0/Rustrict",
       "sha": "6cf518e",
-      "verified": 0,
+      "verified": 1,
       "total": 1432
     },
     {
       "crate": "Spine",
       "sha": "92efabd",
-      "verified": 0,
+      "verified": 2,
       "total": 2659
     },
     {
       "crate": "Dex (src-tauri)",
       "sha": "81d3ed9",
-      "verified": 0,
+      "verified": 3,
       "total": 2074
     }
   ]

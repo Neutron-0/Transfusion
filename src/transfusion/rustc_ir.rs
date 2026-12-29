@@ -238,6 +238,10 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
             format!("{{\"kind\":\"match\",\"ty\":{},\"scrut\":{},\"arms\":[{}]}}",
                     esc(&ty), expr_json(tcx, typeck, scrut), arms_json.join(","))
         }
+        hir::ExprKind::Cast(inner, _) => {
+            format!("{{\"kind\":\"cast\",\"ty\":{},\"expr\":{}}}",
+                    esc(&ty), expr_json(tcx, typeck, inner))
+        }
         hir::ExprKind::AddrOf(_, _, inner) => {
             format!("{{\"kind\":\"addr_of\",\"ty\":{},\"expr\":{}}}",
                     esc(&ty), expr_json(tcx, typeck, inner))

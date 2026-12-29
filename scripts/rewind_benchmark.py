@@ -56,11 +56,15 @@ def count_rewind_functions(rewind_root: Path) -> tuple[int, int]:
 
 def _extract_enum_and_method(path: Path, enum_name: str, method_name: str) -> str:
     text = path.read_text(encoding="utf-8")
-    # Extract the enum block + impl block without serde/chrono/crate imports.
     em = re.search(rf"(pub enum {enum_name}\s*\{{.*?\n\}})", text, re.DOTALL)
     im = re.search(rf"(impl {enum_name}\s*\{{.*?\n\}})", text, re.DOTALL)
     assert em and im, f"missing {enum_name} in {path}"
-    return f"#[derive(Debug, Clone, Copy, PartialEq, Eq)]\n{em.group(1)}\n\n{im.group(1)}\n"
+    mm = re.search(
+        rf"((?:pub\s+)?fn\s+{re.escape(method_name)}\s*\([^)]*\)[^{{]*\{{.*?\n    \}})",
+        im.group(1), re.DOTALL,
+    )
+    impl_src = f"impl {enum_name} {{\n    {mm.group(1)}\n}}" if mm else im.group(1)
+    return f"#[derive(Debug, Clone, Copy, PartialEq, Eq)]\n{em.group(1)}\n\n{impl_src}\n"
 
 
 def _verify_enum_method(

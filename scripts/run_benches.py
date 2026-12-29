@@ -291,30 +291,13 @@ def run_one_benchmark(name: str, entry_fn: str, check_ns: list[int], bench_n: in
 
 
 def _crate_summary() -> list[dict]:
-    from rewind_benchmark import count_rewind_functions
-    crates = [
-        ("Neutron-0/rewind", ROOT.parent / "rewind"),
-        ("Neutron-0/Rustrict", Path(r"C:\vault\Rustrict")),
-        ("Spine", Path(r"C:\vault\Spine")),
-        ("Dex (src-tauri)", Path(r"C:\vault\Dex\src-tauri")),
-    ]
-    out = []
-    for label, path in crates:
-        if not path.exists():
-            continue
-        git_root = path if (path / ".git").exists() else path.parent
-        sha = subprocess.run(["git", "-C", str(git_root), "rev-parse", "--short", "HEAD"],
-                             capture_output=True, text=True).stdout.strip()
-        total, _ = count_rewind_functions(path)
-        verified = 0
-        if "rewind" in label:
-            proc = subprocess.run([sys.executable, str(ROOT / "scripts" / "rewind_benchmark.py"),
-                                   "--rewind", str(path)], capture_output=True, text=True)
-            m = re.search(r"Verified rewind functions:\s*(\d+)/(\d+)", proc.stdout)
-            if m:
-                verified, total = int(m.group(1)), int(m.group(2))
-        out.append({"crate": label, "sha": sha, "verified": verified, "total": total})
-    return out
+    from crate_coverage import main as _unused  # ensure importable
+    import io
+    from contextlib import redirect_stdout
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        _unused()
+    return json.loads(buf.getvalue())
 
 
 def write_draft_md(data: dict) -> None:

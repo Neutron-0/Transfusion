@@ -130,8 +130,13 @@ def _lower_expr(
         p = node["path"].replace("::", ".")
         if p in fn_map:
             return fn_map[p]
-        if allow_enums and "." in p and p.split(".")[0] in known_enums:
-            return p
+        parts = p.split(".")
+        if len(parts) >= 2:
+            short = f"{parts[-2]}.{parts[-1]}"
+            if short in fn_map:
+                return fn_map[short]
+        if allow_enums and "." in p and parts[-2] in known_enums:
+            return f"{parts[-2]}.{parts[-1]}"
         raise Problem(f"unsupported path {node['path']}")
     if kind == "unary":
         op = node["op"]
@@ -221,6 +226,12 @@ def _lower_expr(
         lhs = _lower_expr(node["lhs"], known_types, known_enums, fn_map, allow_enums)
         rhs = _lower_expr(node["rhs"], known_types, known_enums, fn_map, allow_enums)
         return f"{lhs} = {rhs}"
+    if kind == "cast":
+        tgt = _check_ty(node["ty"], known_types)
+        if tgt not in _INT_TYPES:
+            raise Problem(f"unsupported cast target {tgt}")
+        inner = _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums)
+        return f"({inner}).to_{tgt}()"
     if kind == "addr_of":
         return _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums)
     if kind == "index":
@@ -241,6 +252,12 @@ def _lower_expr(
             return f"std.num.min({recv}, {args[0]})"
         if meth == "contains" and len(args) == 1 and node["recv"].get("ty") in ("&[u8]", "[u8]"):
             return f"_slice_contains_u8({recv}, {args[0]})"
+        if meth in ("wrapping_mul", "wrapping_add", "wrapping_sub") and len(args) == 1 and node["ty"] == "u64":
+            return f"_{meth}_u64({recv}, {args[0]})"
+        if f"{node['recv'].get('ty')}.{meth}" in fn_map:
+            mfn = fn_map[f"{node['recv'].get('ty')}.{meth}"]
+            all_args = ", ".join([recv, *args])
+            return f"{mfn}({all_args})"
         raise Problem(f"unsupported method call {meth}")
     if kind == "assign_op":
         op = node["op"].removesuffix("=")
@@ -302,6 +319,9 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
 
     known_types = known_structs | set(known_enums.keys())
     fn_map = {fn["name"]: f"port_{fn['name']}" for fn in ir.get("functions", []) if not fn.get("blocked_reason")}
+    for m in ir.get("methods", []):
+        if not m.get("blocked_reason"):
+            fn_map[f"{m['type']}.{m['name']}"] = f"{m['type']}.{m['name']}"
     emitted_fns: dict[str, dict[str, Any]] = {}
     fn_decls: list[str] = []
 
@@ -399,6 +419,9 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             "}\n\n"
         )
         blood_code = helper + blood_code
+    for wop, sym in (("wrapping_mul", "*"), ("wrapping_add", "+"), ("wrapping_sub", "-")):
+        if f"_{wop}_u64(" in blood_code:
+            blood_code = f"@overflow(wrap)\npriv fn _{wop}_u64(a: u64, b: u64) -> u64 {{ a {sym} b }}\n\n" + blood_code
     return {
         "blood_code": blood_code,
         "structs": sorted(known_structs),
