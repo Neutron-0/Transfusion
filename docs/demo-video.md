@@ -1,5 +1,40 @@
 # Transfusion introduction production
 
+## V3.1
+
+[Film](assets/transfusion-intro-v3.1.mp4) · [Preview](assets/transfusion-intro-v3.1.webp) · [Poster](assets/transfusion-intro-v3.1-poster.png) · [Soundtrack](assets/transfusion-intro-v3.1-soundtrack.wav)
+
+The [refinement audit](design/review/transfusion-film-v3.1-refinement-audit.md),
+[sync map](design/transfusion-film-v3.1-sync-map.md) and
+[QA](design/review/transfusion-film-v3.1-qa.md) record the motion and sound pass.
+V3 remains available below. V3.1 uses the same captured Blood VM evidence and
+wordmark. The shared timeline controls the score, shot boundaries and animation
+cues in [scene-v3.js](film/scene-v3.js).
+
+Use Python 3.11+, Node 24+, Edge or Chromium and FFmpeg with H.264, AAC and
+animated WebP. Set TRANSFUSION_BROWSER to the browser executable if needed.
+Run from the repository root.
+
+~~~sh
+python scripts/film_timeline_v31.py
+python scripts/write_film_sync_v31.py
+python scripts/film_score_v31.py
+node scripts/render_film.mjs --v31
+python scripts/make_film_review_v31.py
+python scripts/check_film_v31.py
+python scripts/inspect_film_audio.py docs/assets/transfusion-intro-v3.1.mp4 docs/assets/transfusion-intro-v3.1-soundtrack.wav --out docs/design/review/transfusion-v31-pcm.json
+~~~
+
+The renderer writes frames to .lab/v31-frames, maps the standalone WAV
+explicitly and creates the MP4, poster, thumbnail and animated preview.
+The score script also writes editable music and effects stems. For a local-only
+reference comparison, use an authorized reference file and an output path
+outside the repository.
+
+~~~sh
+python scripts/compare_films.py --v31 --reference /path/to/reference.mp4 --out /path/outside/repo/comparison.png
+~~~
+
 ## V3
 
 [Film](assets/transfusion-intro-v3.mp4) · [Preview](assets/transfusion-intro-v3.webp) · [Poster](assets/transfusion-intro-v3-poster.png) · [Soundtrack](assets/transfusion-intro-v3-soundtrack.wav)

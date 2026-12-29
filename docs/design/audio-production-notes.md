@@ -1,5 +1,33 @@
 # Audio production notes
 
+## V3.1 synchronized score
+
+The [standalone mix](../assets/transfusion-intro-v3.1-soundtrack.wav),
+[music](../assets/film-audio-v31/music.wav) and
+[effects](../assets/film-audio-v31/effects.wav) are original, sample-free
+48 kHz stereo PCM. The [timeline authoring source](../../scripts/film_timeline_v31.py)
+defines pitches, dynamics, pan, duration and cue positions. The
+[score renderer](../../scripts/film_score_v31.py) synthesizes the voices and
+applies a shared stereo-linked compressor, short cross-channel reflections,
+and a final fade. The [sync map](transfusion-film-v3.1-sync-map.md) gives the
+picture and sound timing.
+
+The score retains the 128 BPM clock. Pitched plucks and sustained harmony
+carry a four-bar phrase over alternating kick and bass figures. The
+comparison loses its backbeat at the mismatch, the reduction leaves space
+around the probes, and the repair rebuilds the subdivisions. The failure
+falls in pitch and the repair answers upward. Short rises, ticks and impacts
+mark selected edits. The title resolves on the root at 39.375 s.
+These are original arrangement decisions. The reference tempo, instruments
+and perceived stereo balance remain unverified by listening.
+
+No soundtrack permission was found in the upstream
+[MIT license](https://github.com/anomalyco/blood/blob/dev/LICENSE) or
+[third-party notices](https://github.com/anomalyco/blood/blob/dev/THIRD-PARTY-NOTICES.md).
+No reference recording or effects were reused. The encoded V3.1 mix measures
+−14.0 LUFS, 4.7 LU LRA and −3.4 dBFS true peak. See the
+[V3.1 QA](review/transfusion-film-v3.1-qa.md) for decoded PCM checks and listening review.
+
 ## V3 score and sound design
 
 The [V3 mix](../assets/transfusion-intro-v3-soundtrack.wav) and its [music](../assets/film-audio-v3/music.wav) and [effects](../assets/film-audio-v3/effects.wav) stems are original, sample-free 48 kHz stereo synthesis. The [score source](../../scripts/film_score_v3.py) uses the existing synthesis primitives and adds a struck harmonic voice and low-frequency impacts. A 128 BPM clock carries a recurring 3+3+2 eighth-note accent pattern, varied against alternating bass and a pitched, descending response.

@@ -64,14 +64,14 @@ The [verification path](docs/assets/hero-pipeline.svg) shows how the original an
 
 ## Transfusion demonstration
 
-<a href="docs/assets/transfusion-intro-v3.mp4?raw=true">
+<a href="docs/assets/transfusion-intro-v3.1.mp4?raw=true">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/transfusion-intro-v3-poster.png">
-    <img src="docs/assets/transfusion-intro-v3.webp" width="100%" alt="Transfusion introduction showing source, translation, verification, reduction and repair">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/transfusion-intro-v3.1-poster.png">
+    <img src="docs/assets/transfusion-intro-v3.1.webp" width="100%" alt="Transfusion introduction showing source, translation, verification, reduction and repair">
   </picture>
 </a>
 
-[Watch the 41s introduction with sound](docs/assets/transfusion-intro-v3.mp4?raw=true) · [Soundtrack WAV](docs/assets/transfusion-intro-v3-soundtrack.wav) · [Poster](docs/assets/transfusion-intro-v3-poster.png) · [Production guide](docs/demo-video.md) · [Fresh Blood VM evidence](docs/assets/film-v3-vm-evidence.json)
+[Watch the 41s introduction with sound](docs/assets/transfusion-intro-v3.1.mp4?raw=true) · [Soundtrack WAV](docs/assets/transfusion-intro-v3.1-soundtrack.wav) · [Poster](docs/assets/transfusion-intro-v3.1-poster.png) · [Production guide](docs/demo-video.md) · [Fresh Blood VM evidence](docs/assets/film-v3-vm-evidence.json)
 
 The film follows a Python square function through translation, Blood VM execution, sampled comparison, a controlled defect, reduction and repair. Transfusion's reducer isolates input 1 from a failing input of 16. The [captured VM tests](docs/assets/film-v3-vm-evidence.json) record the results.
 
