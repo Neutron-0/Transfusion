@@ -1,54 +1,47 @@
 # Transfusion introduction production
 
-[58-second film](assets/transfusion-intro.mp4) · [Animated preview](assets/transfusion-intro.webp) · [Poster](assets/transfusion-intro-poster.png) · [Thumbnail](assets/transfusion-intro-thumbnail.png)
+[Current 36-second film](assets/transfusion-intro-v2.mp4) · [Preview](assets/transfusion-intro-v2.webp) · [Poster](assets/transfusion-intro-v2-poster.png) · [Soundtrack](assets/transfusion-intro-v2-soundtrack.wav)
 
-## Sequence
+## V2 sequence
 
-The [production blueprint](design/blood-film-production-blueprint.md) sets the scene boundaries. The renderer uses the following timing.
+The edit uses a 120 BPM grid. The [scene source](film/scene-v2.js) defines 28 shots over 36 seconds, with cuts on beats or half beats.
 
 | Time | Scene |
 | --- | --- |
-| 00–05 | Source |
-| 05–10 | Transfusion wordmark |
-| 10–18 | Translation |
-| 18–25 | Native build capture |
-| 25–32 | Sampled verification |
-| 32–39 | Controlled mismatch |
-| 39–45 | Reduced counterexample |
-| 45–51 | Repair and recheck |
-| 51–58 | Identity and taglines |
+| 00–04 | Source and expression |
+| 04–07 | Wordmark |
+| 07–13 | Translation and generated Blood |
+| 13–17 | Recorded native build |
+| 17–21 | Sampled verification |
+| 21–25 | Controlled mismatch |
+| 25–28 | Reduced counterexample |
+| 28–32 | Repair and recheck |
+| 32–36 | Identity and taglines |
 
-## Evidence
-
-The film uses the [recorded native session](assets/demo-capture.json). The source is a Python square function. The controlled mutation replaces multiplication with addition. The recorded comparison reports expected 1 and actual 2, with a one-byte counterexample reduced to one byte. The result covers four inputs.
-
-The [fresh VM evidence](assets/film-vm-evidence.json) contains the real translation, Blood check, VM tests against Python, mismatch, probes at 0 and 1, and repaired tests. The local native build could not be repeated because Clang was unavailable. The recorded native session remains the source of the native build messages.
+The [recorded native session](assets/demo-capture.json) supplies the displayed compiler and comparison output. The [fresh VM evidence](assets/film-vm-evidence.json) includes real translation, Blood checks, execution against Python inputs, mismatch probes and repaired tests. The local native build requires Clang and could not be repeated on the production machine.
 
 ## Reproduce
 
-Use Python 3.11+, Node 24+, Chromium or Edge, and FFmpeg with H.264, AAC and animated WebP encoding. Set TRANSFUSION_BROWSER to the browser executable if necessary and FFMPEG to the encoder path if needed.
+Use Python 3.11+, Node 24+, Chromium or Edge and FFmpeg with H.264, AAC and animated WebP encoding. Set TRANSFUSION_BROWSER to the browser executable and FFMPEG to the encoder if necessary.
 
 ~~~sh
 python scripts/brand_lettering.py
-python scripts/produce_film_audio.py
-node scripts/render_film.mjs
-python scripts/check_film.py
+python scripts/produce_film_audio.py --v2
+node scripts/render_film.mjs --v2
+python scripts/check_film.py --v2
 python scripts/check_docs.py
 ~~~
 
-The browser renderer samples [scene.js](film/scene.js) at 30 fps and streams frames to FFmpeg. It exports the poster, thumbnail, animated preview, logo PNGs and social PNG. The wordmark outlines and timing are editable in the source files. Rendering uses the installed system serif and monospace fonts.
+The [score source](../scripts/film_score_v2.py) generates the original mix and stems. The browser renderer streams frames to FFmpeg and exports the poster, thumbnail and animated preview. Audio is mapped explicitly from the standalone WAV. The wordmark and scene sources remain editable.
 
-To refresh the native evidence with Blood 0.0.25, Clang and platform linker support installed, choose a new output path.
+## Reference comparison
+
+The [V2 audit](design/review/transfusion-film-v2-audit.md) and [QA](design/review/transfusion-film-v2-qa.md) describe the comparison and measurements. To recreate the local-only reference sheet with an authorized video file use the following command.
 
 ~~~sh
-python scripts/capture_film.py --out new-native-capture.json
-python scripts/capture_film.py --vm --out new-vm-capture.json
+python scripts/compare_films.py --reference /path/to/reference.mp4 --out /path/outside/repo/comparison.png
 ~~~
 
-The VM option requires Blood on PATH and executes the generated pure function. Review fresh captures before replacing the committed evidence.
+The [V1 film](assets/transfusion-intro.mp4) remains available with its original assets and rendering option. Run the same production commands without the v2 flags for V1.
 
-## Production records
-
-[Brand guidelines](design/brand-guidelines.md) · [Audio production notes and listening checklist](design/audio-production-notes.md) · [Film credits](design/film-credits.md) · [Third-party notices](../THIRD_PARTY.md)
-
-The earlier 48-second film and its preview remain available as historical assets. The introduction above is the current release.
+[Brand guidelines](design/brand-guidelines.md) · [Audio notes and listening checklist](design/audio-production-notes.md) · [Film credits](design/film-credits.md)

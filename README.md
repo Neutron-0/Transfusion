@@ -64,14 +64,14 @@ The [verification path](docs/assets/hero-pipeline.svg) shows how the original an
 
 ## Transfusion demonstration
 
-<a href="docs/assets/transfusion-intro.mp4?raw=true">
+<a href="docs/assets/transfusion-intro-v2.mp4?raw=true">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/transfusion-intro-poster.png">
-    <img src="docs/assets/transfusion-intro.webp" width="100%" alt="Transfusion introduction showing source, translation, compilation, verification and repair">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/transfusion-intro-v2-poster.png">
+    <img src="docs/assets/transfusion-intro-v2.webp" width="100%" alt="Transfusion introduction showing source, translation, compilation, verification and repair">
   </picture>
 </a>
 
-[Watch the 58s introduction with sound](docs/assets/transfusion-intro.mp4?raw=true) · [Poster](docs/assets/transfusion-intro-poster.png) · [Production guide](docs/demo-video.md) · [Fresh Blood VM evidence](docs/assets/film-vm-evidence.json)
+[Watch the 36s introduction with sound](docs/assets/transfusion-intro-v2.mp4?raw=true) · [Soundtrack WAV](docs/assets/transfusion-intro-v2-soundtrack.wav) · [Poster](docs/assets/transfusion-intro-v2-poster.png) · [Production guide](docs/demo-video.md) · [Fresh Blood VM evidence](docs/assets/film-vm-evidence.json)
 
 The film follows a Python square function through translation, a recorded native Blood build, sampled comparison, a controlled defect, reduction and repair. The native build is from the [recorded session](docs/assets/demo-capture.json). Fresh VM checks independently execute the generated function on four inputs.
 

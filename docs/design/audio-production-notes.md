@@ -1,27 +1,31 @@
 # Audio production notes
 
-## Original score
+## V2 score
 
-The 58-second score and effects are synthesized by [produce_film_audio.py](../../scripts/produce_film_audio.py). No reference recording, external sample or stock music is used. The editable source generates stereo [music](../assets/film-audio/music.wav), [effects](../assets/film-audio/effects.wav) and [mix](../assets/film-audio/mix.wav) at 48 kHz.
+The [standalone V2 soundtrack](../assets/transfusion-intro-v2-soundtrack.wav) is original 48 kHz stereo PCM. The [score source](../../scripts/film_score_v2.py) synthesizes every note and effect without samples. [Music](../assets/film-audio-v2/music.wav) and [effects](../assets/film-audio-v2/effects.wav) retain the shared compression and gain envelope.
 
-The opening uses sustained, slightly detuned harmonic voices. A 92 BPM pulse and plucked upper notes enter with the identity and translation. Low bass accents and filtered noise articulate the build and comparison. The pulse stops through the mismatch and reduction, while the harmony narrows. The repair restores the pulse and the closing resolves into a short, decaying tail. The tempo, notes and instruments are original creative choices.
+The edit and score use a 120 BPM grid. A kick, bass and pitched motif begin at the opening. Short alternating lead notes, hats and snare accents maintain momentum. The groove thins at the mismatch, rebuilds over reduction and returns at repair. The final logo accent lands at 34.5 seconds and decays into the end. The tempo and notes are original creative choices. The reference tempo remains unverified because onset autocorrelation produced competing candidates.
 
-## Effects and mix
+The score uses synthesized kick and bass, filtered noise percussion, harmonic leads, a quieter sustained bed and short stereo reflections. A stereo-linked peak compressor applies the same gain envelope to both stems. The final gain leaves headroom for AAC encoding. Transition sweeps and impacts mark selected section changes.
 
-Short filtered noise accents accompany code highlights. Low pitched impacts mark scene boundaries and a brief noise rise leads into each major transition. Cross-channel early reflections give the buses space. Pan positions remain moderate and the bass is centered. Music and effects share a single peak-normalization gain, so the stems sum to the mix within PCM rounding.
+## Export and diagnosis
 
-FFmpeg measured the encoded film at −15.4 LUFS integrated, 3.5 LU loudness range and −1.7 dBFS true peak. The reference measured −14.0 LUFS, 2.8 LU and −1.1 dBFS. These measurements inform level and dynamic targets. The reference instrumentation and spatial balance remain unverified by listening.
+The V1 MP4 decoded to 58 seconds of stereo PCM. Its source correlation was 0.99967, gain ratio 0.9991 and lag zero. Both channels contained substantial signal. The reported playback silence could not be reproduced from the file. The player and output route remain unknown. The V1 pulse entered at 5.3 seconds, which may explain a weak opening.
+
+V2 explicitly maps the standalone WAV to a default AAC-LC stereo stream at 48 kHz and 256 kb/s. The export uses a 36-second duration without a shortest-stream cutoff. The decoded mix measures −14.0 LUFS integrated, 2.5 LU range and −2.4 dBFS true peak. Source correlation is 0.99845, gain ratio 0.99652 and lag zero. Stereo correlation is 0.92047. The final 0.716 seconds fall below −45 dBFS during the intentional tail.
+
+The upstream [MIT license](https://github.com/anomalyco/blood/blob/dev/LICENSE) covers the software and associated documentation. The [third-party notices](https://github.com/anomalyco/blood/blob/dev/THIRD-PARTY-NOTICES.md) do not identify a soundtrack grant. No permission for the recording or effects was supplied. No reference audio was sampled or reused.
 
 ## Listening review
 
-| Time | Listen for |
+| Time | Review |
 | --- | --- |
-| 00:00–00:05 | Is the opening quiet and clear on speakers? |
-| 00:05–00:10 | Does the title impact leave enough room for the reflection? |
-| 00:10–00:25 | Are the pulse and code accents synchronized and comfortable? |
-| 00:25–00:32 | Does the comparison maintain clarity without crowding the text? |
-| 00:32–00:45 | Is the drop in energy audible and is the failure accent gentle? |
-| 00:45–00:51 | Does the returning pulse feel continuous? |
-| 00:51–00:58 | Does the tail decay cleanly without a click? |
+| 00:00–00:04 | Confirm immediate audible kick and motif at normal player volume. |
+| 00:04–00:07 | Check the logo impact and stereo lead movement. |
+| 00:07–00:13 | Check code cuts against the rhythmic accents. |
+| 00:13–00:21 | Check build and verification clarity and bass balance. |
+| 00:21–00:25 | Check the mismatch accent and deliberate reduction in energy. |
+| 00:25–00:32 | Check the build into repair and the return of the groove. |
+| 00:32–00:36 | Check the final hit, tail and clean ending. |
 
-Listen on headphones and speakers, then check mono compatibility. Perceived timbre, balance, stereo width and subjective quality require human listening. No independent audition was available during production.
+Independent listening was unavailable in this environment. Test the MP4 and WAV in the same player, then check system output, mute state, headphones, speakers and mono compatibility if playback is silent.
