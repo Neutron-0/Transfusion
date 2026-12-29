@@ -251,9 +251,10 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
             format!("{{\"kind\":\"cast\",\"ty\":{},\"expr\":{}}}",
                     esc(&ty), expr_json(tcx, typeck, inner))
         }
-        hir::ExprKind::AddrOf(_, _, inner) => {
-            format!("{{\"kind\":\"addr_of\",\"ty\":{},\"expr\":{}}}",
-                    esc(&ty), expr_json(tcx, typeck, inner))
+        hir::ExprKind::AddrOf(_, mutbl, inner) => {
+            let is_mut = matches!(mutbl, ast::Mutability::Mut);
+            format!("{{\"kind\":\"addr_of\",\"mut\":{},\"ty\":{},\"expr\":{}}}",
+                    is_mut, esc(&ty), expr_json(tcx, typeck, inner))
         }
         hir::ExprKind::Index(base, idx, _) => {
             format!("{{\"kind\":\"index\",\"ty\":{},\"base\":{},\"idx\":{}}}",

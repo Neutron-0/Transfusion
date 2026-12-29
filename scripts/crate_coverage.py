@@ -205,10 +205,19 @@ def main() -> int:
         "impl WorkArea {\n"
         "    pub fn width(&self) -> i32 { (self.right - self.left).max(1) }\n"
         "    pub fn height(&self) -> i32 { (self.bottom - self.top).max(1) }\n"
+        "}\n"
+        "pub struct ComputerUseTool { pub id_val: String, pub name_val: String }\n"
+        "impl ComputerUseTool {\n"
+        "    pub fn id(&self) -> &str { &self.id_val }\n"
+        "    pub fn name(&self) -> &str { &self.name_val }\n"
+        "}\n"
+        "pub struct WaitMode { pub id_val: String }\n"
+        "impl WaitMode {\n"
+        "    pub fn id(&self) -> &str { &self.id_val }\n"
         "}\n",
-        ["WorkArea.width", "WorkArea.height"],
-        'fn main() { let w = WorkArea { left: 10, top: 20, right: 5, bottom: 100 }; assert_eq!(w.width(), 1); assert_eq!(w.height(), 80); }',
-        'test "dex_workarea" {\n    let w = WorkArea { left: 10i32, top: 20i32, right: 5i32, bottom: 100i32 }\n    assert w.width() == 1i32\n    assert w.height() == 80i32\n}\n',
+        ["WorkArea.width", "WorkArea.height", "ComputerUseTool.id", "ComputerUseTool.name", "WaitMode.id"],
+        'fn main() { let w = WorkArea { left: 10, top: 20, right: 5, bottom: 100 }; assert_eq!(w.width(), 1); assert_eq!(w.height(), 80); let t = ComputerUseTool { id_val: "a".into(), name_val: "b".into() }; assert_eq!(t.id(), "a"); assert_eq!(t.name(), "b"); let m = WaitMode { id_val: "w".into() }; assert_eq!(m.id(), "w"); }',
+        'test "dex_workarea_and_refs" {\n    let w = WorkArea { left: 10i32, top: 20i32, right: 5i32, bottom: 100i32 }\n    assert w.width() == 1i32\n    assert w.height() == 80i32\n    let t = ComputerUseTool { id_val: "a", name_val: "b" }\n    assert t.id() == "a"\n    assert t.name() == "b"\n    let m = WaitMode { id_val: "w" }\n    assert m.id() == "w"\n}\n',
     )
     dx_ver = sum(1 for x in dx_items if x["status"] == "verified")
     results.append({"crate": "Dex (src-tauri)", "sha": "81d3ed9", "verified": dx_ver, "total": dx_total})

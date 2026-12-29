@@ -55,13 +55,15 @@ define internal fastcc { i64, i64 } @blood$bench_port_next_state$...(
 ```
 Every iteration allocates/copies the 16-byte enum via `llvm.memcpy.p0.p0.i64(..., 16)` and `zeroinitializer` and calls `next_state` without inlining.
 
-## Reproduction Comparison (`N = 1,050,000,000`, `out = 438511`)
+## Reproduction Comparison (`N = 1,050,000,000`, `20` runs per variant, `out = 438511`)
 
-| Build | Result | Time |
-| --- | --- | ---: |
-| `rustc 1.103.0-nightly` (default inline) | `438511` | **693 ms** |
-| `rustc 1.103.0-nightly` (`#[inline(never)]`) | `438511` | **1823 ms** |
-| `blood 0.0.25` (`--release --opt 3`) | `438511` | **1355 ms** |
-| `blood 0.0.26` (`#9278c48e`, `--release --opt 3`) | `438511` | **1509 ms** |
+| Build | Result | Median | IQR (Q1–Q3) |
+| --- | --- | ---: | ---: |
+| `rustc 1.103.0-nightly` (default inline) | `438511` | **704.67 ms** | 40.23 ms (691.16–731.38) |
+| `rustc 1.103.0-nightly` (`#[inline(never)]`) | `438511` | **1827.13 ms** | 40.04 ms (1812.10–1852.13) |
+| `blood 0.0.25` (`--release --opt 3`) | `438511` | **1596.19 ms** | 76.03 ms (1566.78–1642.81) |
+| `blood 0.0.26` (`#9278c48e`, `--release --opt 3`) | `438511` | **1515.32 ms** | 61.88 ms (1493.06–1554.93) |
 
 The behavior is unchanged in `v0.0.26`. All main benchmark tables remain pinned on `0.0.25`.
+
+> **Note on `&str` return lowering**: When returning owned `str` clones for plain `&self.field` projections, `.clone()` adds allocations compared to Rust's zero-copy `&str` borrow, so runtime speed may differ.

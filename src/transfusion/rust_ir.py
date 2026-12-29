@@ -100,6 +100,44 @@ def _lower_pat(pat: dict[str, Any], known_enums: dict[str, dict[str, Any]]) -> s
     raise Problem(pat.get("reason") or f"unsupported pattern {kind}")
 
 
+def _is_field_chain(node: dict[str, Any]) -> bool:
+    while node.get("kind") == "addr_of" and not node.get("mut"):
+        node = node["expr"]
+    if node.get("kind") != "field":
+        return False
+    cur = node["base"]
+    while cur.get("kind") == "field":
+        cur = cur["base"]
+    return cur.get("kind") == "local"
+
+
+def _unwrap_plain_block(node: dict[str, Any]) -> dict[str, Any]:
+    while node.get("kind") == "block" and not node.get("stmts") and node.get("tail") is not None:
+        node = node["tail"]
+    return node
+
+
+def _lower_str_return(
+    node: dict[str, Any],
+    known_types: set[str],
+    known_enums: dict[str, dict[str, Any]],
+    fn_map: dict[str, str],
+    allow_enums: bool,
+) -> str:
+    inner = _unwrap_plain_block(node)
+    if inner.get("kind") == "lit":
+        return "{\n    " + _lower_expr(inner, known_types, known_enums, fn_map, allow_enums) + "\n}"
+    if inner.get("kind") == "match" and all(
+        a.get("body") is not None and _unwrap_plain_block(a["body"]).get("kind") == "lit"
+        for a in inner.get("arms", [])
+    ):
+        return "{\n    " + _lower_expr(inner, known_types, known_enums, fn_map, allow_enums) + "\n}"
+    if _is_field_chain(inner):
+        expr = _lower_expr(inner, known_types, known_enums, fn_map, allow_enums)
+        return "{\n    " + f"{expr}.clone()" + "\n}"
+    raise Problem("&str return is not a plain field projection")
+
+
 def _lower_expr(
     node: dict[str, Any],
     known_types: set[str],
@@ -243,6 +281,8 @@ def _lower_expr(
         inner = _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums)
         return f"({inner}).to_{tgt}()"
     if kind == "addr_of":
+        if node.get("mut"):
+            raise Problem("unsupported &mut borrow expression")
         return _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums)
     if kind == "index":
         base = _lower_expr(node["base"], known_types, known_enums, fn_map, allow_enums)
@@ -411,7 +451,10 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 if p.get("mut_param"):
                     mut_shadows.append(f"let {pname}: {pty} = {pname}")
             ret = _check_ty(m["result"], known_types)
-            body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums)
+            if ret == "str":
+                body_src = _lower_str_return(m["body"], known_types, known_enums, fn_map, allow_enums)
+            else:
+                body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums)
             if not body_src.startswith("{"):
                 body_src = "{\n    " + body_src + "\n}"
             sig_params = ", ".join(f"{pn}: {'[u8]' if pt == '&[u8]' else pt}" for pn, pt in params)

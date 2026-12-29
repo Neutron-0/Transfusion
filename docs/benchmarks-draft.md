@@ -21,5 +21,5 @@
 | --- | --- | ---: |
 | Neutron-0/rewind | `81bc546` | 9 / 274 |
 | Neutron-0/Rustrict | `6cf518e` | 1 / 1432 |
-| Spine | `92efabd` | 12 / 2659 |
-| Dex (src-tauri) | `81d3ed9` | 5 / 2074 |
+| Spine | `92efabd` | 16 / 2659 |
+| Dex (src-tauri) | `81d3ed9` | 8 / 2074 |
