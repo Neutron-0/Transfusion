@@ -1,0 +1,128 @@
+{
+  "v3.2-music-final.wav": {
+    "seconds": 41.25,
+    "sample_peak_db": -4.44,
+    "rms_db": [
+      -24.61,
+      -24.71
+    ],
+    "stereo_correlation": 0.98152,
+    "integrated_lufs": -23.5,
+    "lra": 8.4,
+    "true_peak_db": -4.4,
+    "silence_starts": [],
+    "band_rms_db": {
+      "low": -22.87,
+      "mid": -28.12,
+      "high": -42.0
+    }
+  },
+  "v3.2-sound-effects-final.wav": {
+    "seconds": 41.25,
+    "sample_peak_db": -7.69,
+    "rms_db": [
+      -34.32,
+      -34.35
+    ],
+    "stereo_correlation": 0.99631,
+    "integrated_lufs": -28.4,
+    "lra": 16.2,
+    "true_peak_db": -7.6,
+    "silence_starts": [
+      "0.620708",
+      "1.524625",
+      "4.05275",
+      "7.689646",
+      "10.814875",
+      "11.717729",
+      "12.548771",
+      "15.54925",
+      "16.436542",
+      "17.281479",
+      "18.817125",
+      "23.245604",
+      "25.695792",
+      "26.567146",
+      "27.973792",
+      "29.334021",
+      "32.473",
+      "33.18225",
+      "34.747979",
+      "36.102042",
+      "38.993979",
+      "40.206729"
+    ],
+    "band_rms_db": {
+      "low": -33.31,
+      "mid": -35.85,
+      "high": -51.19
+    }
+  },
+  "v3.2-ambience-final.wav": {
+    "seconds": 41.25,
+    "sample_peak_db": -39.97,
+    "rms_db": [
+      -59.31,
+      -59.64
+    ],
+    "stereo_correlation": 0.93699,
+    "integrated_lufs": -59.8,
+    "lra": 7.2,
+    "true_peak_db": -40.0,
+    "silence_starts": [
+      "0",
+      "1.704417",
+      "2.114167",
+      "2.857",
+      "3.206542",
+      "10.440125",
+      "21.280604",
+      "25.075292",
+      "27.90675",
+      "33.282708",
+      "34.549813",
+      "39.977146"
+    ],
+    "band_rms_db": {
+      "low": -57.13,
+      "mid": -67.38,
+      "high": -78.54
+    }
+  },
+  "v3.2-instrumental-premix.wav": {
+    "seconds": 41.25,
+    "sample_peak_db": -4.44,
+    "rms_db": [
+      -24.15,
+      -24.24
+    ],
+    "stereo_correlation": 0.98303,
+    "integrated_lufs": -23.2,
+    "lra": 8.3,
+    "true_peak_db": -4.3,
+    "silence_starts": [],
+    "band_rms_db": {
+      "low": -22.5,
+      "mid": -27.34,
+      "high": -41.47
+    }
+  },
+  "transfusion-intro-v3.2-pre-narration.mp4": {
+    "seconds": 41.25,
+    "sample_peak_db": -4.47,
+    "rms_db": [
+      -24.17,
+      -24.25
+    ],
+    "stereo_correlation": 0.98428,
+    "integrated_lufs": -23.2,
+    "lra": 8.4,
+    "true_peak_db": -4.5,
+    "silence_starts": [],
+    "band_rms_db": {
+      "low": -22.5,
+      "mid": -27.34,
+      "high": -42.11
+    }
+  }
+}

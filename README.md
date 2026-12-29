@@ -1,29 +1,23 @@
-<p align="center">
-  <a href="#transfusion-demonstration"><img src="docs/assets/logo.svg" width="104" height="104" alt="Transfusion logo: Code in, Blood out"></a>
-</p>
 
-<h1 align="center">TRANSFUSION</h1>
 
-<p align="center"><strong>Code in. Blood out.</strong></p>
 
-<p align="center">
-  Translate supported source code into <a href="https://github.com/anomalyco/blood">Blood</a>, prove behavioral equivalence against the original, and measure whether the migration is worth making.
-</p>
-
-<p align="center"><strong>Translate. Verify. Measure.</strong></p>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img src="docs/assets/logo.svg" width="440" alt="TRANSFUSION">
+  </picture>
+</h1>
 
 <p align="center">
-  <a href="https://github.com/Neutron-0/transfusion/actions/workflows/ci.yml"><img src="https://github.com/Neutron-0/transfusion/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="Migration checks on main"></a>
-  <a href="docs/install.md"><img src="docs/assets/compiler.svg" alt="Tested with Blood 0.0.25"></a>
-  <a href="evidence/upstream.tap"><img src="docs/assets/pixelmatch.svg" alt="Pixelmatch upstream suite, 26 of 26 on native and Wasm"></a>
-  <a href="LICENSE"><img src="docs/assets/license.svg" alt="MIT license"></a>
+  Translate supported functions to Blood and check their behavior against the original.
 </p>
 
 <p align="center">
-  <img src="docs/assets/hero.svg" width="100%" alt="Transfusion pipeline: Translate, Verify, Measure">
+  <a href="https://github.com/Neutron-0/transfusion/actions/workflows/ci.yml"><img src="https://github.com/Neutron-0/transfusion/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="Migration checks"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-202328?style=flat-square" alt="MIT license"></a>
 </p>
 
-[What is Blood?](#what-is-blood) · [What is Transfusion?](#what-is-transfusion) · [Demo](#transfusion-demonstration) · [Install](#installation) · [Quick Start](#quick-start) · [Benchmarks](#benchmarks) · [Windows](#windows) · [Docs](llms.txt)
+[What is Transfusion?](#what-is-transfusion) Â· [What is Blood?](#what-is-blood) Â· [Demo](#transfusion-demonstration) Â· [Install](#installation) Â· [Quick start](#quick-start) Â· [Benchmarks](#benchmarks) Â· [Docs](llms.txt)
 
 ---
 
@@ -55,29 +49,27 @@ Fallback link: [Watch the official Blood introduction video on GitHub](https://g
 **Blood** is the target programming language. **Transfusion** is the migration and verification toolkit that gets your existing code there safely:
 
 1. **Translate**: Converts supported Python, JavaScript, TypeScript, Rust, Go, C, and C++ functions into readable, editable Blood packages without executing untrusted source code.
-2. **Verify**: Compiles and executes generated Blood against the original implementation on generated edge cases, saved regressions, and fresh inputs—shrinking any mismatch to a minimal counterexample.
+2. **Verify**: Compiles and executes generated Blood against the original implementation on generated edge cases, saved regressions, and fresh inputsâ€”shrinking any mismatch to a minimal counterexample.
 3. **Measure**: Benchmarks paired native and WebAssembly runs with statistical confidence intervals so you only migrate hot paths that actually win.
 
-On [17 functions from seven open-source projects](docs/evidence.md#automatic-translation-of-upstream-functions), native and WebAssembly builds each matched **4,886 calls** to the originals.
+The [verification path](docs/assets/hero-pipeline.svg) shows how the original and generated programs are compared. On [17 functions from seven open-source projects](docs/evidence.md#automatic-translation-of-upstream-functions), native and WebAssembly builds each matched **4,886 calls** to the originals.
 
 ---
 
 ## Transfusion demonstration
 
-<p align="center">
-  <a href="docs/demo-video.md">
-    <img src="docs/assets/transfusion-demo.png" width="100%" alt="Transfusion real Blood 0.0.25 execution: square.py translated to Blood, compiled, injected defect exposed (Expected 1, got 2), repaired and verified">
-  </a>
-</p>
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/assets/hero-mobile.svg">
+  <img src="docs/assets/hero.svg" width="100%" alt="Captured Python source and generated Blood code">
+</picture>
 
-Generated from **live `transfusion` + `blood 0.0.25` execution** via [`scripts/produce_demo_video.py`](scripts/produce_demo_video.py):
+[Production guide](docs/demo-video.md) Â· [Generated voice provenance](docs/design/transfusion-film-v3.2-voice-provenance.md) Â· [Film QA](docs/design/review/transfusion-film-v3.2-final-audio-qa.md) Â· [Blood VM evidence](docs/assets/film-v3-vm-evidence.json)
 
-1. Translates `square.py` to `port/port/port.blood` (`transfusion translate square.py port --app`).
-2. Compiles `port.blood` with `blood 0.0.25` (`ok: check`, `ok: built main -> main`) and matches Python on all inputs.
-3. Injects `(v_x * v_x)` → `(v_x + v_x)` in `port.blood`, recompiles, and exposes the mismatch (`Expected 1, got 2`, `Reduced 1 → 1 bytes`).
-4. Repairs `port.blood`, recompiles, and re-verifies all inputs.
+The film follows a Python square function through translation, Blood VM execution, sampled comparison, a controlled defect, reduction and repair. Transfusion's reducer isolates input 1 from a failing input of 16. The [captured VM tests](docs/assets/film-v3-vm-evidence.json) record the results.
 
-[Demo production guide & MP4 build](docs/demo-video.md) · [Interactive offline Pixelmatch replay](src/transfusion/demo.html)
+![Captured translation command, source, generated Blood and compiler typecheck](docs/assets/terminal.svg)
+
+[Raw local capture](docs/assets/terminal-capture.json) Â· [Capture instructions](docs/demo-video.md#reproduce)
 
 ### Interactive offline Pixelmatch replay
 
@@ -89,7 +81,11 @@ Run `transfusion demo` or open [`src/transfusion/demo.html`](src/transfusion/dem
 
 1. Inspect `output[72]` (wrote **0** instead of **255**).
 2. Click **Isolate one pixel** to see the [25-byte regression](examples/pixelmatch/regressions/mn-29be3e1594568fb0.json).
-3. Click **Apply fix**, then **Full image** — all **768 bytes** match, and the repaired native/Wasm builds pass [26 upstream tests](evidence/upstream.tap). [Reproduce](docs/evidence.md#the-wrong-image) · [Port scope](examples/pixelmatch/SCOPE.md)
+3. Click **Apply fix**, then **Full image** â€” all **768 bytes** match, and the repaired native/Wasm builds pass [26 upstream tests](evidence/upstream.tap). [Reproduce](docs/evidence.md#the-wrong-image) Â· [Port scope](examples/pixelmatch/SCOPE.md)
+
+### Transfusion introduction
+
+https://github.com/user-attachments/assets/f17c84d0-4df0-4e56-808c-46f45574318b
 
 ---
 
@@ -140,7 +136,7 @@ PY
 cat draft/port/port.blood
 ```
 
-Python’s `-21 % 14` returns `7`; the generated Blood loop uses `std.i64.rem_floor` to preserve exact Python semantics.
+Pythonâ€™s `-21 % 14` returns `7`; the generated Blood loop uses `std.i64.rem_floor` to preserve exact Python semantics.
 
 ---
 
@@ -159,11 +155,11 @@ transfusion compare --cases inputs.jsonl -- ./original ::: ./candidate
 transfusion http-compare --original 8000 --candidate 8001 --path /health
 ```
 
-[Call from Python](docs/translation.md#call-a-verified-port-from-python) · [Call from Node](docs/translation.md#call-from-node) · [Translate a Python CLI](docs/translation.md#translate-a-python-command) · [Switch and roll back](docs/bridges.md#switch-and-roll-back)
+[Call from Python](docs/translation.md#call-a-verified-port-from-python) Â· [Call from Node](docs/translation.md#call-from-node) Â· [Translate a Python CLI](docs/translation.md#translate-a-python-command) Â· [Switch and roll back](docs/bridges.md#switch-and-roll-back)
 
 ---
 
-## Supported languages and limitations
+## Supported language subsets
 
 Pass a file, directory, or `Cargo.toml`. Select specific functions with `-f NAME`. Blocked functions become non-exported trapping `TODO` stubs so partial packages still compile; unsupported Rust structs and enums are reported as `skipped` in `translation.json`. Add `--strict` to fail on partial output.
 
@@ -187,7 +183,7 @@ transfusion skill all     # installs project-local skills for codex, claude, ope
 transfusion status --agent
 ```
 
-`--agent` returns compact JSON with artifact paths, skipped items, regression paths, and a safe `next` command. For pasted snippets, use [MCP](docs/agents.md#optional-mcp-server) (`transfusion mcp`) or pipe stdin. [Agent quickstart](docs/agents.md) · [Machine contract](docs/agents.md#machine-contract) · [Portable skill](src/transfusion/skills/transfusion/SKILL.md)
+`--agent` returns compact JSON with artifact paths, skipped items, regression paths, and a safe `next` command. For pasted snippets, use [MCP](docs/agents.md#optional-mcp-server) (`transfusion mcp`) or pipe stdin. [Agent quickstart](docs/agents.md) Â· [Machine contract](docs/agents.md#machine-contract) Â· [Portable skill](src/transfusion/skills/transfusion/SKILL.md)
 
 ---
 
@@ -195,23 +191,23 @@ transfusion status --agent
 
 Profile a workload from your project root (`transfusion go -- python3 workload.py`) to rank boundary candidates in `.transfusion/TASK.md`.
 
-In [this Python command](examples/boundary/tasks.py), moving the loop and its helper together cut **150,000 calls** into Blood to **one**, yet Python still won due to boundary/startup overhead. Translating the [whole command](examples/boundary/standalone/port.blood) removed Python startup, printed the same `133085076`, and ran **27.82× faster on Linux** and **8.17× faster on macOS** (repeat: 29.19× and 7.40×).
+In [this Python command](examples/boundary/tasks.py), moving the loop and its helper together cut **150,000 calls** into Blood to **one**, yet Python still won due to boundary/startup overhead. Translating the [whole command](examples/boundary/standalone/port.blood) removed Python startup, printed the same `133085076`, and ran **27.82Ã— faster on Linux** and **8.17Ã— faster on macOS** (repeat: 29.19Ã— and 7.40Ã—).
 
-The [automatic translation](docs/evidence.md#automatic-unicode-edit-distance) of Python edit distance reached **6.27× on Linux** and **4.89× on macOS** for 384 characters × 16 calls on native builds.
+The [automatic translation](docs/evidence.md#automatic-unicode-edit-distance) of Python edit distance reached **6.27Ã— on Linux** and **4.89Ã— on macOS** for 384 characters Ã— 16 calls on native builds.
 
 Handwritten [Blood edit-distance library](examples/distance/port/edit.blood) (**first run / repeat**, median of 11 paired runs):
 
 | Caller and workload | Target | Linux x64 | macOS arm64 |
 | --- | --- | ---: | ---: |
-| [Python](examples/distance/upstream/levenshtein_distance.py), 8 characters once | Native | 0.64× / 0.66× | 0.69× / 0.69× |
-| Python, 128 characters × 32 calls | Native | 2.07× / 1.98× | 2.00× / 1.78× |
-| Python, 384 characters × 16 calls | Native | **6.94× / 6.97×** | **6.31× / 5.61×** |
-| [JavaScript](examples/distance/upstream/leven.mjs), 100,000 short comparisons | Native | 0.36× / 0.35× | 0.45× / 0.44× |
-| Same JavaScript workload | Wasm | 0.26× / 0.25× | 0.37× / 0.37× |
+| [Python](examples/distance/upstream/levenshtein_distance.py), 8 characters once | Native | 0.64Ã— / 0.66Ã— | 0.69Ã— / 0.69Ã— |
+| Python, 128 characters Ã— 32 calls | Native | 2.07Ã— / 1.98Ã— | 2.00Ã— / 1.78Ã— |
+| Python, 384 characters Ã— 16 calls | Native | **6.94Ã— / 6.97Ã—** | **6.31Ã— / 5.61Ã—** |
+| [JavaScript](examples/distance/upstream/leven.mjs), 100,000 short comparisons | Native | 0.36Ã— / 0.35Ã— | 0.45Ã— / 0.44Ã— |
+| Same JavaScript workload | Wasm | 0.26Ã— / 0.25Ã— | 0.37Ã— / 0.37Ã— |
 
-![Median speedups and intervals for 16 calls. At 256 characters on macOS the median reached 2.13×, but the interval crossed the threshold.](docs/assets/hosted.svg)
+![Median speedups and intervals for 16 calls. At 256 characters on macOS the median reached 2.13Ã—, but the interval crossed the threshold.](docs/assets/hosted.svg)
 
-[Hosts and intervals](docs/evidence.md#hosted-results) · [462 timing pairs](evidence/repeat.json) · [Raw timings](evidence/application.json)
+[Hosts and intervals](docs/evidence.md#hosted-results) Â· [462 timing pairs](evidence/repeat.json) Â· [Raw timings](evidence/application.json)
 
 ---
 
@@ -226,7 +222,7 @@ Handwritten [Blood edit-distance library](examples/distance/port/edit.blood) (**
 | `src/transfusion/agent.py`, `mcp.py`, `status.py` | Compact `--agent` JSON contract, read-only resume, stdio MCP server |
 | `src/transfusion/http_compare.py` | Loopback HTTP differential comparator and canary proxy for `GET`/`HEAD` routes |
 
-[Workflow guide](docs/workflow.md) · [Independent engineering audit](docs/INDEPENDENT_AUDIT.md) · [Design notes](docs/research.md)
+[Workflow guide](docs/workflow.md) Â· [Independent engineering audit](docs/INDEPENDENT_AUDIT.md) Â· [Design notes](docs/research.md)
 
 ---
 
@@ -256,4 +252,4 @@ Commands execute with your user permissions. Review recorded baselines for sensi
 
 Transfusion is released under the [MIT License](LICENSE). Bundled third-party sources, fonts, and upstream test inputs keep their own terms in [THIRD_PARTY.md](THIRD_PARTY.md). Project ancestry, external inspirations, and upstream media attribution are documented in [CREDITS.md](CREDITS.md).
 
-[MIT](LICENSE) · [THIRD_PARTY.md](THIRD_PARTY.md) · [CREDITS.md](CREDITS.md) · [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/Neutron-0/transfusion/issues)
+[MIT](LICENSE) Â· [THIRD_PARTY.md](THIRD_PARTY.md) Â· [CREDITS.md](CREDITS.md) Â· [Contributing](CONTRIBUTING.md) Â· [Report a bug](https://github.com/Neutron-0/transfusion/issues)

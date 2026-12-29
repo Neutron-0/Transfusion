@@ -26,13 +26,14 @@ def slug(text):
 
 
 def links():
-    files = list(ROOT.glob("*.md")) + list((ROOT/"docs").glob("*.md"))
+    files = list(ROOT.glob("*.md")) + list((ROOT/"docs").rglob("*.md"))
     files += [ROOT/"llms.txt", ROOT/"examples/pixelmatch/SCOPE.md"]
     count = 0
     for doc in files:
         body = doc.read_text()
         destinations = re.findall(r"\]\(([^() \n]+)\)", body)
         destinations += re.findall(r'<(?:img|a)\b[^>]*?\b(?:src|href)="([^"]+)"', body)
+        destinations += re.findall(r'<source\b[^>]*?\bsrcset="([^"]+)"', body)
         for href in destinations:
             parsed = urlsplit(href)
             if parsed.scheme == "https":
@@ -109,8 +110,6 @@ if __name__=="__main__":
             check(pair in readme, f"README medians drifted for {scenario} {size} on {host}")
     for asset in (ROOT/"docs/assets").glob("*.svg"):
         ET.parse(asset)
-    for name, marker in (("compiler","0.0.25"), ("pixelmatch","26 / 26"), ("license","MIT")):
-        check(marker in (ROOT / f"docs/assets/{name}.svg").read_text(), "badge drift")
     check((ROOT / "demo/style.css").read_text() in html and
           (ROOT / "demo/client.js").read_text() in html and
           (ROOT / "src/transfusion/runtime/web.mjs").read_text() in html, "rebuild the offline page")

@@ -36,3 +36,10 @@ selected functions.
 The [Go replay](evidence/go-stdlib.json) uses four files from a local Go 1.26.12
 installation under the [Go authors’ BSD license](https://github.com/golang/go/blob/go1.26.12/LICENSE).
 This repository includes the source digests, input generator and expected result digests.
+
+## Transfusion film audio
+
+The launch film music and effects are synthesized from original code in
+[`scripts/produce_film_audio.py`](scripts/produce_film_audio.py). No external
+recordings or samples are used. The original stems and mix are distributed
+under the project’s [MIT license](LICENSE). See [film credits](docs/design/film-credits.md).

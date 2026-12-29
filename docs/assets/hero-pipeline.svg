@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="360" viewBox="0 0 1120 360" role="img"><title>Translation and differential comparison architecture</title>
+<rect x="0" y="0" width="1120" height="380" fill="#10090c"/>
+<text xml:space="preserve" x="36" y="46" fill="#ffe4d9" font-family="Arial,Helvetica,sans-serif" font-size="28" font-weight="700" letter-spacing="0">The verification path</text>
+<text xml:space="preserve" x="36" y="74" fill="#d19a91" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" letter-spacing="0">A sampled comparison of observable outputs</text>
+<path d="M36 92L1084 92" fill="none" stroke="#713039" stroke-width="1"/>
+<text xml:space="preserve" x="36" y="143" fill="#d19a91" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">01 / SOURCE</text>
+<text xml:space="preserve" x="36" y="192" fill="#ffe4d9" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" letter-spacing="0">Original code</text>
+<path d="M172 187L218 187" fill="none" stroke="#ff514b" stroke-width="2"/>
+<path d="M218 150L218 224" fill="none" stroke="#ff514b" stroke-width="2"/>
+<path d="M218 150L538 150" fill="none" stroke="#ff514b" stroke-width="2"/>
+<path d="M218 224L270 224" fill="none" stroke="#ff514b" stroke-width="2"/>
+<text xml:space="preserve" x="280" y="207" fill="#ff514b" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">02 / TRANSLATE</text>
+<text xml:space="preserve" x="280" y="242" fill="#ffe4d9" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" letter-spacing="0">Editable Blood</text>
+<path d="M434 224L538 224" fill="none" stroke="#ff514b" stroke-width="2"/>
+<text xml:space="preserve" x="550" y="122" fill="#d19a91" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">03 / RUN BOTH</text>
+<text xml:space="preserve" x="550" y="157" fill="#ffe4d9" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" letter-spacing="0">Original</text>
+<text xml:space="preserve" x="550" y="232" fill="#ffe4d9" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" letter-spacing="0">Blood</text>
+<path d="M652 150L742 150" fill="none" stroke="#713039" stroke-width="1"/>
+<path d="M652 224L742 224" fill="none" stroke="#713039" stroke-width="1"/>
+<path d="M742 150L742 224" fill="none" stroke="#ff514b" stroke-width="2"/>
+<path d="M742 187L792 187" fill="none" stroke="#ff514b" stroke-width="2"/>
+<text xml:space="preserve" x="804" y="143" fill="#ff514b" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">04 / COMPARE</text>
+<text xml:space="preserve" x="804" y="190" fill="#ffe4d9" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" letter-spacing="0">Match / mismatch</text>
+<text xml:space="preserve" x="804" y="223" fill="#d19a91" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="400" letter-spacing="0">Shrink failures</text>
+<path d="M36 276L1084 276" fill="none" stroke="#713039" stroke-width="1"/>
+<text xml:space="preserve" x="36" y="321" fill="#ffe4d9" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="700" letter-spacing="0">Same inputs</text>
+<text xml:space="preserve" x="210" y="321" fill="#ff514b" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="400" letter-spacing="0">→</text>
+<text xml:space="preserve" x="252" y="321" fill="#ffe4d9" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="700" letter-spacing="0">Observed outputs</text>
+<text xml:space="preserve" x="460" y="321" fill="#ff514b" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="400" letter-spacing="0">→</text>
+<text xml:space="preserve" x="502" y="321" fill="#ffe4d9" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="700" letter-spacing="0">Recorded evidence</text>
+</svg>

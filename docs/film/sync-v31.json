@@ -1,0 +1,4592 @@
+{
+  "bpm": 128,
+  "duration": 41.25,
+  "cues": {
+    "question": 1,
+    "question_complete": 2.5,
+    "source": 9,
+    "operator": 12,
+    "scan_start": 16.5,
+    "scan_end": 22.5,
+    "blood": 25,
+    "expression": 26.5,
+    "check": 33,
+    "test": 34.5,
+    "result": 36,
+    "compare": 41,
+    "compare_end": 46.75,
+    "mismatch": 48,
+    "reduce": 54.5,
+    "zero": 56,
+    "reduced": 59,
+    "probe": 63,
+    "repair": 68.5,
+    "recheck": 70.5,
+    "pass_result": 73,
+    "verified": 76,
+    "title_lead": 81.66,
+    "title": 82,
+    "title_hit": 84,
+    "tagline": 84.75,
+    "measure": 86,
+    "end": 88
+  },
+  "shots": [
+    {
+      "at": 0,
+      "kind": "open",
+      "lead": 0,
+      "tail": 0,
+      "motion": "push"
+    },
+    {
+      "at": 8,
+      "kind": "trace",
+      "lead": 0.3,
+      "tail": 0.38,
+      "motion": "track"
+    },
+    {
+      "at": 16,
+      "kind": "scan",
+      "lead": 0.42,
+      "tail": 0.42,
+      "motion": "push"
+    },
+    {
+      "at": 24,
+      "kind": "match",
+      "lead": 0.16,
+      "tail": 0.24,
+      "motion": "pull"
+    },
+    {
+      "at": 32,
+      "kind": "gate",
+      "lead": 0.26,
+      "tail": 0.34,
+      "motion": "track"
+    },
+    {
+      "at": 40,
+      "kind": "split",
+      "lead": 0.4,
+      "tail": 0.35,
+      "motion": "settle"
+    },
+    {
+      "at": 48,
+      "kind": "cut",
+      "lead": 0,
+      "tail": 0,
+      "motion": "impact"
+    },
+    {
+      "at": 54,
+      "kind": "converge",
+      "lead": 0.34,
+      "tail": 0.4,
+      "motion": "track"
+    },
+    {
+      "at": 62,
+      "kind": "match",
+      "lead": 0.17,
+      "tail": 0.25,
+      "motion": "push"
+    },
+    {
+      "at": 68,
+      "kind": "gate",
+      "lead": 0.28,
+      "tail": 0.34,
+      "motion": "track"
+    },
+    {
+      "at": 76,
+      "kind": "converge",
+      "lead": 0.38,
+      "tail": 0.42,
+      "motion": "pull"
+    },
+    {
+      "at": 82,
+      "kind": "title",
+      "lead": 0.34,
+      "tail": 0.52,
+      "motion": "settle"
+    }
+  ],
+  "events": [
+    {
+      "beat": 0,
+      "seconds": 0.0,
+      "kind": "bed",
+      "note": 50,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 0,
+      "seconds": 0.0,
+      "kind": "bed",
+      "note": 57,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 0,
+      "seconds": 0.0,
+      "kind": "bed",
+      "note": 62,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 0,
+      "seconds": 0.0,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 0,
+      "seconds": 0.0,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 0,
+      "seconds": 0.0,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 0,
+      "seconds": 0.0,
+      "kind": "impact",
+      "note": 0,
+      "level": 0.2,
+      "duration": 1.5,
+      "pan": 0,
+      "label": "opening"
+    },
+    {
+      "beat": 0.035,
+      "seconds": 0.016406,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 0.75,
+      "seconds": 0.351562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 1,
+      "seconds": 0.46875,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 1.5,
+      "seconds": 0.703125,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 1.5,
+      "seconds": 0.703125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 1.5,
+      "seconds": 0.703125,
+      "kind": "pluck",
+      "note": 69,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 1.535,
+      "seconds": 0.719531,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 2,
+      "seconds": 0.9375,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 2.5,
+      "seconds": 1.171875,
+      "kind": "tone",
+      "note": 69,
+      "level": 0.07,
+      "duration": 0.8,
+      "pan": 0.2,
+      "label": "question complete"
+    },
+    {
+      "beat": 2.75,
+      "seconds": 1.289062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 2.75,
+      "seconds": 1.289062,
+      "kind": "pluck",
+      "note": 65,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 3,
+      "seconds": 1.40625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 3,
+      "seconds": 1.40625,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 3.035,
+      "seconds": 1.422656,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 3.5,
+      "seconds": 1.640625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 3.5,
+      "seconds": 1.640625,
+      "kind": "pluck",
+      "note": 64,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 4,
+      "seconds": 1.875,
+      "kind": "bed",
+      "note": 50,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 4,
+      "seconds": 1.875,
+      "kind": "bed",
+      "note": 57,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 4,
+      "seconds": 1.875,
+      "kind": "bed",
+      "note": 60,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 4,
+      "seconds": 1.875,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 4,
+      "seconds": 1.875,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 4.035,
+      "seconds": 1.891406,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 4.5,
+      "seconds": 2.109375,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 4.75,
+      "seconds": 2.226562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 5,
+      "seconds": 2.34375,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 5,
+      "seconds": 2.34375,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 5.035,
+      "seconds": 2.360156,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 5.5,
+      "seconds": 2.578125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 5.75,
+      "seconds": 2.695312,
+      "kind": "pluck",
+      "note": 57,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 6,
+      "seconds": 2.8125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 6.5,
+      "seconds": 3.046875,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 6.535,
+      "seconds": 3.063281,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 6.75,
+      "seconds": 3.164062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 7,
+      "seconds": 3.28125,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 7,
+      "seconds": 3.28125,
+      "kind": "pluck",
+      "note": 60,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 7.5,
+      "seconds": 3.515625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 7.5,
+      "seconds": 3.515625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 7.535,
+      "seconds": 3.532031,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 7.7,
+      "seconds": 3.609375,
+      "kind": "rise",
+      "note": 0,
+      "level": 0.15,
+      "duration": 0.3,
+      "pan": -0.35,
+      "label": "source trace"
+    },
+    {
+      "beat": 8,
+      "seconds": 3.75,
+      "kind": "bed",
+      "note": 46,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 8,
+      "seconds": 3.75,
+      "kind": "bed",
+      "note": 53,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 8,
+      "seconds": 3.75,
+      "kind": "bed",
+      "note": 58,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 8,
+      "seconds": 3.75,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 8,
+      "seconds": 3.75,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 8,
+      "seconds": 3.75,
+      "kind": "pluck",
+      "note": 65,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 8.035,
+      "seconds": 3.766406,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 8.75,
+      "seconds": 4.101562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 9,
+      "seconds": 4.21875,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 9.5,
+      "seconds": 4.453125,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 9.5,
+      "seconds": 4.453125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 9.5,
+      "seconds": 4.453125,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 9.535,
+      "seconds": 4.469531,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 10,
+      "seconds": 4.6875,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 10.5,
+      "seconds": 4.921875,
+      "kind": "pluck",
+      "note": 60,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 10.75,
+      "seconds": 5.039062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 11,
+      "seconds": 5.15625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 11,
+      "seconds": 5.15625,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 11.035,
+      "seconds": 5.172656,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 11.5,
+      "seconds": 5.390625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 11.5,
+      "seconds": 5.390625,
+      "kind": "pluck",
+      "note": 57,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 12,
+      "seconds": 5.625,
+      "kind": "bed",
+      "note": 43,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 12,
+      "seconds": 5.625,
+      "kind": "bed",
+      "note": 50,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 12,
+      "seconds": 5.625,
+      "kind": "bed",
+      "note": 53,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 12,
+      "seconds": 5.625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 12,
+      "seconds": 5.625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 12,
+      "seconds": 5.625,
+      "kind": "pluck",
+      "note": 60,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 12.035,
+      "seconds": 5.641406,
+      "kind": "bass",
+      "note": 31,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 12.75,
+      "seconds": 5.976562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 13,
+      "seconds": 6.09375,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 13,
+      "seconds": 6.09375,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 13.035,
+      "seconds": 6.110156,
+      "kind": "bass",
+      "note": 31,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 13.5,
+      "seconds": 6.328125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 14,
+      "seconds": 6.5625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 14,
+      "seconds": 6.5625,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 14.5,
+      "seconds": 6.796875,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 14.535,
+      "seconds": 6.813281,
+      "kind": "bass",
+      "note": 31,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 14.75,
+      "seconds": 6.914062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 15,
+      "seconds": 7.03125,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 15.25,
+      "seconds": 7.148438,
+      "kind": "pluck",
+      "note": 65,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 15.5,
+      "seconds": 7.265625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 15.5,
+      "seconds": 7.265625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 15.535,
+      "seconds": 7.282031,
+      "kind": "bass",
+      "note": 31,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 15.58,
+      "seconds": 7.303125,
+      "kind": "rise",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.42,
+      "pan": 0.35,
+      "label": "scan entry"
+    },
+    {
+      "beat": 16,
+      "seconds": 7.5,
+      "kind": "bed",
+      "note": 50,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 16,
+      "seconds": 7.5,
+      "kind": "bed",
+      "note": 57,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 16,
+      "seconds": 7.5,
+      "kind": "bed",
+      "note": 62,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 16,
+      "seconds": 7.5,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 16,
+      "seconds": 7.5,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 16,
+      "seconds": 7.5,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 16.035,
+      "seconds": 7.516406,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 16.75,
+      "seconds": 7.851562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 17,
+      "seconds": 7.96875,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 17.5,
+      "seconds": 8.203125,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 17.5,
+      "seconds": 8.203125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 17.5,
+      "seconds": 8.203125,
+      "kind": "pluck",
+      "note": 69,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 17.535,
+      "seconds": 8.219531,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 18,
+      "seconds": 8.4375,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 18.75,
+      "seconds": 8.789062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 18.75,
+      "seconds": 8.789062,
+      "kind": "pluck",
+      "note": 65,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 19,
+      "seconds": 8.90625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 19,
+      "seconds": 8.90625,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 19.035,
+      "seconds": 8.922656,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 19.5,
+      "seconds": 9.140625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 19.5,
+      "seconds": 9.140625,
+      "kind": "pluck",
+      "note": 64,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 20,
+      "seconds": 9.375,
+      "kind": "bed",
+      "note": 53,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 20,
+      "seconds": 9.375,
+      "kind": "bed",
+      "note": 60,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 20,
+      "seconds": 9.375,
+      "kind": "bed",
+      "note": 63,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 20,
+      "seconds": 9.375,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 20,
+      "seconds": 9.375,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 20.035,
+      "seconds": 9.391406,
+      "kind": "bass",
+      "note": 41,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 20.5,
+      "seconds": 9.609375,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 20.75,
+      "seconds": 9.726562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 21,
+      "seconds": 9.84375,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 21,
+      "seconds": 9.84375,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 21.035,
+      "seconds": 9.860156,
+      "kind": "bass",
+      "note": 41,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 21.5,
+      "seconds": 10.078125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 21.75,
+      "seconds": 10.195312,
+      "kind": "pluck",
+      "note": 57,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 22,
+      "seconds": 10.3125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 22.5,
+      "seconds": 10.546875,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 22.5,
+      "seconds": 10.546875,
+      "kind": "tick",
+      "note": 0,
+      "level": 0.08,
+      "duration": 0.22,
+      "pan": 0.4,
+      "label": "scan completion"
+    },
+    {
+      "beat": 22.535,
+      "seconds": 10.563281,
+      "kind": "bass",
+      "note": 41,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 22.75,
+      "seconds": 10.664062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 23,
+      "seconds": 10.78125,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 23,
+      "seconds": 10.78125,
+      "kind": "pluck",
+      "note": 60,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 23.5,
+      "seconds": 11.015625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 23.5,
+      "seconds": 11.015625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 23.535,
+      "seconds": 11.032031,
+      "kind": "bass",
+      "note": 41,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 24,
+      "seconds": 11.25,
+      "kind": "bed",
+      "note": 46,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 24,
+      "seconds": 11.25,
+      "kind": "bed",
+      "note": 53,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 24,
+      "seconds": 11.25,
+      "kind": "bed",
+      "note": 58,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 24,
+      "seconds": 11.25,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 24,
+      "seconds": 11.25,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 24,
+      "seconds": 11.25,
+      "kind": "pluck",
+      "note": 77,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 24,
+      "seconds": 11.25,
+      "kind": "tone",
+      "note": 74,
+      "level": 0.11,
+      "duration": 1.1,
+      "pan": 0,
+      "label": "generated expression"
+    },
+    {
+      "beat": 24.035,
+      "seconds": 11.266406,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 24.75,
+      "seconds": 11.601562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 25,
+      "seconds": 11.71875,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 25.5,
+      "seconds": 11.953125,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 25.5,
+      "seconds": 11.953125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 25.5,
+      "seconds": 11.953125,
+      "kind": "pluck",
+      "note": 74,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 25.535,
+      "seconds": 11.969531,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 26,
+      "seconds": 12.1875,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 26.5,
+      "seconds": 12.421875,
+      "kind": "pluck",
+      "note": 72,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 26.5,
+      "seconds": 12.421875,
+      "kind": "tick",
+      "note": 0,
+      "level": 0.065,
+      "duration": 0.22,
+      "pan": 0.25,
+      "label": "expression settles"
+    },
+    {
+      "beat": 26.75,
+      "seconds": 12.539062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 27,
+      "seconds": 12.65625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 27,
+      "seconds": 12.65625,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 27.035,
+      "seconds": 12.672656,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 27.5,
+      "seconds": 12.890625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 27.5,
+      "seconds": 12.890625,
+      "kind": "pluck",
+      "note": 69,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 28,
+      "seconds": 13.125,
+      "kind": "bed",
+      "note": 45,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 28,
+      "seconds": 13.125,
+      "kind": "bed",
+      "note": 52,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 28,
+      "seconds": 13.125,
+      "kind": "bed",
+      "note": 55,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 28,
+      "seconds": 13.125,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 28,
+      "seconds": 13.125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 28,
+      "seconds": 13.125,
+      "kind": "pluck",
+      "note": 72,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 28.035,
+      "seconds": 13.141406,
+      "kind": "bass",
+      "note": 33,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 28.75,
+      "seconds": 13.476562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 29,
+      "seconds": 13.59375,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 29,
+      "seconds": 13.59375,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 29.035,
+      "seconds": 13.610156,
+      "kind": "bass",
+      "note": 33,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 29.5,
+      "seconds": 13.828125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 30,
+      "seconds": 14.0625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 30,
+      "seconds": 14.0625,
+      "kind": "pluck",
+      "note": 74,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 30.5,
+      "seconds": 14.296875,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 30.535,
+      "seconds": 14.313281,
+      "kind": "bass",
+      "note": 33,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 30.75,
+      "seconds": 14.414062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 31,
+      "seconds": 14.53125,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 31.25,
+      "seconds": 14.648438,
+      "kind": "pluck",
+      "note": 77,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 31.5,
+      "seconds": 14.765625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 31.5,
+      "seconds": 14.765625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 31.535,
+      "seconds": 14.782031,
+      "kind": "bass",
+      "note": 33,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 32,
+      "seconds": 15.0,
+      "kind": "bed",
+      "note": 50,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 32,
+      "seconds": 15.0,
+      "kind": "bed",
+      "note": 57,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 32,
+      "seconds": 15.0,
+      "kind": "bed",
+      "note": 62,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 32,
+      "seconds": 15.0,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 32,
+      "seconds": 15.0,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 32,
+      "seconds": 15.0,
+      "kind": "pluck",
+      "note": 74,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 32,
+      "seconds": 15.0,
+      "kind": "impact",
+      "note": 0,
+      "level": 0.12,
+      "duration": 0.9,
+      "pan": 0,
+      "label": "execution"
+    },
+    {
+      "beat": 32.035,
+      "seconds": 15.016406,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 32.75,
+      "seconds": 15.351562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 33,
+      "seconds": 15.46875,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 33.5,
+      "seconds": 15.703125,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 33.5,
+      "seconds": 15.703125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 33.5,
+      "seconds": 15.703125,
+      "kind": "pluck",
+      "note": 81,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 33.535,
+      "seconds": 15.719531,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 34,
+      "seconds": 15.9375,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 34.5,
+      "seconds": 16.171875,
+      "kind": "tick",
+      "note": 0,
+      "level": 0.09,
+      "duration": 0.22,
+      "pan": 0.2,
+      "label": "test starts"
+    },
+    {
+      "beat": 34.75,
+      "seconds": 16.289062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 34.75,
+      "seconds": 16.289062,
+      "kind": "pluck",
+      "note": 77,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 35,
+      "seconds": 16.40625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 35,
+      "seconds": 16.40625,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 35.035,
+      "seconds": 16.422656,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 35.5,
+      "seconds": 16.640625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 35.5,
+      "seconds": 16.640625,
+      "kind": "pluck",
+      "note": 76,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 36,
+      "seconds": 16.875,
+      "kind": "bed",
+      "note": 46,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 36,
+      "seconds": 16.875,
+      "kind": "bed",
+      "note": 53,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 36,
+      "seconds": 16.875,
+      "kind": "bed",
+      "note": 56,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 36,
+      "seconds": 16.875,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 36,
+      "seconds": 16.875,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 36,
+      "seconds": 16.875,
+      "kind": "tone",
+      "note": 69,
+      "level": 0.08,
+      "duration": 0.8,
+      "pan": -0.2,
+      "label": "execution result"
+    },
+    {
+      "beat": 36.035,
+      "seconds": 16.891406,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 36.5,
+      "seconds": 17.109375,
+      "kind": "pluck",
+      "note": 74,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 36.75,
+      "seconds": 17.226562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 37,
+      "seconds": 17.34375,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 37,
+      "seconds": 17.34375,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 37.035,
+      "seconds": 17.360156,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 37.5,
+      "seconds": 17.578125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 37.75,
+      "seconds": 17.695312,
+      "kind": "pluck",
+      "note": 69,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 38,
+      "seconds": 17.8125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 38.5,
+      "seconds": 18.046875,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 38.535,
+      "seconds": 18.063281,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 38.75,
+      "seconds": 18.164062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 39,
+      "seconds": 18.28125,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 39,
+      "seconds": 18.28125,
+      "kind": "pluck",
+      "note": 72,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 39.5,
+      "seconds": 18.515625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 39.5,
+      "seconds": 18.515625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 39.535,
+      "seconds": 18.532031,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 39.6,
+      "seconds": 18.5625,
+      "kind": "rise",
+      "note": 0,
+      "level": 0.13,
+      "duration": 0.4,
+      "pan": -0.3,
+      "label": "comparison entry"
+    },
+    {
+      "beat": 40,
+      "seconds": 18.75,
+      "kind": "bed",
+      "note": 43,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 40,
+      "seconds": 18.75,
+      "kind": "bed",
+      "note": 50,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 40,
+      "seconds": 18.75,
+      "kind": "bed",
+      "note": 55,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 40,
+      "seconds": 18.75,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 40,
+      "seconds": 18.75,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 40,
+      "seconds": 18.75,
+      "kind": "pluck",
+      "note": 65,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 40.035,
+      "seconds": 18.766406,
+      "kind": "bass",
+      "note": 31,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 40.75,
+      "seconds": 19.101562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 41,
+      "seconds": 19.21875,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 41.5,
+      "seconds": 19.453125,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 41.5,
+      "seconds": 19.453125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 41.5,
+      "seconds": 19.453125,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 41.535,
+      "seconds": 19.469531,
+      "kind": "bass",
+      "note": 31,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 42,
+      "seconds": 19.6875,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 42.5,
+      "seconds": 19.921875,
+      "kind": "pluck",
+      "note": 60,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 42.75,
+      "seconds": 20.039062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 43,
+      "seconds": 20.15625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 43,
+      "seconds": 20.15625,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 43.035,
+      "seconds": 20.172656,
+      "kind": "bass",
+      "note": 31,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 43.5,
+      "seconds": 20.390625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 43.5,
+      "seconds": 20.390625,
+      "kind": "pluck",
+      "note": 57,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 44,
+      "seconds": 20.625,
+      "kind": "bed",
+      "note": 50,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 44,
+      "seconds": 20.625,
+      "kind": "bed",
+      "note": 57,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 44,
+      "seconds": 20.625,
+      "kind": "bed",
+      "note": 60,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 44,
+      "seconds": 20.625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 44,
+      "seconds": 20.625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 44,
+      "seconds": 20.625,
+      "kind": "pluck",
+      "note": 60,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 44.035,
+      "seconds": 20.641406,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 44.75,
+      "seconds": 20.976562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 45,
+      "seconds": 21.09375,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 45,
+      "seconds": 21.09375,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 45.035,
+      "seconds": 21.110156,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 45.5,
+      "seconds": 21.328125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 46,
+      "seconds": 21.5625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 46,
+      "seconds": 21.5625,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 46.5,
+      "seconds": 21.796875,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 46.535,
+      "seconds": 21.813281,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 46.75,
+      "seconds": 21.914062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 47,
+      "seconds": 22.03125,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 47.25,
+      "seconds": 22.148438,
+      "kind": "pluck",
+      "note": 65,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 47.5,
+      "seconds": 22.265625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 47.5,
+      "seconds": 22.265625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 47.535,
+      "seconds": 22.282031,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 48,
+      "seconds": 22.5,
+      "kind": "bed",
+      "note": 50,
+      "level": 0.022,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 48,
+      "seconds": 22.5,
+      "kind": "bed",
+      "note": 57,
+      "level": 0.022,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 48,
+      "seconds": 22.5,
+      "kind": "bed",
+      "note": 62,
+      "level": 0.022,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 48,
+      "seconds": 22.5,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 48,
+      "seconds": 22.5,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.023,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 48,
+      "seconds": 22.5,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.095,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 48,
+      "seconds": 22.5,
+      "kind": "impact",
+      "note": 0,
+      "level": 0.25,
+      "duration": 1.6,
+      "pan": 0,
+      "label": "mismatch"
+    },
+    {
+      "beat": 48,
+      "seconds": 22.5,
+      "kind": "tone",
+      "note": 58,
+      "level": 0.14,
+      "duration": 0.85,
+      "pan": -0.15,
+      "label": "mismatch fall"
+    },
+    {
+      "beat": 48.035,
+      "seconds": 22.516406,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 48.5,
+      "seconds": 22.734375,
+      "kind": "tone",
+      "note": 55,
+      "level": 0.1,
+      "duration": 0.8,
+      "pan": 0.15,
+      "label": "mismatch answer"
+    },
+    {
+      "beat": 49.5,
+      "seconds": 23.203125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.023,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 51,
+      "seconds": 23.90625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.023,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 52,
+      "seconds": 24.375,
+      "kind": "bed",
+      "note": 48,
+      "level": 0.022,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 52,
+      "seconds": 24.375,
+      "kind": "bed",
+      "note": 55,
+      "level": 0.022,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 52,
+      "seconds": 24.375,
+      "kind": "bed",
+      "note": 58,
+      "level": 0.022,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 52,
+      "seconds": 24.375,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 52,
+      "seconds": 24.375,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.023,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 52.035,
+      "seconds": 24.391406,
+      "kind": "bass",
+      "note": 36,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 52.5,
+      "seconds": 24.609375,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.095,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 53.5,
+      "seconds": 25.078125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.023,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 54,
+      "seconds": 25.3125,
+      "kind": "tick",
+      "note": 0,
+      "level": 0.1,
+      "duration": 0.28,
+      "pan": -0.2,
+      "label": "reduction entry"
+    },
+    {
+      "beat": 55,
+      "seconds": 25.78125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.023,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 56,
+      "seconds": 26.25,
+      "kind": "bed",
+      "note": 46,
+      "level": 0.022,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 56,
+      "seconds": 26.25,
+      "kind": "bed",
+      "note": 53,
+      "level": 0.022,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 56,
+      "seconds": 26.25,
+      "kind": "bed",
+      "note": 58,
+      "level": 0.022,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 56,
+      "seconds": 26.25,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 56,
+      "seconds": 26.25,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.023,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 56,
+      "seconds": 26.25,
+      "kind": "pluck",
+      "note": 65,
+      "level": 0.095,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 56,
+      "seconds": 26.25,
+      "kind": "tone",
+      "note": 62,
+      "level": 0.09,
+      "duration": 0.75,
+      "pan": -0.2,
+      "label": "zero probe"
+    },
+    {
+      "beat": 56.035,
+      "seconds": 26.266406,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 57.5,
+      "seconds": 26.953125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.023,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 59,
+      "seconds": 27.65625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.023,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 59,
+      "seconds": 27.65625,
+      "kind": "tone",
+      "note": 65,
+      "level": 0.09,
+      "duration": 0.75,
+      "pan": 0.2,
+      "label": "reduced probe"
+    },
+    {
+      "beat": 60,
+      "seconds": 28.125,
+      "kind": "bed",
+      "note": 45,
+      "level": 0.022,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 60,
+      "seconds": 28.125,
+      "kind": "bed",
+      "note": 52,
+      "level": 0.022,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 60,
+      "seconds": 28.125,
+      "kind": "bed",
+      "note": 55,
+      "level": 0.022,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 60,
+      "seconds": 28.125,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 60,
+      "seconds": 28.125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.023,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 60,
+      "seconds": 28.125,
+      "kind": "pluck",
+      "note": 60,
+      "level": 0.095,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 60.035,
+      "seconds": 28.141406,
+      "kind": "bass",
+      "note": 33,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 61.5,
+      "seconds": 28.828125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.023,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 62,
+      "seconds": 29.0625,
+      "kind": "tick",
+      "note": 0,
+      "level": 0.08,
+      "duration": 0.25,
+      "pan": 0.25,
+      "label": "probe entry"
+    },
+    {
+      "beat": 63,
+      "seconds": 29.53125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.023,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 64,
+      "seconds": 30.0,
+      "kind": "bed",
+      "note": 50,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 64,
+      "seconds": 30.0,
+      "kind": "bed",
+      "note": 57,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 64,
+      "seconds": 30.0,
+      "kind": "bed",
+      "note": 62,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 64,
+      "seconds": 30.0,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 64.0,
+      "seconds": 30.0,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 64,
+      "seconds": 30.0,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 64.035,
+      "seconds": 30.016406,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 64.25,
+      "seconds": 30.117188,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 64.75,
+      "seconds": 30.351562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 65,
+      "seconds": 30.46875,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 65.0,
+      "seconds": 30.46875,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 65.25,
+      "seconds": 30.585938,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 65.5,
+      "seconds": 30.703125,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 65.5,
+      "seconds": 30.703125,
+      "kind": "pluck",
+      "note": 69,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 65.535,
+      "seconds": 30.719531,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 65.75,
+      "seconds": 30.820312,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 66.0,
+      "seconds": 30.9375,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 66.25,
+      "seconds": 31.054688,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 66.75,
+      "seconds": 31.289062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 66.75,
+      "seconds": 31.289062,
+      "kind": "pluck",
+      "note": 65,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 67,
+      "seconds": 31.40625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 67,
+      "seconds": 31.40625,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 67.0,
+      "seconds": 31.40625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 67.035,
+      "seconds": 31.422656,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 67.25,
+      "seconds": 31.523438,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 67.5,
+      "seconds": 31.640625,
+      "kind": "pluck",
+      "note": 64,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 67.72,
+      "seconds": 31.74375,
+      "kind": "rise",
+      "note": 0,
+      "level": 0.12,
+      "duration": 0.28,
+      "pan": 0.3,
+      "label": "repair entry"
+    },
+    {
+      "beat": 67.75,
+      "seconds": 31.757812,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 68,
+      "seconds": 31.875,
+      "kind": "bed",
+      "note": 46,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 68,
+      "seconds": 31.875,
+      "kind": "bed",
+      "note": 53,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 68,
+      "seconds": 31.875,
+      "kind": "bed",
+      "note": 56,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 68,
+      "seconds": 31.875,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 68,
+      "seconds": 31.875,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 68,
+      "seconds": 31.875,
+      "kind": "impact",
+      "note": 0,
+      "level": 0.18,
+      "duration": 1.1,
+      "pan": 0,
+      "label": "repair"
+    },
+    {
+      "beat": 68.035,
+      "seconds": 31.891406,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 68.5,
+      "seconds": 32.109375,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 68.75,
+      "seconds": 32.226562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 69,
+      "seconds": 32.34375,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 69,
+      "seconds": 32.34375,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 69.035,
+      "seconds": 32.360156,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 69.5,
+      "seconds": 32.578125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 69.75,
+      "seconds": 32.695312,
+      "kind": "pluck",
+      "note": 57,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 70,
+      "seconds": 32.8125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 70.5,
+      "seconds": 33.046875,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 70.5,
+      "seconds": 33.046875,
+      "kind": "tick",
+      "note": 0,
+      "level": 0.09,
+      "duration": 0.25,
+      "pan": -0.2,
+      "label": "recheck"
+    },
+    {
+      "beat": 70.535,
+      "seconds": 33.063281,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 70.75,
+      "seconds": 33.164062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 71,
+      "seconds": 33.28125,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 71,
+      "seconds": 33.28125,
+      "kind": "pluck",
+      "note": 60,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 71.5,
+      "seconds": 33.515625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 71.5,
+      "seconds": 33.515625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 71.535,
+      "seconds": 33.532031,
+      "kind": "bass",
+      "note": 34,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 72,
+      "seconds": 33.75,
+      "kind": "bed",
+      "note": 43,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 72,
+      "seconds": 33.75,
+      "kind": "bed",
+      "note": 50,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 72,
+      "seconds": 33.75,
+      "kind": "bed",
+      "note": 55,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 72,
+      "seconds": 33.75,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 72.0,
+      "seconds": 33.75,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 72,
+      "seconds": 33.75,
+      "kind": "pluck",
+      "note": 65,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 72.035,
+      "seconds": 33.766406,
+      "kind": "bass",
+      "note": 31,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 72.25,
+      "seconds": 33.867188,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 72.75,
+      "seconds": 34.101562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 73,
+      "seconds": 34.21875,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 73.0,
+      "seconds": 34.21875,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 73,
+      "seconds": 34.21875,
+      "kind": "tone",
+      "note": 69,
+      "level": 0.12,
+      "duration": 1,
+      "pan": 0.15,
+      "label": "passing result"
+    },
+    {
+      "beat": 73.25,
+      "seconds": 34.335938,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 73.5,
+      "seconds": 34.453125,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 73.5,
+      "seconds": 34.453125,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 73.535,
+      "seconds": 34.469531,
+      "kind": "bass",
+      "note": 31,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 73.75,
+      "seconds": 34.570312,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 74.0,
+      "seconds": 34.6875,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 74.25,
+      "seconds": 34.804688,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 74.5,
+      "seconds": 34.921875,
+      "kind": "pluck",
+      "note": 60,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 74.75,
+      "seconds": 35.039062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 75,
+      "seconds": 35.15625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 75,
+      "seconds": 35.15625,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 75.0,
+      "seconds": 35.15625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 75.035,
+      "seconds": 35.172656,
+      "kind": "bass",
+      "note": 31,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 75.25,
+      "seconds": 35.273438,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 75.5,
+      "seconds": 35.390625,
+      "kind": "pluck",
+      "note": 57,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 75.62,
+      "seconds": 35.446875,
+      "kind": "rise",
+      "note": 0,
+      "level": 0.12,
+      "duration": 0.38,
+      "pan": -0.25,
+      "label": "verification entry"
+    },
+    {
+      "beat": 75.75,
+      "seconds": 35.507812,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 76,
+      "seconds": 35.625,
+      "kind": "bed",
+      "note": 50,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 76,
+      "seconds": 35.625,
+      "kind": "bed",
+      "note": 57,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 76,
+      "seconds": 35.625,
+      "kind": "bed",
+      "note": 60,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 76,
+      "seconds": 35.625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 76,
+      "seconds": 35.625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 76,
+      "seconds": 35.625,
+      "kind": "pluck",
+      "note": 60,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 76,
+      "seconds": 35.625,
+      "kind": "tone",
+      "note": 74,
+      "level": 0.12,
+      "duration": 1.4,
+      "pan": 0,
+      "label": "verified"
+    },
+    {
+      "beat": 76.035,
+      "seconds": 35.641406,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 76.75,
+      "seconds": 35.976562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 77,
+      "seconds": 36.09375,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 77,
+      "seconds": 36.09375,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 77.035,
+      "seconds": 36.110156,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 77.5,
+      "seconds": 36.328125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 78,
+      "seconds": 36.5625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 78,
+      "seconds": 36.5625,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 78.5,
+      "seconds": 36.796875,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 78.535,
+      "seconds": 36.813281,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 78.75,
+      "seconds": 36.914062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 79,
+      "seconds": 37.03125,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 79.25,
+      "seconds": 37.148438,
+      "kind": "pluck",
+      "note": 65,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 79.5,
+      "seconds": 37.265625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 79.5,
+      "seconds": 37.265625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 79.535,
+      "seconds": 37.282031,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 80,
+      "seconds": 37.5,
+      "kind": "bed",
+      "note": 50,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 80,
+      "seconds": 37.5,
+      "kind": "bed",
+      "note": 57,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 80,
+      "seconds": 37.5,
+      "kind": "bed",
+      "note": 62,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 80,
+      "seconds": 37.5,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.24,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 80,
+      "seconds": 37.5,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 80,
+      "seconds": 37.5,
+      "kind": "pluck",
+      "note": 62,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 80.035,
+      "seconds": 37.516406,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 80.75,
+      "seconds": 37.851562,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 81,
+      "seconds": 37.96875,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 81.5,
+      "seconds": 38.203125,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 81.5,
+      "seconds": 38.203125,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 81.5,
+      "seconds": 38.203125,
+      "kind": "pluck",
+      "note": 69,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 81.535,
+      "seconds": 38.219531,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 81.66,
+      "seconds": 38.278125,
+      "kind": "rise",
+      "note": 0,
+      "level": 0.15,
+      "duration": 0.34,
+      "pan": 0.1,
+      "label": "title entry"
+    },
+    {
+      "beat": 82,
+      "seconds": 38.4375,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 82,
+      "seconds": 38.4375,
+      "kind": "tone",
+      "note": 69,
+      "level": 0.1,
+      "duration": 1.2,
+      "pan": 0,
+      "label": "title begins"
+    },
+    {
+      "beat": 82.75,
+      "seconds": 38.789062,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": -0.55,
+      "label": ""
+    },
+    {
+      "beat": 82.75,
+      "seconds": 38.789062,
+      "kind": "pluck",
+      "note": 65,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": -0.38,
+      "label": ""
+    },
+    {
+      "beat": 83,
+      "seconds": 38.90625,
+      "kind": "kick",
+      "note": 0,
+      "level": 0.17,
+      "duration": 0.72,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 83,
+      "seconds": 38.90625,
+      "kind": "snare",
+      "note": 0,
+      "level": 0.14,
+      "duration": 0.55,
+      "pan": 0.1,
+      "label": ""
+    },
+    {
+      "beat": 83.035,
+      "seconds": 38.922656,
+      "kind": "bass",
+      "note": 38,
+      "level": 0.16,
+      "duration": 0.95,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 83.5,
+      "seconds": 39.140625,
+      "kind": "hat",
+      "note": 0,
+      "level": 0.038,
+      "duration": 0.22,
+      "pan": 0.55,
+      "label": ""
+    },
+    {
+      "beat": 83.5,
+      "seconds": 39.140625,
+      "kind": "pluck",
+      "note": 64,
+      "level": 0.12,
+      "duration": 1.2,
+      "pan": 0.38,
+      "label": ""
+    },
+    {
+      "beat": 84,
+      "seconds": 39.375,
+      "kind": "bed",
+      "note": 50,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 84,
+      "seconds": 39.375,
+      "kind": "bed",
+      "note": 57,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 84,
+      "seconds": 39.375,
+      "kind": "bed",
+      "note": 60,
+      "level": 0.032,
+      "duration": 4.5,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 84,
+      "seconds": 39.375,
+      "kind": "bed",
+      "note": 50,
+      "level": 0.03,
+      "duration": 3.7,
+      "pan": -0.65,
+      "label": ""
+    },
+    {
+      "beat": 84,
+      "seconds": 39.375,
+      "kind": "bed",
+      "note": 57,
+      "level": 0.03,
+      "duration": 3.7,
+      "pan": 0,
+      "label": ""
+    },
+    {
+      "beat": 84,
+      "seconds": 39.375,
+      "kind": "bed",
+      "note": 62,
+      "level": 0.03,
+      "duration": 3.7,
+      "pan": 0.65,
+      "label": ""
+    },
+    {
+      "beat": 84,
+      "seconds": 39.375,
+      "kind": "impact",
+      "note": 0,
+      "level": 0.24,
+      "duration": 2.2,
+      "pan": 0,
+      "label": "logo resolution"
+    },
+    {
+      "beat": 84,
+      "seconds": 39.375,
+      "kind": "tone",
+      "note": 62,
+      "level": 0.14,
+      "duration": 2.5,
+      "pan": 0,
+      "label": "logo root"
+    }
+  ]
+}

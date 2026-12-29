@@ -6,7 +6,7 @@
   "initial_cmp": "Matched 4 inputs (0 generated) \u00b7 command\nSampled agreement only. No claim for untested inputs or unobserved effects.",
   "buggy_line": "return (v_x * v_x)  ->  return (v_x + v_x)",
   "build_bug": "ok: check\nok: built main -> main",
-  "mismatch_out": "Mismatch \u00b7 command \u00b7 /stdout\nExpected 1, got 2\nReduced 1 \u2192 1 bytes \u00b7 regressions/a25ab533998038c2/tf-b8e59d1096403849.json",
+  "mismatch_out": "Mismatch \u00b7 command \u00b7 /stdout\nExpected 1, got 2\nReduced 1 \u2192 1 bytes \u00b7 regressions/225654989c90e0bb/tf-b8e59d1096403849.json",
   "build_fix": "ok: check\nok: built main -> main",
   "repaired_cmp": "Matched 4 inputs (0 generated) \u00b7 command\nSampled agreement only. No claim for untested inputs or unobserved effects."
 }
