@@ -2,6 +2,7 @@
 """Verify deterministic Rust-to-Blood coverage across rewind and 3 pinned crates."""
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 import re
@@ -96,11 +97,18 @@ def _verify_module_methods(
         return out
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rewind", type=Path, default=ROOT.parent / "rewind")
+    parser.add_argument("--rustrict", type=Path, default=ROOT.parent / "Rustrict")
+    parser.add_argument("--spine", type=Path, default=ROOT.parent / "Spine")
+    parser.add_argument("--dex", type=Path, default=ROOT.parent / "Dex" / "src-tauri")
+    args = parser.parse_args(argv)
+
     results = []
 
     # 1. rewind
-    rw = ROOT.parent / "rewind"
+    rw = args.rewind
     rw_total, _ = count_rewind_functions(rw)
     rw_proc = subprocess.run([sys.executable, str(ROOT / "scripts" / "rewind_benchmark.py"), "--rewind", str(rw)],
                              capture_output=True, text=True)
@@ -109,7 +117,7 @@ def main() -> int:
     results.append({"crate": "Neutron-0/rewind", "sha": "81bc546", "verified": rw_ver, "total": rw_total})
 
     # 2. Rustrict
-    rs_root = Path(r"C:\vault\Rustrict")
+    rs_root = args.rustrict
     rs_total, _ = count_rewind_functions(rs_root)
     r1 = _verify_pure_fn("telemetry.rs::default_true", "pub fn default_true() -> bool { true }\n",
                          "default_true", [[]], "Neutron-0/Rustrict")
@@ -117,7 +125,7 @@ def main() -> int:
     results.append({"crate": "Neutron-0/Rustrict", "sha": "6cf518e", "verified": rs_ver, "total": rs_total})
 
     # 3. Spine
-    sp_root = Path(r"C:\vault\Spine")
+    sp_root = args.spine
     sp_total, _ = count_rewind_functions(sp_root)
     sp_items = [
         _verify_u8_binary(
@@ -187,7 +195,7 @@ def main() -> int:
     results.append({"crate": "Spine", "sha": "92efabd", "verified": sp_ver, "total": sp_total})
 
     # 4. Dex (src-tauri)
-    dx_root = Path(r"C:\vault\Dex\src-tauri")
+    dx_root = args.dex
     dx_total, _ = count_rewind_functions(dx_root)
     dx_items = [
         _verify_pure_fn("engine.rs::default_max_retries", "pub fn default_max_retries() -> u32 { 2 }\n",

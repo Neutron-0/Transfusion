@@ -211,6 +211,40 @@ Handwritten [Blood edit-distance library](examples/distance/port/edit.blood) (**
 
 ---
 
+## Rust-to-Blood (`transfusion port`, `--network=none` Sandbox)
+
+For Rust projects, `transfusion port` pairs deterministic `rustc_driver` HIR/typeck extraction ([rustc_ir.rs](src/transfusion/rustc_ir.rs)) with sandboxed `rustc` oracle recording and `blood check && blood test` verification inside `--network=none` Docker ([how it works](docs/how-it-works.md)). No AI is used.
+
+- **What works**: fixed-width scalars, named and tuple `struct`s, `enum`s and exhaustive `match`, inherent `impl` methods (`&self` borrows), `&[u8]` slices (`.len()`, `.min()`, `[..n]`, `[i]`, `.contains(&u8)`), loops (`while`/`loop`/`break`/`continue`), `String` struct fields (`str`), plain-projection `&str` returns (`.clone()`, noting extra allocation), integer casts (`as`), `wrapping_*`, and `saturating_sub`.
+- **What's blocked**: `&mut` returns, interior mutability, pointer comparisons, string indexing/slicing/mutation, `Vec`/`HashMap`/`Option`/`Result` lowering, generics, traits, `async`/`unsafe`/`extern`, and OS/DB/FFI calls.
+
+### Pinned Crate Verification Coverage (Production Functions, `#[test]` Excluded)
+
+| Crate | Pinned SHA | Verified / Total |
+| --- | --- | ---: |
+| `Neutron-0/rewind` | `81bc546` | `9 / 274` |
+| `Neutron-0/Rustrict` | `6cf518e` | `1 / 1432` |
+| `Spine` | `92efabd` | `16 / 2659` |
+| `Dex (src-tauri)` | `81d3ed9` | `8 / 2074` |
+
+### Rust vs. Blood `0.0.25` Microbenchmarks (`--network=none`, `2 × 20` runs)
+
+CPU: `Intel(R) Core(TM) i7-14700F` (`16` vCPUs). `rustc 1.103.0-nightly` (`-C opt-level=3 -C overflow-checks=yes`) vs. `blood 0.0.25` (`--release --opt 3`), both stripped with `strip --strip-all`. Full table and raw JSON: [docs/benchmarks-draft.md](docs/benchmarks-draft.md) · [benches/results.json](benches/results.json).
+
+| Microbenchmark | Rust median (IQR) | Blood median (IQR) | Ratio (R/B) | Verdict |
+| --- | ---: | ---: | ---: | --- |
+| `empty` (startup) | 2.38 ms (0.25) | 1.70 ms (0.33) | 1.40× | `blood_faster` |
+| `gcd` | 601.88 ms (5.58) | 600.61 ms (8.09) | 1.00× | `tie` |
+| `collatz` | 747.56 ms (2.35) | 699.07 ms (5.56) | 1.07× | `blood_faster` |
+| `prime_count` | 608.70 ms (5.23) | 607.64 ms (3.14) | 1.00× | `tie` |
+| `fixed_point` | 591.49 ms (4.83) | 607.72 ms (3.84) | 0.97× | **`blood_slower`** |
+| `struct_sim` | 574.25 ms (3.20) | 578.45 ms (5.52) | 0.99× | `tie` |
+| `enum_fsm` | 552.09 ms (4.79) | 1464.65 ms (7.72) | 0.38× | **`blood_slower`** |
+
+*(Blood is slower on `enum_fsm` because `0.0.25` passes 16-byte enums by `ptr` stack slot with `memcpy` and does not inline `next_state`; see [docs/REPORT.md](docs/REPORT.md).)*
+
+---
+
 ## Architecture
 
 | Component | Purpose |
@@ -250,6 +284,6 @@ Commands execute with your user permissions. Review recorded baselines for sensi
 
 ## Credits and third-party acknowledgements
 
-Transfusion is released under the [MIT License](LICENSE). Bundled third-party sources, fonts, and upstream test inputs keep their own terms in [THIRD_PARTY.md](THIRD_PARTY.md). Project ancestry, external inspirations, and upstream media attribution are documented in [CREDITS.md](CREDITS.md).
+Based on [blood-anything](https://github.com/nazeeh111/blood-anything) by [nazeeh111](https://github.com/nazeeh111). Transfusion is released under the [MIT License](LICENSE). Bundled third-party sources, fonts, and upstream test inputs keep their own terms in [THIRD_PARTY.md](THIRD_PARTY.md). Project ancestry, external inspirations, and upstream media attribution are documented in [CREDITS.md](CREDITS.md).
 
 [MIT](LICENSE) · [THIRD_PARTY.md](THIRD_PARTY.md) · [CREDITS.md](CREDITS.md) · [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/Neutron-0/transfusion/issues)
