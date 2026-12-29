@@ -199,6 +199,27 @@ def _lower_expr(
             body = _lower_expr(arm["body"], known_types, known_enums, fn_map, allow_enums)
             arms.append(f"        {pat} => {body},")
         return "match " + scrut + " {\n" + "\n".join(arms) + "\n    }"
+    if kind == "loop":
+        body = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums)
+        if not body.startswith("{"):
+            body = "{ " + body + " }"
+        return f"while true {body}"
+    if kind == "break":
+        return "break"
+    if kind == "continue":
+        return "continue"
+    if kind == "return":
+        if node["expr"] is None:
+            return "return"
+        return "return " + _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums)
+    if kind == "assign":
+        lhs = _lower_expr(node["lhs"], known_types, known_enums, fn_map, allow_enums)
+        rhs = _lower_expr(node["rhs"], known_types, known_enums, fn_map, allow_enums)
+        return f"{lhs} = {rhs}"
+    if kind == "assign_op":
+        lhs = _lower_expr(node["lhs"], known_types, known_enums, fn_map, allow_enums)
+        rhs = _lower_expr(node["rhs"], known_types, known_enums, fn_map, allow_enums)
+        return f"{lhs} = ({lhs} {node['op']} {rhs})"
     raise Problem(f"unsupported expression kind {kind}")
 
 
@@ -262,13 +283,18 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             continue
         try:
             params = []
+            mut_shadows = []
             for p in fn["params"]:
                 pty = _check_ty(p["ty"], known_types)
                 params.append((p["name"], pty))
+                if p.get("mut_param"):
+                    mut_shadows.append(f"let {p['name']}: {pty} = {p['name']}")
             ret = _check_ty(fn["result"], known_types)
             body_src = _lower_expr(fn["body"], known_types, known_enums, fn_map, allow_enums)
             if not body_src.startswith("{"):
                 body_src = "{\n    " + body_src + "\n}"
+            if mut_shadows:
+                body_src = "{\n    " + "\n    ".join(mut_shadows) + "\n    " + body_src[1:].lstrip()
             sig_params = ", ".join(f"{pn}: {pt}" for pn, pt in params)
             symbol = f"port_{name}"
             fn_decls.append(f"pub fn {symbol}({sig_params}) -> {ret} {body_src}")
@@ -295,10 +321,13 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             continue
         try:
             params = []
+            mut_shadows = []
             for p in m["params"]:
                 pty = _check_ty(p["ty"], known_types)
                 pname = "me" if p["name"] == "self" else p["name"]
                 params.append((pname, pty))
+                if p.get("mut_param"):
+                    mut_shadows.append(f"let {pname}: {pty} = {pname}")
             ret = _check_ty(m["result"], known_types)
             body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums)
             if not body_src.startswith("{"):

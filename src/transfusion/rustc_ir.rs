@@ -236,6 +236,32 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
             format!("{{\"kind\":\"match\",\"ty\":{},\"scrut\":{},\"arms\":[{}]}}",
                     esc(&ty), expr_json(tcx, typeck, scrut), arms_json.join(","))
         }
+        hir::ExprKind::DropTemps(inner) => expr_json(tcx, typeck, inner),
+        hir::ExprKind::Loop(blk, _, _, _) => {
+            let body = expr_json(tcx, typeck, &hir::Expr {
+                hir_id: expr.hir_id,
+                kind: hir::ExprKind::Block(blk, None),
+                span: expr.span,
+            });
+            format!("{{\"kind\":\"loop\",\"ty\":{},\"body\":{}}}", esc(&ty), body)
+        }
+        hir::ExprKind::Break(_, None) => "{\"kind\":\"break\",\"ty\":\"()\"}".to_string(),
+        hir::ExprKind::Continue(_) => "{\"kind\":\"continue\",\"ty\":\"()\"}".to_string(),
+        hir::ExprKind::Ret(opt_e) => {
+            let e_s = match opt_e {
+                Some(e) => expr_json(tcx, typeck, e),
+                None => "null".to_string(),
+            };
+            format!("{{\"kind\":\"return\",\"ty\":\"()\",\"expr\":{}}}", e_s)
+        }
+        hir::ExprKind::Assign(lhs, rhs, _) => {
+            format!("{{\"kind\":\"assign\",\"ty\":\"()\",\"lhs\":{},\"rhs\":{}}}",
+                    expr_json(tcx, typeck, lhs), expr_json(tcx, typeck, rhs))
+        }
+        hir::ExprKind::AssignOp(op, lhs, rhs) => {
+            format!("{{\"kind\":\"assign_op\",\"op\":{},\"ty\":\"()\",\"lhs\":{},\"rhs\":{}}}",
+                    esc(op.node.as_str()), expr_json(tcx, typeck, lhs), expr_json(tcx, typeck, rhs))
+        }
         _ => format!("{{\"kind\":\"unsupported\",\"reason\":{}}}", esc(&format!("unsupported expr {:?}", expr.kind))),
     }
 }
@@ -311,11 +337,14 @@ impl rustc_driver::Callbacks for Extract {
                     let typeck = tcx.typeck(def_id);
                     let body = tcx.hir_body(body_id);
                     let params: Vec<String> = body.params.iter().zip(fn_sig.inputs().iter()).map(|(p, t)| {
-                        let pname = match p.pat.kind {
-                            hir::PatKind::Binding(_, _, ident, None) => ident.name.as_str().to_string(),
-                            _ => "_".to_string(),
+                        let (pname, is_mut) = match p.pat.kind {
+                            hir::PatKind::Binding(bm, _, ident, None) => (
+                                ident.name.as_str().to_string(),
+                                matches!(bm.1, ast::Mutability::Mut),
+                            ),
+                            _ => ("_".to_string(), false),
                         };
-                        format!("{{\"name\":{},\"ty\":{}}}", esc(&pname), esc(&ty_str(tcx, *t)))
+                        format!("{{\"name\":{},\"ty\":{},\"mut_param\":{}}}", esc(&pname), esc(&ty_str(tcx, *t)), is_mut)
                     }).collect();
                     let ret = ty_str(tcx, fn_sig.output());
                     let body_json = expr_json(tcx, typeck, body.value);
