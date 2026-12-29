@@ -50,6 +50,13 @@ jobs:
           python3 scripts/check_docs.py
           node scripts/check_demo.mjs
 
+      - name: Install FFmpeg and FFprobe for film validation
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version
+          ffprobe -version
       - name: Validate film and audio
         if: runner.os == 'Linux'
         run: |
