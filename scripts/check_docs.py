@@ -26,13 +26,14 @@ def slug(text):
 
 
 def links():
-    files = list(ROOT.glob("*.md")) + list((ROOT/"docs").glob("*.md"))
+    files = list(ROOT.glob("*.md")) + list((ROOT/"docs").rglob("*.md"))
     files += [ROOT/"llms.txt", ROOT/"examples/pixelmatch/SCOPE.md"]
     count = 0
     for doc in files:
         body = doc.read_text()
         destinations = re.findall(r"\]\(([^() \n]+)\)", body)
         destinations += re.findall(r'<(?:img|a)\b[^>]*?\b(?:src|href)="([^"]+)"', body)
+        destinations += re.findall(r'<source\b[^>]*?\bsrcset="([^"]+)"', body)
         for href in destinations:
             parsed = urlsplit(href)
             if parsed.scheme == "https":

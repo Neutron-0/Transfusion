@@ -1,5 +1,7 @@
 # Competitive Feature Matrix
 
+The creative overhaul preserves the implementation assessed at `53fcc67`. The comparison revisions below identify the earlier feature audit. Current reference README and media research is recorded in [reference-film-analysis.md](design/reference-film-analysis.md).
+
 Evidence-based comparison of **Transfusion** (`Neutron-0/transfusion`, branch `overhaul/original-readme-visuals` at `bcfe3e3`, inspected 2026-12-29) against four reference repositories at their latest inspected commits:
 
 - **Transfusion** (`Neutron-0/transfusion`, `bcfe3e3`, 2026-12-29)
