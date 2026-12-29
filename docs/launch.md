@@ -1,14 +1,7 @@
-# Transfusion in 30 seconds
+# Launch assets
 
-Two numbers can agree while a port writes the wrong answer. Try the [offline demo](../README.md#interactive-offline-pixelmatch-replay) to see how this happens. Both the original and the broken port paint the digits 38. The second one swaps red and blue.
+The [identity guide](design/identity.md) describes the selected direction, the three studies and the asset system. The [launch film](assets/transfusion-film.mp4) follows a recorded translation through failure and repair.
 
-1. Compare the two return values. Both are 38.
-2. Inspect byte 72. The red channel should be 255. The port wrote 0.
-3. Isolate one pixel and save the case. Apply the fix. Every byte should agree.
-4. Run the [reproduction script](../scripts/pixelmatch.py) to compile the two ports locally.
+Use the [social preview PNG](assets/social.png) for GitHub’s repository social image. Its [SVG source](assets/social.svg) is generated alongside the other brand assets by [brand_system.py](../scripts/brand_system.py). The [review script](../scripts/review_readme.py) exports the PNG and local README review captures.
 
-The demo uses a real Pixelmatch 8 oracle and two Blood WebAssembly modules. The [full results](evidence.md) include an acceleration, an unprofitable port and an inconclusive boundary change.
-
-## Sharing the experiment
-
-The [social preview](assets/social.svg) and [cover](assets/cover.svg) render both observed buffers. Run [the artwork script](../scripts/art.py) to rebuild the SVGs directly from the evidence. See [credits](../THIRD_PARTY.md) for licenses and [design notes](research.md) for architecture and coverage limits.
+The [film production guide](demo-video.md) covers rendering and audio. [Film credits](design/film-credits.md) and [third-party notices](../THIRD_PARTY.md) record sources and licensing.

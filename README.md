@@ -1,26 +1,31 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" width="64" height="64" alt="Transfusion mark">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img src="docs/assets/logo.svg" width="56" height="56" alt="Transfusion registration mark">
+  </picture>
 </p>
 
 <h1 align="center">TRANSFUSION</h1>
 
-<p align="center"><strong>Code in. Blood out.</strong> · <em>Translate. Verify. Measure.</em></p>
+<p align="center"><strong>Code in. Blood out.</strong><br>Translate. Verify. Measure.</p>
 
 <p align="center">
-  Translate supported source code into <a href="https://github.com/anomalyco/blood">Blood</a>, prove behavioral equivalence against the original, and measure whether the migration is worth making.
+  Translate supported functions into editable <a href="https://github.com/anomalyco/blood">Blood</a>, compare their behavior with the original, and measure the cost of the boundary.
 </p>
 
 <p align="center">
   <a href="https://github.com/Neutron-0/transfusion/actions/workflows/ci.yml"><img src="https://github.com/Neutron-0/transfusion/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="Migration checks"></a>
-  <a href="docs/install.md"><img src="https://img.shields.io/badge/Blood-0.0.25-b91c1c?style=flat-square" alt="Tested with Blood 0.0.25"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-18181b?style=flat-square" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-202328?style=flat-square" alt="MIT license"></a>
 </p>
 
 <p align="center">
-  <img src="docs/assets/hero.svg" width="100%" alt="Transfusion pipeline: Source in, Translate, Compile Blood, Differential Verify, Shrink Regressions, Measure Paired CIs">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/hero-mobile.svg">
+    <img src="docs/assets/hero.svg" width="100%" alt="A Python expression and its generated Blood expression aligned for comparison">
+  </picture>
 </p>
 
-[What is Blood?](#what-is-blood) · [What is Transfusion?](#what-is-transfusion) · [Demo](#transfusion-demonstration) · [Install](#installation) · [Quick Start](#quick-start) · [Benchmarks](#benchmarks) · [Windows](#windows) · [Docs](llms.txt)
+[What is Blood?](#what-is-blood) · [Demo](#transfusion-demonstration) · [Install](#installation) · [Quick start](#quick-start) · [Benchmarks](#benchmarks) · [Docs](llms.txt)
 
 ---
 
@@ -55,27 +60,26 @@ Fallback link: [Watch the official Blood introduction video on GitHub](https://g
 2. **Verify**: Compiles and executes generated Blood against the original implementation on generated edge cases, saved regressions, and fresh inputs—shrinking any mismatch to a minimal counterexample.
 3. **Measure**: Benchmarks paired native and WebAssembly runs with statistical confidence intervals so you only migrate hot paths that actually win.
 
-On [17 functions from seven open-source projects](docs/evidence.md#automatic-translation-of-upstream-functions), native and WebAssembly builds each matched **4,886 calls** to the originals.
+The [verification path](docs/assets/hero-pipeline.svg) shows how the original and generated programs are compared. On [17 functions from seven open-source projects](docs/evidence.md#automatic-translation-of-upstream-functions), native and WebAssembly builds each matched **4,886 calls** to the originals.
 
 ---
 
 ## Transfusion demonstration
 
-<a href="docs/assets/transfusion-demo.mp4?raw=true">
+<a href="docs/assets/transfusion-film.mp4?raw=true">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/transfusion-demo.png">
-    <img src="docs/assets/transfusion-demo.webp" width="100%" alt="Transfusion real Blood 0.0.25 execution: square.py translated to Blood, compiled, injected defect exposed (Expected 1, got 2), repaired and verified">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/transfusion-film-poster.png">
+    <img src="docs/assets/transfusion-film-preview.webp" width="100%" alt="Transfusion launch film showing translation, comparison, a controlled mismatch and repair">
   </picture>
 </a>
 
-[Watch the 31s MP4 film](docs/assets/transfusion-demo.mp4?raw=true) · [Static 4-panel still](docs/assets/transfusion-demo.png) · [Production guide](docs/demo-video.md) · [Interactive offline Pixelmatch replay](src/transfusion/demo.html)
+[Watch the 48s launch film with sound](docs/assets/transfusion-film.mp4?raw=true) · [Production guide](docs/demo-video.md) · [Recorded execution](docs/assets/demo-capture.json)
 
-Generated from **live `transfusion` + `blood 0.0.25` execution** via [`scripts/produce_demo_video.py`](scripts/produce_demo_video.py):
+The film follows a Python square function through translation, Blood compilation, a controlled multiplication-to-addition defect, a reduced mismatch, and repair. The displayed compiler and comparison output comes from the recorded Blood 0.0.25 session. Verification covers four inputs in this demonstration.
 
-1. Translates `square.py` to `port/port/port.blood` (`transfusion translate square.py port --app`).
-2. Compiles `port.blood` with `blood 0.0.25` (`ok: check`, `ok: built main -> main`) and matches Python on all inputs.
-3. Injects `(v_x * v_x)` → `(v_x + v_x)` in `port.blood`, recompiles, and exposes the mismatch (`Expected 1, got 2`, `Reduced 1 → 1 bytes`).
-4. Repairs `port.blood`, recompiles, and re-verifies all inputs.
+![Captured translation command, source, generated Blood and compiler typecheck](docs/assets/terminal.svg)
+
+[Raw local capture](docs/assets/terminal-capture.json) · [Capture instructions](docs/demo-video.md#reproduce)
 
 ### Interactive offline Pixelmatch replay
 
