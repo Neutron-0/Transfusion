@@ -1,80 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 210" width="1120" height="210" role="img" aria-labelledby="tf-pipe-title tf-pipe-desc">
-  <title id="tf-pipe-title">Transfusion translation and verification pipeline</title>
-  <desc id="tf-pipe-desc">Source languages flow through static translation into editable Blood, compilation and execution, behavioral comparison, and measured reporting.</desc>
-  <rect x="1" y="1" width="1118" height="208" rx="12" fill="#0d0d10" stroke="#27272a" stroke-width="1.5"/>
-
-  <!-- Stage 1 -->
-  <g transform="translate(24, 34)">
-    <rect width="160" height="142" rx="8" fill="#141418" stroke="#27272a" stroke-width="1.5"/>
-    <text x="14" y="28" fill="#a1a1aa" font-family="ui-monospace, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1">01 · SOURCE IN</text>
-    <text x="14" y="56" fill="#fafafa" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" font-weight="700">7 Languages</text>
-    <text x="14" y="82" fill="#a1a1aa" font-family="ui-monospace, Consolas, monospace" font-size="12">Python · JS · TS</text>
-    <text x="14" y="102" fill="#a1a1aa" font-family="ui-monospace, Consolas, monospace" font-size="12">Rust · Go · C · C++</text>
-    <text x="14" y="126" fill="#71717a" font-family="ui-monospace, Consolas, monospace" font-size="11">Static AST lowering</text>
-  </g>
-
-  <path d="M188 105 H206" stroke="#52525b" stroke-width="2" stroke-linecap="round"/>
-  <polygon points="203,100 211,105 203,110" fill="#52525b"/>
-
-  <!-- Stage 2 -->
-  <g transform="translate(212, 34)">
-    <rect width="160" height="142" rx="8" fill="#141418" stroke="#27272a" stroke-width="1.5"/>
-    <text x="14" y="28" fill="#a1a1aa" font-family="ui-monospace, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1">02 · TRANSLATE</text>
-    <text x="14" y="56" fill="#fafafa" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" font-weight="700">Editable Blood</text>
-    <text x="14" y="82" fill="#a1a1aa" font-family="ui-monospace, Consolas, monospace" font-size="12">port.blood</text>
-    <text x="14" y="102" fill="#a1a1aa" font-family="ui-monospace, Consolas, monospace" font-size="12">translation.json</text>
-    <text x="14" y="126" fill="#71717a" font-family="ui-monospace, Consolas, monospace" font-size="11">TODO stubs &amp; skips</text>
-  </g>
-
-  <path d="M376 105 H394" stroke="#52525b" stroke-width="2" stroke-linecap="round"/>
-  <polygon points="391,100 399,105 391,110" fill="#52525b"/>
-
-  <!-- Stage 3 -->
-  <g transform="translate(400, 34)">
-    <rect width="160" height="142" rx="8" fill="#141418" stroke="#7f1d1d" stroke-width="1.5"/>
-    <text x="14" y="28" fill="#f87171" font-family="ui-monospace, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1">03 · COMPILE</text>
-    <text x="14" y="56" fill="#fafafa" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" font-weight="700">Blood 0.0.25</text>
-    <text x="14" y="82" fill="#d4d4d8" font-family="ui-monospace, Consolas, monospace" font-size="12">Native library</text>
-    <text x="14" y="102" fill="#d4d4d8" font-family="ui-monospace, Consolas, monospace" font-size="12">WebAssembly (WASI)</text>
-    <text x="14" y="126" fill="#a1a1aa" font-family="ui-monospace, Consolas, monospace" font-size="11">C / Python / Node ABI</text>
-  </g>
-
-  <path d="M564 105 H582" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
-  <polygon points="579,100 587,105 579,110" fill="#dc2626"/>
-
-  <!-- Stage 4 -->
-  <g transform="translate(588, 34)">
-    <rect width="160" height="142" rx="8" fill="#160c0f" stroke="#dc2626" stroke-width="1.5"/>
-    <text x="14" y="28" fill="#f87171" font-family="ui-monospace, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1">04 · VERIFY</text>
-    <text x="14" y="56" fill="#fafafa" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" font-weight="700">Differential</text>
-    <text x="14" y="82" fill="#d4d4d8" font-family="ui-monospace, Consolas, monospace" font-size="12">Original vs Blood</text>
-    <text x="14" y="102" fill="#d4d4d8" font-family="ui-monospace, Consolas, monospace" font-size="12">Edge &amp; fresh probes</text>
-    <text x="14" y="126" fill="#fca5a5" font-family="ui-monospace, Consolas, monospace" font-size="11">Bounded isolation</text>
-  </g>
-
-  <path d="M752 105 H770" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
-  <polygon points="767,100 775,105 767,110" fill="#dc2626"/>
-
-  <!-- Stage 5 -->
-  <g transform="translate(776, 34)">
-    <rect width="150" height="142" rx="8" fill="#141418" stroke="#7f1d1d" stroke-width="1.5"/>
-    <text x="14" y="28" fill="#f87171" font-family="ui-monospace, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1">05 · SHRINK</text>
-    <text x="14" y="56" fill="#fafafa" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" font-weight="700">Regressions</text>
-    <text x="14" y="82" fill="#d4d4d8" font-family="ui-monospace, Consolas, monospace" font-size="12">Minimal failing</text>
-    <text x="14" y="102" fill="#d4d4d8" font-family="ui-monospace, Consolas, monospace" font-size="12">tf-*.json fixtures</text>
-    <text x="14" y="126" fill="#a1a1aa" font-family="ui-monospace, Consolas, monospace" font-size="11">Shadow auto-revoke</text>
-  </g>
-
-  <path d="M930 105 H948" stroke="#52525b" stroke-width="2" stroke-linecap="round"/>
-  <polygon points="945,100 953,105 945,110" fill="#52525b"/>
-
-  <!-- Stage 6 -->
-  <g transform="translate(954, 34)">
-    <rect width="142" height="142" rx="8" fill="#141418" stroke="#27272a" stroke-width="1.5"/>
-    <text x="14" y="28" fill="#a1a1aa" font-family="ui-monospace, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1">06 · MEASURE</text>
-    <text x="14" y="56" fill="#fafafa" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" font-weight="700">Paired CIs</text>
-    <text x="14" y="82" fill="#a1a1aa" font-family="ui-monospace, Consolas, monospace" font-size="12">Wall · RSS · CPU</text>
-    <text x="14" y="102" fill="#a1a1aa" font-family="ui-monospace, Consolas, monospace" font-size="12">Sign-test median</text>
-    <text x="14" y="126" fill="#71717a" font-family="ui-monospace, Consolas, monospace" font-size="11">audit · --agent</text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="188" viewBox="0 0 1120 188" role="img"><title>Transfusion source-to-Blood identity</title>
+<rect x="0" y="0" width="1120" height="188" fill="#f4f1e9"/>
+<text xml:space="preserve" x="40" y="46" fill="#565d65" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">01  /  SOURCE · PYTHON</text>
+<text xml:space="preserve" x="40" y="103" fill="#202328" font-family="Consolas,Menlo,monospace" font-size="32" font-weight="400" letter-spacing="0">return x * x</text>
+<path d="M40 136L395 136" fill="none" stroke="#c9c6be" stroke-width="1"/>
+<text xml:space="preserve" x="40" y="165" fill="#565d65" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="400" letter-spacing="0">Original expression</text>
+<path d="M429 92L625 92" fill="none" stroke="#a51e38" stroke-width="2"/>
+<path d="M615 85l10 7-10 7" fill="none" stroke="#a51e38" stroke-width="2"/>
+<text xml:space="preserve" x="450" y="72" fill="#a51e38" font-family="Consolas,Menlo,monospace" font-size="13" font-weight="400" letter-spacing="0">TRANSLATE</text>
+<text xml:space="preserve" x="665" y="46" fill="#565d65" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">02  /  PORT · BLOOD</text>
+<text xml:space="preserve" x="665" y="103" fill="#a51e38" font-family="Consolas,Menlo,monospace" font-size="27" font-weight="400" letter-spacing="0">return (v_x * v_x)</text>
+<path d="M665 136L1080 136" fill="none" stroke="#c9c6be" stroke-width="1"/>
+<text xml:space="preserve" x="665" y="165" fill="#565d65" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="400" letter-spacing="0">Editable Blood expression</text>
 </svg>

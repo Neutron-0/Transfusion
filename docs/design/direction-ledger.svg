@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="540" viewBox="0 0 900 540" role="img"><title>Ledger identity study</title>
+<rect x="0" y="0" width="900" height="540" fill="#172c33"/>
+<path d="M40 44h20v55H40zM66 44h27v8H66zM66 60h27v8H66zM66 76h27v8H66zM66 92h27v7H66z" fill="#d6a74f"/>
+<text x="115" y="88" font-family="Georgia,serif" font-size="38" fill="#f2e8cf">TRANSFUSION</text>
+<path d="M38 125L862 125" fill="none" stroke="#d6a74f" stroke-width="2"/>
+<text x="38" y="191" font-family="Georgia,serif" font-size="42" fill="#f2e8cf">Code in. Blood out.</text>
+<text xml:space="preserve" x="40" y="222" fill="#f2e8cf" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">Ledger / Georgia + Consolas</text>
+<path d="M38 249L862 249" fill="none" stroke="#d6a74f" stroke-width="1"/>
+<path d="M302 249L302 487" fill="none" stroke="#d6a74f" stroke-width="1"/>
+<text xml:space="preserve" x="40" y="283" fill="#d6a74f" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">01 / SOURCE</text>
+<text xml:space="preserve" x="40" y="320" fill="#f2e8cf" font-family="Consolas,Menlo,monospace" font-size="18" font-weight="400" letter-spacing="0">return x * x</text>
+<text xml:space="preserve" x="40" y="375" fill="#d6a74f" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">02 / BLOOD</text>
+<text xml:space="preserve" x="40" y="414" fill="#f2e8cf" font-family="Arial,Helvetica,sans-serif" font-size="22" font-weight="700" letter-spacing="0">Editable port</text>
+<rect x="322" y="267" width="540" height="205" fill="#f2e8cf"/>
+<rect x="322" y="267" width="540" height="30" fill="#d6a74f"/>
+<text xml:space="preserve" x="336" y="288" fill="#172c33" font-family="Consolas,Menlo,monospace" font-size="13" font-weight="400" letter-spacing="0">port.blood / captured code</text>
+<text xml:space="preserve" x="336" y="321" fill="#172c33" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">// square.py:1</text>
+<text xml:space="preserve" x="336" y="346" fill="#172c33" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">pub fn port_square(v_x: i32) -&gt; i32 {</text>
+<text xml:space="preserve" x="336" y="371" fill="#172c33" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">    return (v_x * v_x)</text>
+<text xml:space="preserve" x="336" y="396" fill="#172c33" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">}</text>
+</svg>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="228" viewBox="0 0 480 228" role="img"><title>Source and generated Blood for narrow screens</title>
+<rect x="0" y="0" width="480" height="228" fill="#f4f1e9"/>
+<text xml:space="preserve" x="20" y="34" fill="#565d65" font-family="Consolas,Menlo,monospace" font-size="16" font-weight="400" letter-spacing="0">01 / PYTHON</text>
+<text xml:space="preserve" x="20" y="75" fill="#202328" font-family="Consolas,Menlo,monospace" font-size="25" font-weight="400" letter-spacing="0">return x * x</text>
+<path d="M20 92L460 92" fill="none" stroke="#c9c6be" stroke-width="1"/>
+<text xml:space="preserve" x="20" y="125" fill="#a51e38" font-family="Consolas,Menlo,monospace" font-size="16" font-weight="400" letter-spacing="0">02 / BLOOD</text>
+<text xml:space="preserve" x="20" y="166" fill="#202328" font-family="Consolas,Menlo,monospace" font-size="24" font-weight="400" letter-spacing="0">return (v_x * v_x)</text>
+<text xml:space="preserve" x="20" y="205" fill="#565d65" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">TRANSLATE →</text>
+</svg>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="540" viewBox="0 0 900 540" role="img"><title>Register identity study</title>
+<rect x="0" y="0" width="900" height="540" fill="#f4f1e9"/>
+<g transform="translate(36 40) scale(1.0)"><path fill="#202328" d="M4 12h38v9H13v23h19v9H4z"/><path fill="#a51e38" d="M32 12h28v40H22v-9h29V21H32z"/><path fill="#202328" d="M23 27h18v9H23z"/></g>
+<text x="115" y="86" font-family="Arial,Helvetica,sans-serif" font-size="38" font-weight="700" fill="#202328">TRANSFUSION</text>
+<text xml:space="preserve" x="38" y="140" fill="#202328" font-family="Arial,Helvetica,sans-serif" font-size="19" font-weight="400" letter-spacing="0">Register  /  Offset apertures</text>
+<path d="M38 158L862 158" fill="none" stroke="#a51e38" stroke-width="2"/>
+<text xml:space="preserve" x="38" y="191" fill="#202328" font-family="Arial,Helvetica,sans-serif" font-size="25" font-weight="700" letter-spacing="0">Code in. Blood out.</text>
+<text xml:space="preserve" x="38" y="219" fill="#202328" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">Arial / Consolas</text>
+<text xml:space="preserve" x="38" y="259" fill="#202328" font-family="Consolas,Menlo,monospace" font-size="16" font-weight="400" letter-spacing="0">01  /  Translation</text>
+<rect x="38" y="278" width="58" height="28" fill="#f4f1e9"/>
+<path d="M38 278L96 278" fill="none" stroke="#a51e38" stroke-width="1"/>
+<rect x="108" y="278" width="58" height="28" fill="#202328"/>
+<path d="M108 278L166 278" fill="none" stroke="#a51e38" stroke-width="1"/>
+<rect x="178" y="278" width="58" height="28" fill="#a51e38"/>
+<path d="M178 278L236 278" fill="none" stroke="#a51e38" stroke-width="1"/>
+<path d="M38 356L376 356" fill="none" stroke="#a51e38" stroke-width="3"/>
+<text xml:space="preserve" x="38" y="392" fill="#202328" font-family="Consolas,Menlo,monospace" font-size="21" font-weight="400" letter-spacing="0">source  →  port</text>
+<rect x="432" y="246" width="430" height="213" fill="#202328"/>
+<text xml:space="preserve" x="450" y="278" fill="#f4f1e9" font-family="Consolas,Menlo,monospace" font-size="16" font-weight="400" letter-spacing="0">port.blood</text>
+<text xml:space="preserve" x="450" y="310" fill="#f4f1e9" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">// square.py:1</text>
+<text xml:space="preserve" x="450" y="335" fill="#f4f1e9" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">pub fn port_square(v_x: i32) -&gt; i32 {</text>
+<text xml:space="preserve" x="450" y="360" fill="#f4f1e9" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">    return (v_x * v_x)</text>
+<text xml:space="preserve" x="450" y="385" fill="#f4f1e9" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">}</text>
+<text xml:space="preserve" x="450" y="410" fill="#f4f1e9" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0"></text>
+<text xml:space="preserve" x="38" y="506" fill="#202328" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">TRANSLATE. VERIFY. MEASURE.</text>
+</svg>

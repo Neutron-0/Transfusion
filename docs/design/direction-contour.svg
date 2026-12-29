@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="540" viewBox="0 0 900 540" role="img"><title>Contour identity study</title>
+<rect x="0" y="0" width="900" height="540" fill="#e5e9e4"/>
+<rect x="0" y="0" width="280" height="540" fill="#153d39"/>
+<g transform="translate(20 10)"><g fill="none" stroke="#153d39" stroke-width="5"><path d="M42 95V60l25-17 26 17v35z"/><path d="M53 86V66l14-10 15 10v20z" stroke="#007e70"/></g></g>
+<text xml:space="preserve" x="24" y="159" fill="#e5e9e4" font-family="Arial,Helvetica,sans-serif" font-size="30" font-weight="700" letter-spacing="0">Contour</text>
+<text xml:space="preserve" x="24" y="191" fill="#e5e9e4" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">Trebuchet / Consolas</text>
+<rect x="24" y="221" width="58" height="32" fill="#e5e9e4"/>
+<rect x="94" y="221" width="58" height="32" fill="#153d39"/>
+<rect x="164" y="221" width="58" height="32" fill="#007e70"/>
+<path d="M310 42h535l25 25v421H310z" fill="none" stroke="#007e70" stroke-width="3"/>
+<text x="336" y="106" font-family="Trebuchet MS,sans-serif" font-size="37" font-weight="700" fill="#153d39">TRANSFUSION</text>
+<text xml:space="preserve" x="336" y="151" fill="#153d39" font-family="Arial,Helvetica,sans-serif" font-size="23" font-weight="700" letter-spacing="0">Code in. Blood out.</text>
+<path d="M336 177L840 177" fill="none" stroke="#007e70" stroke-width="2"/>
+<path d="M340 205h240l20 20v35H340z" fill="none" stroke="#007e70" stroke-width="2"/>
+<text xml:space="preserve" x="355" y="239" fill="#153d39" font-family="Consolas,Menlo,monospace" font-size="18" font-weight="400" letter-spacing="0">source → port</text>
+<rect x="340" y="284" width="500" height="169" fill="#153d39"/>
+<text xml:space="preserve" x="355" y="309" fill="#e5e9e4" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">port.blood</text>
+<text xml:space="preserve" x="355" y="337" fill="#e5e9e4" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">// square.py:1</text>
+<text xml:space="preserve" x="355" y="361" fill="#e5e9e4" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">pub fn port_square(v_x: i32) -&gt; i32 {</text>
+<text xml:space="preserve" x="355" y="385" fill="#e5e9e4" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">    return (v_x * v_x)</text>
+<text xml:space="preserve" x="355" y="409" fill="#e5e9e4" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">}</text>
+</svg>
