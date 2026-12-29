@@ -1,41 +1,54 @@
-# Transfusion launch film
+# Transfusion introduction production
 
-[Full film](assets/transfusion-film.mp4) · [Poster](assets/transfusion-film-poster.png) · [Animated preview](assets/transfusion-film-preview.webp)
+[58-second film](assets/transfusion-intro.mp4) · [Animated preview](assets/transfusion-intro.webp) · [Poster](assets/transfusion-intro-poster.png) · [Thumbnail](assets/transfusion-intro-thumbnail.png)
 
-The 48-second film uses a deterministic Canvas scene renderer and an original synthesized stereo score. The displayed source, compiler messages and comparison results come from the [recorded Blood 0.0.25 session](assets/demo-capture.json). The square example checks four inputs. The recorded mismatch is `Expected 1, got 2` after changing multiplication to addition.
+## Sequence
 
-## Storyboard
+The [production blueprint](design/blood-film-production-blueprint.md) sets the scene boundaries. The renderer uses the following timing.
 
-| Time | Scene | Motion and sound |
-| --- | --- | --- |
-| 00–06 | Same code, same behaviour? | A comparison line draws across the stage. Sparse notes establish the four-note cell. |
-| 06–14 | Translate | Source and generated Blood are revealed in reading order. A pulse and short ticks enter. |
-| 14–22 | Build, run, compare | Paired tracks fill in sequence beside the recorded compiler output. |
-| 22–29 | Introduce a defect | The changed operator and recorded mismatch take focus. A short low accent marks the failure. |
-| 29–35 | Reduce | The counterexample and observed values remain on screen as the arrangement thins. |
-| 35–42 | Repair | The restored expression and recheck appear. The score resolves upward. |
-| 42–48 | Identity | The registration mark and wordmark settle into the closing frame. |
+| Time | Scene |
+| --- | --- |
+| 00–05 | Source |
+| 05–10 | Transfusion wordmark |
+| 10–18 | Translation |
+| 18–25 | Native build capture |
+| 25–32 | Sampled verification |
+| 32–39 | Controlled mismatch |
+| 39–45 | Reduced counterexample |
+| 45–51 | Repair and recheck |
+| 51–58 | Identity and taglines |
+
+## Evidence
+
+The film uses the [recorded native session](assets/demo-capture.json). The source is a Python square function. The controlled mutation replaces multiplication with addition. The recorded comparison reports expected 1 and actual 2, with a one-byte counterexample reduced to one byte. The result covers four inputs.
+
+The [fresh VM evidence](assets/film-vm-evidence.json) contains the real translation, Blood check, VM tests against Python, mismatch, probes at 0 and 1, and repaired tests. The local native build could not be repeated because Clang was unavailable. The recorded native session remains the source of the native build messages.
 
 ## Reproduce
 
-Use Python 3.11+, Node 24+, FFmpeg with H.264, AAC and WebP support, and Chromium or Edge. Set `TRANSFUSION_BROWSER` to the browser executable and optionally `FFMPEG` to the FFmpeg executable.
+Use Python 3.11+, Node 24+, Chromium or Edge, and FFmpeg with H.264, AAC and animated WebP encoding. Set TRANSFUSION_BROWSER to the browser executable if necessary and FFMPEG to the encoder path if needed.
 
-```sh
+~~~sh
+python scripts/brand_lettering.py
 python scripts/produce_film_audio.py
 node scripts/render_film.mjs
 python scripts/check_film.py
-```
+python scripts/check_docs.py
+~~~
 
-The renderer samples [scene.js](film/scene.js) at 30 frames per second, streams frames to FFmpeg and creates the poster and preview. It reads the committed capture, so rendering requires no Blood installation. To refresh the evidence, use a trusted Blood 0.0.25 installation with its native compiler toolchain.
+The browser renderer samples [scene.js](film/scene.js) at 30 fps and streams frames to FFmpeg. It exports the poster, thumbnail, animated preview, logo PNGs and social PNG. The wordmark outlines and timing are editable in the source files. Rendering uses the installed system serif and monospace fonts.
 
-```sh
-python scripts/capture_film.py --out new-capture.json
-```
+To refresh the native evidence with Blood 0.0.25, Clang and platform linker support installed, choose a new output path.
 
-Review the new capture before replacing `docs/assets/demo-capture.json`. The capture command refuses to overwrite an existing file. Native compilation requires Clang and platform linker support.
+~~~sh
+python scripts/capture_film.py --out new-native-capture.json
+python scripts/capture_film.py --vm --out new-vm-capture.json
+~~~
 
-The separate [terminal capture](assets/terminal-capture.json) records a local translation and `blood check`. Refresh it with `python scripts/capture_terminal.py` when Blood is on the path, then run `python scripts/brand_system.py` to rebuild the evidence illustration.
+The VM option requires Blood on PATH and executes the generated pure function. Review fresh captures before replacing the committed evidence.
 
-## Audio and credits
+## Production records
 
-The music, effects and mix are original procedural synthesis from [produce_film_audio.py](../scripts/produce_film_audio.py). The [music](assets/film-audio/music.wav), [effects](assets/film-audio/effects.wav) and [mix](assets/film-audio/mix.wav) are stereo 48 kHz PCM. No external recordings or samples are used. The mix is encoded to AAC in the film. See [film credits](design/film-credits.md) and [third-party notices](../THIRD_PARTY.md).
+[Brand guidelines](design/brand-guidelines.md) · [Audio production notes and listening checklist](design/audio-production-notes.md) · [Film credits](design/film-credits.md) · [Third-party notices](../THIRD_PARTY.md)
+
+The earlier 48-second film and its preview remain available as historical assets. The introduction above is the current release.

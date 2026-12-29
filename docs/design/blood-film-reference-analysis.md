@@ -4,7 +4,7 @@
 
 The user supplied the official introduction as a local MP4. Its visual timeline and encoded audio signal have been inspected. The [production blueprint](blood-film-production-blueprint.md) records the timecoded observations and proposed Transfusion mapping.
 
-Subjective audio review remains open because this environment cannot audition the soundtrack. Instrumentation, individual effects and spatial treatment have not been verified by listening. The redesign remains on hold until that review is available.
+Subjective audio review remains open because this environment cannot audition the soundtrack. Instrumentation, individual effects and spatial treatment have not been verified by listening. The subsequent production request authorized original audio decisions with a human listening checklist.
 
 ## Local baseline
 

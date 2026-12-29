@@ -1,11 +1,9 @@
-<p align="center">
+<h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-    <img src="docs/assets/logo.svg" width="56" height="56" alt="Transfusion registration mark">
+    <img src="docs/assets/logo.svg" width="440" alt="TRANSFUSION">
   </picture>
-</p>
-
-<h1 align="center">TRANSFUSION</h1>
+</h1>
 
 <p align="center"><strong>Code in. Blood out.</strong><br>Translate. Verify. Measure.</p>
 
@@ -66,16 +64,16 @@ The [verification path](docs/assets/hero-pipeline.svg) shows how the original an
 
 ## Transfusion demonstration
 
-<a href="docs/assets/transfusion-film.mp4?raw=true">
+<a href="docs/assets/transfusion-intro.mp4?raw=true">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/transfusion-film-poster.png">
-    <img src="docs/assets/transfusion-film-preview.webp" width="100%" alt="Transfusion launch film showing translation, comparison, a controlled mismatch and repair">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/transfusion-intro-poster.png">
+    <img src="docs/assets/transfusion-intro.webp" width="100%" alt="Transfusion introduction showing source, translation, compilation, verification and repair">
   </picture>
 </a>
 
-[Watch the 48s launch film with sound](docs/assets/transfusion-film.mp4?raw=true) · [Production guide](docs/demo-video.md) · [Recorded execution](docs/assets/demo-capture.json)
+[Watch the 58s introduction with sound](docs/assets/transfusion-intro.mp4?raw=true) · [Poster](docs/assets/transfusion-intro-poster.png) · [Production guide](docs/demo-video.md) · [Fresh Blood VM evidence](docs/assets/film-vm-evidence.json)
 
-The film follows a Python square function through translation, Blood compilation, a controlled multiplication-to-addition defect, a reduced mismatch, and repair. The displayed compiler and comparison output comes from the recorded Blood 0.0.25 session. Verification covers four inputs in this demonstration.
+The film follows a Python square function through translation, a recorded native Blood build, sampled comparison, a controlled defect, reduction and repair. The native build is from the [recorded session](docs/assets/demo-capture.json). Fresh VM checks independently execute the generated function on four inputs.
 
 ![Captured translation command, source, generated Blood and compiler typecheck](docs/assets/terminal.svg)
 

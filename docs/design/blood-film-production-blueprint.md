@@ -81,10 +81,10 @@ The recorded evidence in [demo-capture.json](../assets/demo-capture.json) includ
 
 Use a 1920 × 1080 master. Build editable type and SVG wordmark artwork with optical spacing and a limited number of deliberate glyph changes. Choose a licensed display serif and monospace family, then record their names and licenses. Keep technical text legible at normal playback size. Render original source-driven motion with a consistent red palette and restrained bloom. Avoid decorative circuitry, stock particles and unrelated geometric motifs.
 
-After listening, compose an original score and effects synchronized to the scene events. Keep separate editable music, ambience, transition and interaction stems where practical. Preserve a full stereo mix and the source project. Use the reference loudness measurement as a comparison target, subject to listening and peak checks. Do not reproduce its melody, recordings or effects.
+The production request authorized original audio decisions using the measured evidence where listening was unavailable. Compose an original score and effects synchronized to the scene events. Keep separate editable music, ambience, transition and interaction stems where practical. Preserve a full stereo mix and the source project. Use the reference loudness measurement as a comparison target, subject to listening and peak checks. Do not reproduce its melody, recordings or effects.
 
 ## Review and release gate
 
 Compare the reference and production side by side at matched playback size. Check opening and closing rhythm, type hierarchy, framing, motion, transition continuity, color and legibility. Verify every terminal claim against the capture or a fresh execution. Listen for balance, transitions, stereo compatibility and ending. Record remaining differences and improve the production before release.
 
-Visual reference review and signal measurement are complete. Subjective audio review remains open. The redesign and final film remain on hold until the reference audio has been auditioned and the findings can be incorporated.
+Visual reference review and signal measurement are complete. Subjective audio review remains open. The subsequent production request authorized original audio decisions using these measurements. See [audio production notes](audio-production-notes.md) for the listening checklist.
