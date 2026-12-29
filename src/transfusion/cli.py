@@ -153,6 +153,14 @@ def parser(machine=None):
     a = command("migrate", "inspect or migrate legacy .mnemo state and mnemo.json plans")
     a.add_argument("path", nargs="?", type=Path, default=Path("."))
     a.add_argument("--check", action="store_true", help="report legacy artifacts without copying")
+    a = command("port", "port one pure Rust function deterministically with sandboxed verification")
+    a.add_argument("source", type=Path, help="Rust source file")
+    a.add_argument("--function", "-f", required=True, help="function name to port")
+    a.add_argument("--out", type=Path, default=Path("blood-port"), help="output directory")
+    a.add_argument("--count", type=int, default=64, help="number of generated/edge cases")
+    a.add_argument("--seed", type=int, default=42, help="PRNG seed for generated inputs")
+    a.add_argument("--min", type=int, default=-1000, help="inclusive lower bound")
+    a.add_argument("--max", type=int, default=1000, help="inclusive upper bound")
     command("doctor", "check runtime and compiler availability")
     return p
 
@@ -296,6 +304,16 @@ def dispatch(a):
             return data, "No legacy Mnemo state or plan found."
         lines = [f"{item['source']} -> {item['target']} ({item['status']})" for item in data["actions"]]
         return data, "\n".join(lines)
+    if a.action == "port":
+        from .port import port_single_function
+        data = port_single_function(
+            a.source, a.out, a.function,
+            count=a.count, seed=a.seed, low=a.min, high=a.max,
+        )
+        msg = f"{data['function']} · {data['status']}"
+        if data.get("reason"):
+            msg += f" · {data['reason']}"
+        return data, msg
     if a.action == "doctor":
         data = {exe: shutil.which(exe) for exe in ["blood", "clang", "wasm-ld", "node", "go", "rustc"]}
         import os
