@@ -2,11 +2,9 @@
 
 ## Status
 
-Reference analysis is incomplete. The [official README](https://github.com/anomalyco/blood) contains the [official introduction](https://github.com/user-attachments/assets/57507bdd-90f0-4909-9957-9301376fa681). The README and embed were verified through the repository connector. The external video and its soundtrack have not been retrieved or inspected.
+The user supplied the official introduction as a local MP4. Its visual timeline and encoded audio signal have been inspected. The [production blueprint](blood-film-production-blueprint.md) records the timecoded observations and proposed Transfusion mapping.
 
-Direct visual and audio comparison requires an authorized copy supplied by the user. The external soundtrack cannot be fetched for this analysis. No official shot timings, typography, tempo, instrumentation or mixing characteristics have been inferred from the README.
-
-The requested redesign is on hold until the reference analysis is complete. The observations below cover the local Transfusion film only.
+Subjective audio review remains open because this environment cannot audition the soundtrack. Instrumentation, individual effects and spatial treatment have not been verified by listening. The redesign remains on hold until that review is available.
 
 ## Local baseline
 
@@ -36,6 +34,8 @@ The [synthesis source](../../scripts/produce_film_audio.py) uses a four-note osc
 
 At a −50 dB threshold, FFmpeg detected quiet intervals at 28.86–30.01, 32.96–35.00, 41.69–42.00 and 47.57–48.00 seconds. These measurements describe the encoded signal. Listening judgments about timbre, balance, space and speaker compatibility remain unverified.
 
-### Reference comparison pending
+### Reference comparison
 
-The official film has no verified timecodes or audio measurements in this review. Once an authorized reference is available, inspect its full visual timeline and compare framing, type, cuts, movement and sound against the local baseline. Record listening observations separately from waveform and loudness measurements. Direct comparison and the final listening gate remain open.
+The reference uses a rendered opening and epilogue, luminous red serif display type, small monospaced code, animated scans and bars, and large shifts in typographic scale. The local baseline relies on repeated fixed layouts and a separate geometric mark. The [production blueprint](blood-film-production-blueprint.md) maps the observed visual language to a proposed Transfusion sequence.
+
+The reference measures −14.0 LUFS integrated, 2.8 LU loudness range and −1.1 dBFS true peak. The local baseline measures −17.2 LUFS, 8.6 LU and −2.9 dBFS respectively. These measurements do not establish perceived timbre or balance. Direct listening and the final production comparison remain open.
