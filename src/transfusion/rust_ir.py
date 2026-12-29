@@ -145,6 +145,8 @@ def _lower_expr(
             raise Problem(f"unsupported binary op {op}")
         left = _lower_expr(node["left"], known_types, known_enums, fn_map, allow_enums)
         right = _lower_expr(node["right"], known_types, known_enums, fn_map, allow_enums)
+        if op in ("<<", ">>") and node["ty"] in _INT_TYPES and node["right"].get("ty") != node["ty"]:
+            right = f"({right}).to_{node['ty']}()"
         return f"({left} {op} {right})"
     if kind == "if":
         cond = _lower_expr(node["cond"], known_types, known_enums, fn_map, allow_enums)
@@ -217,9 +219,12 @@ def _lower_expr(
         rhs = _lower_expr(node["rhs"], known_types, known_enums, fn_map, allow_enums)
         return f"{lhs} = {rhs}"
     if kind == "assign_op":
+        op = node["op"].removesuffix("=")
+        if op not in _BIN_OPS:
+            raise Problem(f"unsupported assign op {node['op']}")
         lhs = _lower_expr(node["lhs"], known_types, known_enums, fn_map, allow_enums)
         rhs = _lower_expr(node["rhs"], known_types, known_enums, fn_map, allow_enums)
-        return f"{lhs} = ({lhs} {node['op']} {rhs})"
+        return f"{lhs} = ({lhs} {op} {rhs})"
     raise Problem(f"unsupported expression kind {kind}")
 
 
