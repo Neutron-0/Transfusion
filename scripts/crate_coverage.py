@@ -169,6 +169,20 @@ def main() -> int:
         'fn main() { assert_eq!(DurabilityPolicy::ThreeCopies.required_replicas(), 2); assert!(NodeCapacity::new(100, 30, 20).can_reserve(50)); assert_eq!(OwnershipEpoch::initial().next().value(), 2); assert!(Role::Reader.can_read()); }',
         'test "spine_ready" {\n    assert DurabilityPolicy.ThreeCopies.required_replicas() == 2u64\n    assert DurabilityPolicy.TwoCopies.is_satisfied(2u64)\n    assert NodeCapacity.new(100u64, 30u64, 20u64).can_reserve(50u64)\n    assert OwnershipEpoch.initial().next().value() == 2u64\n    assert OwnershipEpoch.new(9u64).value() == 9u64\n    assert Role.Reader.can_read()\n}\n',
     )
+    sp_items += _verify_module_methods(
+        "Spine",
+        "#[derive(Debug, Clone, PartialEq, Eq)]\n"
+        "pub struct GitTreeEntry { pub mode: u32, pub name: String }\n"
+        "impl GitTreeEntry {\n"
+        "    pub fn is_tree(&self) -> bool { self.mode == 0o040000 }\n"
+        "    pub fn is_executable(&self) -> bool { self.mode == 0o100755 }\n"
+        "    pub fn is_symlink(&self) -> bool { self.mode == 0o120000 }\n"
+        "    pub fn is_submodule(&self) -> bool { self.mode == 0o160000 }\n"
+        "}\n",
+        ["GitTreeEntry.is_tree", "GitTreeEntry.is_executable", "GitTreeEntry.is_symlink", "GitTreeEntry.is_submodule"],
+        'fn main() { let e = GitTreeEntry { mode: 0o100755, name: String::from("x") }; assert!(e.is_executable()); assert!(!e.is_tree()); }',
+        'test "spine_tree" {\n    let e = GitTreeEntry { mode: 33261u32, name: "x" }\n    assert e.is_executable()\n    assert !e.is_tree()\n    assert !e.is_symlink()\n    assert !e.is_submodule()\n}\n',
+    )
     sp_ver = sum(1 for x in sp_items if x["status"] == "verified")
     results.append({"crate": "Spine", "sha": "92efabd", "verified": sp_ver, "total": sp_total})
 

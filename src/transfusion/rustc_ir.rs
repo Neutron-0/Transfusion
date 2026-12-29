@@ -53,7 +53,12 @@ fn ty_str<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> String {
         }
         ty::Tuple(ts) if ts.is_empty() => "()".to_string(),
         ty::Adt(adt, args) if args.is_empty() => {
-            tcx.item_name(adt.did()).to_string()
+            let p = tcx.def_path_str(adt.did());
+            if p.ends_with("::String") {
+                "String".to_string()
+            } else {
+                tcx.item_name(adt.did()).to_string()
+            }
         }
         _ => format!("{}", ty),
     }

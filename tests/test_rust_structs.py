@@ -62,9 +62,9 @@ class RustStructTests(unittest.TestCase):
             root = Path(tmp)
             src = root / "bad_struct.rs"
             src.write_text(
-                "pub struct Named { pub name: String, pub val: i32 }\n"
+                "pub struct Named { pub p: std::path::PathBuf, pub val: i32 }\n"
                 "pub fn get_val(v: i32) -> i32 {\n"
-                "    let n = Named { name: String::new(), val: v };\n"
+                "    let n = Named { p: std::path::PathBuf::new(), val: v };\n"
                 "    n.val\n"
                 "}\n",
                 encoding="utf-8",
