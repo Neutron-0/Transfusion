@@ -1,25 +1,41 @@
-# Transfusion Demonstration Media
+# Transfusion launch film
 
-The Transfusion demonstration film is produced from **real Transfusion translation and real `blood 0.0.25` compilation and execution** via [`scripts/produce_demo_video.py`](../scripts/produce_demo_video.py). Zero terminal output is fabricated.
+[Full film](assets/transfusion-film.mp4) · [Poster](assets/transfusion-film-poster.png) · [Animated preview](assets/transfusion-film-preview.webp)
 
-## Generated Assets
+The 48-second film uses a deterministic Canvas scene renderer and an original synthesized stereo score. The displayed source, compiler messages and comparison results come from the [recorded Blood 0.0.25 session](assets/demo-capture.json). The square example checks four inputs. The recorded mismatch is `Expected 1, got 2` after changing multiplication to addition.
 
-- [`docs/assets/transfusion-demo.mp4`](assets/transfusion-demo.mp4): 32-second 1280×720 (16:9, 30 fps, H.264) multi-scene animated film with `xfade` transitions.
-- [`docs/assets/transfusion-demo.webp`](assets/transfusion-demo.webp): Animated 960×540 (12 fps) WebP preview for README embedding.
-- [`docs/assets/transfusion-demo.png`](assets/transfusion-demo.png): 1280×720 (16:9) 4-panel static fallback.
-- [`docs/assets/demo-capture.json`](assets/demo-capture.json): Raw captured compiler and `transfusion compare` outputs.
+## Storyboard
 
-## What `produce_demo_video.py` Executes
+| Time | Scene | Motion and sound |
+| --- | --- | --- |
+| 00–06 | Same code, same behaviour? | A comparison line draws across the stage. Sparse notes establish the four-note cell. |
+| 06–14 | Translate | Source and generated Blood are revealed in reading order. A pulse and short ticks enter. |
+| 14–22 | Build, run, compare | Paired tracks fill in sequence beside the recorded compiler output. |
+| 22–29 | Introduce a defect | The changed operator and recorded mismatch take focus. A short low accent marks the failure. |
+| 29–35 | Reduce | The counterexample and observed values remain on screen as the arrangement thins. |
+| 35–42 | Repair | The restored expression and recheck appear. The score resolves upward. |
+| 42–48 | Identity | The registration mark and wordmark settle into the closing frame. |
 
-1. **Translate**: Runs `transfusion translate square.py port --app` to emit `port/port/port.blood`.
-2. **Compile & Verify**: Compiles `port.blood` using `blood 0.0.25` (`blood check && blood build --release main`, natively when `blood` + `clang` are on `PATH`, or via `r2b-e2e:latest`) and compares `python square.py` against the compiled Blood binary via `transfusion compare`.
-3. **Controlled Defect**: Modifies `(v_x * v_x)` to `(v_x + v_x)` inside `port/port/port.blood`, recompiles with `blood 0.0.25`, and runs `transfusion compare` to expose and shrink the mismatch (`Expected 1, got 2`).
-4. **Repair & Re-verify**: Restores `(v_x * v_x)` in `port/port/port.blood`, recompiles, and verifies all inputs match.
-5. **Render & Encode**: Renders 8 distinct 1280×720 scenes plus the 4-panel summary still in headless Edge/Chrome, then encodes the MP4 and animated WebP using `ffmpeg` (native `PATH` or `imageio-ffmpeg`).
+## Reproduce
 
-## Reproducing Locally
+Use Python 3.11+, Node 24+, FFmpeg with H.264, AAC and WebP support, and Chromium or Edge. Set `TRANSFUSION_BROWSER` to the browser executable and optionally `FFMPEG` to the FFmpeg executable.
 
-```powershell
-python -m pip install --user imageio-ffmpeg
-python scripts/produce_demo_video.py
+```sh
+python scripts/produce_film_audio.py
+node scripts/render_film.mjs
+python scripts/check_film.py
 ```
+
+The renderer samples [scene.js](film/scene.js) at 30 frames per second, streams frames to FFmpeg and creates the poster and preview. It reads the committed capture, so rendering requires no Blood installation. To refresh the evidence, use a trusted Blood 0.0.25 installation with its native compiler toolchain.
+
+```sh
+python scripts/capture_film.py --out new-capture.json
+```
+
+Review the new capture before replacing `docs/assets/demo-capture.json`. The capture command refuses to overwrite an existing file. Native compilation requires Clang and platform linker support.
+
+The separate [terminal capture](assets/terminal-capture.json) records a local translation and `blood check`. Refresh it with `python scripts/capture_terminal.py` when Blood is on the path, then run `python scripts/brand_system.py` to rebuild the evidence illustration.
+
+## Audio and credits
+
+The music, effects and mix are original procedural synthesis from [produce_film_audio.py](../scripts/produce_film_audio.py). The [music](assets/film-audio/music.wav), [effects](assets/film-audio/effects.wav) and [mix](assets/film-audio/mix.wav) are stereo 48 kHz PCM. No external recordings or samples are used. The mix is encoded to AAC in the film. See [film credits](design/film-credits.md) and [third-party notices](../THIRD_PARTY.md).
