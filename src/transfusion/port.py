@@ -172,7 +172,7 @@ def port_single_function(
     high: int = 1000,
     image: str = DEFAULT_SANDBOX_IMAGE,
     candidate_override: str | None = None,
-    allow_enums: bool = False,
+    allow_enums: bool = True,
 ) -> dict[str, Any]:
     """Port one pure Rust function deterministically, record original Rust outputs, and verify in sandbox."""
     source_path = source_path.resolve()

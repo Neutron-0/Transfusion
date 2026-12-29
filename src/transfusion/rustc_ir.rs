@@ -85,6 +85,14 @@ fn pat_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, pat: &hir::Pa
                     let ty = ty_str(tcx, typeck.pat_ty(pat));
                     format!("{{\"kind\":\"lit\",\"ty\":{},\"value\":{}}}", esc(&ty), esc(&val))
                 }
+                hir::PatExprKind::Path(qpath) => {
+                    let res = typeck.qpath_res(&qpath, pat.hir_id);
+                    let path = match res {
+                        hir::def::Res::Def(_, did) => tcx.def_path_str(did),
+                        _ => "unknown".to_string(),
+                    };
+                    format!("{{\"kind\":\"path\",\"path\":{}}}", esc(&path))
+                }
                 _ => "{\"kind\":\"unsupported\",\"reason\":\"unsupported pat expr\"}".to_string(),
             }
         }

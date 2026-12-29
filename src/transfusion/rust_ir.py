@@ -72,6 +72,12 @@ def _lower_pat(pat: dict[str, Any], known_enums: dict[str, dict[str, Any]]) -> s
         if ty == "bool":
             return val
         raise Problem(f"unsupported literal pattern type {ty}")
+    if kind == "path":
+        path = pat["path"].replace("::", ".")
+        enum_name = path.split(".")[0]
+        if enum_name not in known_enums:
+            raise Problem(f"unsupported pattern path {path}")
+        return path
     if kind == "tuple_struct":
         # Path is like `Shape::Circle` -> `Shape.Circle`
         path = pat["path"].replace("::", ".")
@@ -160,12 +166,13 @@ def _lower_expr(
             return "()"
         return "{\n    " + "\n    ".join(lines) + "\n}"
     if kind == "struct_lit":
-        ty = _check_ty(node["ty"], known_types)
+        _check_ty(node["ty"], known_types)
+        path = node["path"].replace("::", ".")
         fs = ", ".join(
             f"{f['name']}: {_lower_expr(f['expr'], known_types, known_enums, fn_map, allow_enums)}"
             for f in node["fields"]
         )
-        return f"{ty} {{ {fs} }}"
+        return f"{path} {{ {fs} }}"
     if kind == "field":
         base = _lower_expr(node["base"], known_types, known_enums, fn_map, allow_enums)
         return f"{base}.{node['field']}"
@@ -191,7 +198,7 @@ def _lower_expr(
     raise Problem(f"unsupported expression kind {kind}")
 
 
-def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = False) -> dict[str, Any]:
+def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> dict[str, Any]:
     """Lower compiler-extracted Rust IR to Blood source code + per-item status."""
     known_structs: set[str] = set()
     known_enums: dict[str, dict[str, Any]] = {}
