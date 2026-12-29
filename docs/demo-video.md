@@ -1,6 +1,32 @@
 # Transfusion introduction production
 
-[Current 36-second film](assets/transfusion-intro-v2.mp4) · [Preview](assets/transfusion-intro-v2.webp) · [Poster](assets/transfusion-intro-v2-poster.png) · [Soundtrack](assets/transfusion-intro-v2-soundtrack.wav)
+## V3
+
+[Film](assets/transfusion-intro-v3.mp4) · [Preview](assets/transfusion-intro-v3.webp) · [Poster](assets/transfusion-intro-v3-poster.png) · [Soundtrack](assets/transfusion-intro-v3-soundtrack.wav)
+
+The [treatment](design/transfusion-film-v3-treatment.md), [storyboard](design/transfusion-film-v3-storyboard.md), [motion language](design/motion-language.md) and [QA](design/review/transfusion-film-v3-qa.md) describe the 41.25 s edit. The [scene source](film/scene-v3.js) uses projected text planes and a shared beat clock. The [capture script](../scripts/capture_film_v3.py) runs Transfusion, Blood VM tests and the integer reducer. The [score source](../scripts/film_score_v3.py) generates the mix and stems.
+
+Use Python 3.11+, Node 24+, Edge or Chromium, FFmpeg with H.264, AAC and animated WebP, and Blood 0.0.25 for a fresh capture. Set `TRANSFUSION_BROWSER` and `FFMPEG` when needed. Put `blood` on PATH. Capture to a new filename and review it before replacing the committed evidence.
+
+~~~sh
+python scripts/capture_film_v3.py --out .lab/new-v3-evidence.json
+python scripts/film_score_v3.py
+node scripts/render_film.mjs --v3 --keyframes
+node scripts/render_film.mjs --v3
+python scripts/check_film_v3.py
+~~~
+
+The renderer writes intermediate JPEG frames to `.lab/v3-frames` and encodes them at 24 fps. It maps the standalone WAV explicitly. Use `PYTHONUTF8=1` for the documentation checks on Windows. Native compilation requires Clang and SDK libraries; the recorded demonstration uses the Blood VM.
+
+For a local comparison with the user-supplied reference, run the following with paths appropriate to the machine.
+
+~~~sh
+python scripts/compare_films.py --v3 --reference /path/to/reference.mp4 --out /path/outside/repo/comparison.png
+~~~
+
+## V2 and V1
+
+[V2 film](assets/transfusion-intro-v2.mp4) · [Preview](assets/transfusion-intro-v2.webp) · [Poster](assets/transfusion-intro-v2-poster.png) · [Soundtrack](assets/transfusion-intro-v2-soundtrack.wav)
 
 ## V2 sequence
 

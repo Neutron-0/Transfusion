@@ -1,5 +1,15 @@
 # Audio production notes
 
+## V3 score and sound design
+
+The [V3 mix](../assets/transfusion-intro-v3-soundtrack.wav) and its [music](../assets/film-audio-v3/music.wav) and [effects](../assets/film-audio-v3/effects.wav) stems are original, sample-free 48 kHz stereo synthesis. The [score source](../../scripts/film_score_v3.py) uses the existing synthesis primitives and adds a struck harmonic voice and low-frequency impacts. A 128 BPM clock carries a recurring 3+3+2 eighth-note accent pattern, varied against alternating bass and a pitched, descending response.
+
+The opening starts on an impact. The transformation raises the melodic register and adds a sweep. The comparison settles into a pulse. At 22.5 s the percussion thins and a descending accent marks failure. The reduction passage leaves room around the low pulse, then adds subdivisions before the repair at 31.875 s. The closing accent at 39.375 s decays into the end. A shared stereo-linked compression envelope and short cross-channel reflections keep the stems aligned.
+
+The timing and instrumentation are original decisions. The reference's tempo and instruments remain unverified by listening. The upstream [MIT license](https://github.com/anomalyco/blood/blob/dev/LICENSE) covers software and associated documentation. The [third-party notices](https://github.com/anomalyco/blood/blob/dev/THIRD-PARTY-NOTICES.md) identify no soundtrack grant, and the [repository](https://github.com/anomalyco/blood) supplies no separate music permission. No reference samples or effects were used.
+
+The V3 audio QA and listening checklist are in the [V3 review](review/transfusion-film-v3-qa.md).
+
 ## V2 score
 
 The [standalone V2 soundtrack](../assets/transfusion-intro-v2-soundtrack.wav) is original 48 kHz stereo PCM. The [score source](../../scripts/film_score_v2.py) synthesizes every note and effect without samples. [Music](../assets/film-audio-v2/music.wav) and [effects](../assets/film-audio-v2/effects.wav) retain the shared compression and gain envelope.
