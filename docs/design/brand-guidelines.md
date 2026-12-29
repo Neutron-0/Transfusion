@@ -1,5 +1,9 @@
 # Transfusion brand guidelines
 
+The [final visual identity](final-visual-identity.md) documents the V3.2
+film-led palette and current asset system. The original wordmark geometry
+remains approved.
+
 ## Identity
 
 The primary mark is an original outlined Roman-capital wordmark. The contrast between broad stems and fine serifs gives it a cinematic presence. The R leg, A crossbar, S curves and optical pair spacing were drawn for the word TRANSFUSION. The letter T is used alone only for small square surfaces.
@@ -28,7 +32,10 @@ The editable outlines and optical spacing live in [brand_lettering.py](../../scr
 | Fine rules on dark | #a63d40 |
 | Monochrome ink | #161114 |
 
-Use a flat light surface for technical documents and near-black for cinematic or social artwork. A restrained red halo and fine grain belong in film frames. Keep code pale and legible. Reserve bright red for focus and motion.
+Use the near-black field for technical graphics, cinematic and social artwork.
+Retain the light-surface wordmark for use on light backgrounds. A restrained
+red halo and fine grain belong in film frames. Keep code pale and legible.
+Reserve bright red for focus and motion.
 
 ## Placement
 

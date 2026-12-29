@@ -16,12 +16,11 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-202328?style=flat-square" alt="MIT license"></a>
 </p>
 
-<p align="center">
-  <picture>
-    <source media="(max-width: 600px)" srcset="docs/assets/hero-mobile.svg">
-    <img src="docs/assets/hero.svg" width="100%" alt="A Python expression and its generated Blood expression aligned for comparison">
-  </picture>
-</p>
+<a href="docs/assets/transfusion-intro-v3.2.mp4?raw=true">
+  <img src="docs/assets/transfusion-intro-v3.2-poster.png" width="100%" alt="Transfusion — Code in. Blood out. Watch the narrated introduction">
+</a>
+
+[Watch the 41s narrated film with sound](docs/assets/transfusion-intro-v3.2.mp4?raw=true) · [Animated preview](docs/assets/transfusion-intro-v3.2.webp) · [Final mix](docs/assets/audio/v3.2-final-mix.wav)
 
 [What is Blood?](#what-is-blood) · [Demo](#transfusion-demonstration) · [Install](#installation) · [Quick start](#quick-start) · [Benchmarks](#benchmarks) · [Docs](llms.txt)
 
@@ -64,14 +63,12 @@ The [verification path](docs/assets/hero-pipeline.svg) shows how the original an
 
 ## Transfusion demonstration
 
-<a href="docs/assets/transfusion-intro-v3.1.mp4?raw=true">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/transfusion-intro-v3.1-poster.png">
-    <img src="docs/assets/transfusion-intro-v3.1.webp" width="100%" alt="Transfusion introduction showing source, translation, verification, reduction and repair">
-  </picture>
-</a>
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/assets/hero-mobile.svg">
+  <img src="docs/assets/hero.svg" width="100%" alt="Captured Python source and generated Blood code">
+</picture>
 
-[Watch the 41s introduction with sound](docs/assets/transfusion-intro-v3.1.mp4?raw=true) · [Soundtrack WAV](docs/assets/transfusion-intro-v3.1-soundtrack.wav) · [Poster](docs/assets/transfusion-intro-v3.1-poster.png) · [Production guide](docs/demo-video.md) · [Fresh Blood VM evidence](docs/assets/film-v3-vm-evidence.json)
+[Production guide](docs/demo-video.md) · [Generated voice provenance](docs/design/transfusion-film-v3.2-voice-provenance.md) · [Film QA](docs/design/review/transfusion-film-v3.2-final-audio-qa.md) · [Blood VM evidence](docs/assets/film-v3-vm-evidence.json)
 
 The film follows a Python square function through translation, Blood VM execution, sampled comparison, a controlled defect, reduction and repair. Transfusion's reducer isolates input 1 from a failing input of 16. The [captured VM tests](docs/assets/film-v3-vm-evidence.json) record the results.
 
