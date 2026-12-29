@@ -1,0 +1,280 @@
+"""Compiler-backed Rust IR extraction (rustc_driver) and Blood lowering."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+from typing import Any
+
+from .core import Problem, require
+
+DEFAULT_SANDBOX_IMAGE = "tf-sandbox:latest"
+RUSTC_IR_RS = Path(__file__).resolve().parent / "rustc_ir.rs"
+_SCALARS = {"i32", "u32", "i64", "u64", "f64", "bool"}
+_INT_TYPES = {"i32", "u32", "i64", "u64"}
+_BIN_OPS = {"+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "&", "|", "^", "<<", ">>"}
+
+
+def _run_sandbox(work: Path, cmd: str, image: str = DEFAULT_SANDBOX_IMAGE, timeout: int = 90) -> subprocess.CompletedProcess[str]:
+    try:
+        proc = subprocess.run(
+            ["docker", "run", "--rm", "--network=none", "-v", f"{work.resolve()}:/work", "-w", "/work", image,
+             "sh", "-c", cmd],
+            capture_output=True, text=True, timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Problem(f"Docker sandbox unavailable: {exc}") from exc
+    return proc
+
+
+def extract_rust_ir(source_path: Path, *, image: str = DEFAULT_SANDBOX_IMAGE) -> dict[str, Any]:
+    """Run rustc_ir inside --network=none container to extract type-checked HIR JSON."""
+    source_path = source_path.resolve()
+    require(source_path.is_file(), f"source file not found: {source_path}")
+    with TemporaryDirectory(prefix="tf-rustc-ir-") as tmp:
+        work = Path(tmp)
+        shutil.copyfile(RUSTC_IR_RS, work / "rustc_ir.rs")
+        shutil.copyfile(source_path, work / "input.rs")
+        proc = _run_sandbox(
+            work,
+            'SYSROOT=$(rustc --print sysroot) && rustc rustc_ir.rs -o rustc_ir && '
+            'LD_LIBRARY_PATH="$SYSROOT/lib" ./rustc_ir input.rs --crate-type lib --edition 2021',
+            image=image,
+        )
+        require(proc.returncode == 0,
+                f"rustc_ir failed in sandbox: {(proc.stdout + proc.stderr).strip()}")
+        for line in reversed(proc.stdout.splitlines()):
+            line = line.strip()
+            if line.startswith("{"):
+                return json.loads(line)
+        raise Problem("rustc_ir produced no JSON output")
+
+
+def _check_ty(ty: str, known_types: set[str]) -> str:
+    if ty in _SCALARS or ty in known_types or ty == "()":
+        return ty
+    raise Problem(f"unsupported Rust type {ty}")
+
+
+def _lower_pat(pat: dict[str, Any], known_enums: dict[str, dict[str, Any]]) -> str:
+    kind = pat["kind"]
+    if kind == "bind":
+        return pat["name"]
+    if kind == "wild":
+        return "_"
+    if kind == "lit":
+        ty = pat["ty"]
+        val = pat["value"]
+        if ty in _INT_TYPES:
+            return f"{val}{ty}"
+        if ty == "bool":
+            return val
+        raise Problem(f"unsupported literal pattern type {ty}")
+    if kind == "tuple_struct":
+        # Path is like `Shape::Circle` -> `Shape.Circle`
+        path = pat["path"].replace("::", ".")
+        enum_name = path.split(".")[0]
+        if enum_name not in known_enums:
+            raise Problem(f"unsupported pattern enum {enum_name}")
+        inner = ", ".join(_lower_pat(p, known_enums) for p in pat["pats"])
+        return f"{path}({inner})"
+    if kind == "struct":
+        path = pat["path"].replace("::", ".")
+        enum_name = path.split(".")[0]
+        if enum_name not in known_enums:
+            raise Problem(f"unsupported pattern struct/enum {enum_name}")
+        fs = ", ".join(f"{f['name']}: {_lower_pat(f['pat'], known_enums)}" for f in pat["fields"])
+        return f"{path} {{ {fs} }}"
+    raise Problem(pat.get("reason") or f"unsupported pattern {kind}")
+
+
+def _lower_expr(
+    node: dict[str, Any],
+    known_types: set[str],
+    known_enums: dict[str, dict[str, Any]],
+    fn_map: dict[str, str],
+    allow_enums: bool,
+) -> str:
+    kind = node["kind"]
+    if kind == "unsupported":
+        raise Problem(node.get("reason", "unsupported Rust expression"))
+    if kind == "lit":
+        ty = _check_ty(node["ty"], known_types)
+        val = node["value"]
+        if ty in _INT_TYPES:
+            return f"{val}{ty}"
+        if ty == "f64":
+            return f"{float(val)}f64"
+        if ty == "bool":
+            return val
+        raise Problem(f"unsupported literal type {ty}")
+    if kind == "local":
+        return node["name"]
+    if kind == "ctor":
+        if not allow_enums:
+            raise Problem("unsupported Rust enum constructor")
+        return node["path"].replace("::", ".")
+    if kind == "path":
+        p = node["path"].replace("::", ".")
+        if p in fn_map:
+            return fn_map[p]
+        if allow_enums and "." in p and p.split(".")[0] in known_enums:
+            return p
+        raise Problem(f"unsupported path {node['path']}")
+    if kind == "unary":
+        op = node["op"]
+        if op not in ("-", "!"):
+            raise Problem(f"unsupported unary op {op}")
+        inner = _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums)
+        return f"({op}{inner})"
+    if kind == "bin":
+        op = node["op"]
+        if op not in _BIN_OPS:
+            raise Problem(f"unsupported binary op {op}")
+        left = _lower_expr(node["left"], known_types, known_enums, fn_map, allow_enums)
+        right = _lower_expr(node["right"], known_types, known_enums, fn_map, allow_enums)
+        return f"({left} {op} {right})"
+    if kind == "if":
+        cond = _lower_expr(node["cond"], known_types, known_enums, fn_map, allow_enums)
+        then_s = _lower_expr(node["then"], known_types, known_enums, fn_map, allow_enums)
+        if node["else"] is None:
+            return f"if {cond} {{ {then_s} }}"
+        else_s = _lower_expr(node["else"], known_types, known_enums, fn_map, allow_enums)
+        return f"if {cond} {{ {then_s} }} else {{ {else_s} }}"
+    if kind == "block":
+        lines = []
+        for st in node["stmts"]:
+            if st["kind"] == "let":
+                _check_ty(st["ty"], known_types)
+                init = _lower_expr(st["init"], known_types, known_enums, fn_map, allow_enums)
+                lines.append(f"let {st['name']}: {st['ty']} = {init}")
+            elif st["kind"] == "expr_stmt":
+                lines.append(_lower_expr(st["expr"], known_types, known_enums, fn_map, allow_enums))
+            else:
+                raise Problem("unsupported statement")
+        if node["tail"] is not None:
+            lines.append(_lower_expr(node["tail"], known_types, known_enums, fn_map, allow_enums))
+        if not lines:
+            return "()"
+        return "{\n    " + "\n    ".join(lines) + "\n}"
+    if kind == "struct_lit":
+        ty = _check_ty(node["ty"], known_types)
+        fs = ", ".join(
+            f"{f['name']}: {_lower_expr(f['expr'], known_types, known_enums, fn_map, allow_enums)}"
+            for f in node["fields"]
+        )
+        return f"{ty} {{ {fs} }}"
+    if kind == "field":
+        base = _lower_expr(node["base"], known_types, known_enums, fn_map, allow_enums)
+        return f"{base}.{node['field']}"
+    if kind == "call":
+        callee = _lower_expr(node["callee"], known_types, known_enums, fn_map, allow_enums)
+        args = ", ".join(
+            _lower_expr(a, known_types, known_enums, fn_map, allow_enums)
+            for a in node["args"]
+        )
+        return f"{callee}({args})"
+    if kind == "match":
+        if not allow_enums:
+            raise Problem("unsupported Rust match")
+        scrut = _lower_expr(node["scrut"], known_types, known_enums, fn_map, allow_enums)
+        arms = []
+        for arm in node["arms"]:
+            pat = _lower_pat(arm["pat"], known_enums)
+            if arm["body"] is None:
+                raise Problem("unsupported match guard")
+            body = _lower_expr(arm["body"], known_types, known_enums, fn_map, allow_enums)
+            arms.append(f"        {pat} => {body},")
+        return "match " + scrut + " {\n" + "\n".join(arms) + "\n    }"
+    raise Problem(f"unsupported expression kind {kind}")
+
+
+def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = False) -> dict[str, Any]:
+    """Lower compiler-extracted Rust IR to Blood source code + per-item status."""
+    known_structs: set[str] = set()
+    known_enums: dict[str, dict[str, Any]] = {}
+    blocked_items: list[dict[str, str]] = []
+    decls: list[str] = []
+
+    for st in ir.get("structs", []):
+        if st.get("blocked_reason"):
+            blocked_items.append({"kind": "struct", "name": st["name"], "reason": st["blocked_reason"]})
+            continue
+        try:
+            fields_src = []
+            for f in st["fields"]:
+                fty = _check_ty(f["ty"], known_structs)
+                vis = "pub " if f.get("public") else ""
+                fields_src.append(f"    {vis}{f['name']}: {fty}")
+            known_structs.add(st["name"])
+            vis = "pub " if st.get("public") else ""
+            decls.append("@derive(Copy, std.Eq, std.Show)\n" + f"{vis}struct {st['name']} {{\n" + "\n".join(fields_src) + "\n}")
+        except Problem as exc:
+            blocked_items.append({"kind": "struct", "name": st["name"], "reason": str(exc)})
+
+    if allow_enums:
+        for en in ir.get("enums", []):
+            if en.get("blocked_reason"):
+                blocked_items.append({"kind": "enum", "name": en["name"], "reason": en["blocked_reason"]})
+                continue
+            try:
+                vars_src = []
+                for v in en["variants"]:
+                    if v["kind"] == "unit":
+                        vars_src.append(f"    {v['name']}")
+                    elif v["kind"] == "tuple":
+                        ftys = ", ".join(_check_ty(f["ty"], known_structs) for f in v["fields"])
+                        vars_src.append(f"    {v['name']}({ftys})")
+                    else:
+                        fs = ", ".join(f"{f['name']}: {_check_ty(f['ty'], known_structs)}" for f in v["fields"])
+                        vars_src.append(f"    {v['name']} {{ {fs} }}")
+                known_enums[en["name"]] = en
+                vis = "pub " if en.get("public") else ""
+                decls.append("@derive(Copy, std.Eq)\n" + f"{vis}enum {en['name']} {{\n" + "\n".join(vars_src) + "\n}")
+            except Problem as exc:
+                blocked_items.append({"kind": "enum", "name": en["name"], "reason": str(exc)})
+    else:
+        for en in ir.get("enums", []):
+            blocked_items.append({"kind": "enum", "name": en["name"], "reason": "enums not enabled in this pass"})
+
+    known_types = known_structs | set(known_enums.keys())
+    fn_map = {fn["name"]: f"port_{fn['name']}" for fn in ir.get("functions", []) if not fn.get("blocked_reason")}
+    emitted_fns: dict[str, dict[str, Any]] = {}
+    fn_decls: list[str] = []
+
+    for fn in ir.get("functions", []):
+        name = fn["name"]
+        if fn.get("blocked_reason"):
+            blocked_items.append({"kind": "fn", "name": name, "reason": fn["blocked_reason"]})
+            continue
+        try:
+            params = []
+            for p in fn["params"]:
+                pty = _check_ty(p["ty"], known_types)
+                params.append((p["name"], pty))
+            ret = _check_ty(fn["result"], known_types)
+            body_src = _lower_expr(fn["body"], known_types, known_enums, fn_map, allow_enums)
+            if not body_src.startswith("{"):
+                body_src = "{\n    " + body_src + "\n}"
+            sig_params = ", ".join(f"{pn}: {pt}" for pn, pt in params)
+            symbol = f"port_{name}"
+            fn_decls.append(f"pub fn {symbol}({sig_params}) -> {ret} {body_src}")
+            emitted_fns[name] = {
+                "name": name,
+                "symbol": symbol,
+                "params": [pt for _, pt in params],
+                "result": ret,
+            }
+        except Problem as exc:
+            blocked_items.append({"kind": "fn", "name": name, "reason": str(exc)})
+
+    blood_code = "\n\n".join(decls + fn_decls) + "\n"
+    return {
+        "blood_code": blood_code,
+        "structs": sorted(known_structs),
+        "enums": sorted(known_enums.keys()),
+        "functions": emitted_fns,
+        "blocked": blocked_items,
+    }

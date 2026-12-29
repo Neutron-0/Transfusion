@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from .core import Problem, atomic, mkdir, require, wire
+from .rust_ir import extract_rust_ir, lower_rust_ir_to_blood
 from .translate import translate
 from .translate_cases import cases as generate_cases
 
@@ -171,6 +172,7 @@ def port_single_function(
     high: int = 1000,
     image: str = DEFAULT_SANDBOX_IMAGE,
     candidate_override: str | None = None,
+    allow_enums: bool = False,
 ) -> dict[str, Any]:
     """Port one pure Rust function deterministically, record original Rust outputs, and verify in sandbox."""
     source_path = source_path.resolve()
@@ -195,11 +197,64 @@ def port_single_function(
         return result
 
     if fn_info.get("reason") or not fn_info.get("symbol"):
+        # Fall back to compiler-backed rustc_driver IR for structs / enums / match.
+        try:
+            ir = extract_rust_ir(source_path, image=image)
+            lowered = lower_rust_ir_to_blood(ir, allow_enums=allow_enums)
+        except Problem as exc:
+            lowered = {"functions": {}, "blocked": [{"name": function_name, "reason": str(exc)}]}
+        if function_name in lowered["functions"]:
+            ir_fn = lowered["functions"][function_name]
+            ir_pkg = out_dir / "ir_port"
+            mkdir(ir_pkg)
+            atomic(ir_pkg / "package.blood",
+                   b'Package {\n    name: "port"\n    version: "0.1.0"\n}\n')
+            atomic(ir_pkg / "port.blood", lowered["blood_code"].encode("utf-8"))
+            param_types = ir_fn["params"]
+            result_type = ir_fn["result"]
+            if inputs is None:
+                batch, = generate_cases({function_name: {"params": param_types}}, count, seed, low, high)
+                inputs = batch["inputs"]
+            recorded = record_rust_cases(source_path, function_name, param_types, result_type, inputs, image=image)
+            ok, diag = _verify_blood_package(
+                ir_pkg, ir_fn["symbol"], param_types, result_type, recorded, image=image,
+            )
+            if ok:
+                result = {
+                    "function": function_name,
+                    "status": "verified",
+                    "method": "rustc_ir",
+                    "symbol": ir_fn["symbol"],
+                    "cases_passed": len(recorded),
+                    "oracle": "rustc",
+                    "structs": lowered["structs"],
+                    "enums": lowered["enums"],
+                    "package": str(ir_pkg),
+                    "not_covered": [
+                        f"inputs outside {len(recorded)} sampled edge and generated cases",
+                        "side effects, concurrency, or callers outside this single-function slice",
+                    ],
+                }
+            else:
+                result = {
+                    "function": function_name,
+                    "status": "blocked",
+                    "method": "rustc_ir",
+                    "reason": f"failed sandbox verification against Rust oracle: {diag}",
+                    "not_covered": ["failed sandbox verification"],
+                }
+            atomic(out_dir / "port_report.json", wire(result) + b"\n")
+            return result
+
+        ir_reason = next(
+            (b["reason"] for b in lowered["blocked"] if b["name"] == function_name),
+            fn_info.get("reason") or "unsupported by deterministic translator",
+        )
         result = {
             "function": function_name,
             "status": "blocked",
             "method": "translator",
-            "reason": fn_info.get("reason") or "unsupported by deterministic translator",
+            "reason": ir_reason,
             "not_covered": ["deterministic translator blocked"],
         }
         atomic(out_dir / "port_report.json", wire(result) + b"\n")

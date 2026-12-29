@@ -1,0 +1,315 @@
+#![feature(rustc_private)]
+extern crate rustc_ast;
+extern crate rustc_driver;
+extern crate rustc_hir;
+extern crate rustc_interface;
+extern crate rustc_middle;
+extern crate rustc_span;
+
+use rustc_ast as ast;
+use rustc_hir as hir;
+use rustc_middle::ty::{self, Ty, TyCtxt, TypeckResults};
+use std::env;
+
+fn esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn ty_str<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> String {
+    match ty.kind() {
+        ty::Int(i) => i.name_str().to_string(),
+        ty::Uint(u) => u.name_str().to_string(),
+        ty::Float(f) => f.name_str().to_string(),
+        ty::Bool => "bool".to_string(),
+        ty::Tuple(ts) if ts.is_empty() => "()".to_string(),
+        ty::Adt(adt, args) if args.is_empty() => {
+            tcx.item_name(adt.did()).to_string()
+        }
+        _ => format!("{}", ty),
+    }
+}
+
+fn pat_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, pat: &hir::Pat<'tcx>) -> String {
+    match pat.kind {
+        hir::PatKind::Binding(_, _, ident, None) => {
+            format!("{{\"kind\":\"bind\",\"name\":{}}}", esc(ident.name.as_str()))
+        }
+        hir::PatKind::Wild => "{\"kind\":\"wild\"}".to_string(),
+        hir::PatKind::TupleStruct(qpath, pats, dd) => {
+            if dd.as_opt_usize().is_some() {
+                return "{\"kind\":\"unsupported\",\"reason\":\".. in tuple struct pattern\"}".to_string();
+            }
+            let res = typeck.qpath_res(&qpath, pat.hir_id);
+            let name = match res {
+                hir::def::Res::Def(_, did) => tcx.def_path_str(did),
+                _ => "unknown".to_string(),
+            };
+            let items: Vec<String> = pats.iter().map(|p| pat_json(tcx, typeck, p)).collect();
+            format!("{{\"kind\":\"tuple_struct\",\"path\":{},\"pats\":[{}]}}", esc(&name), items.join(","))
+        }
+        hir::PatKind::Struct(qpath, fields, rest) => {
+            if rest.is_some() {
+                return "{\"kind\":\"unsupported\",\"reason\":\".. in struct pattern\"}".to_string();
+            }
+            let res = typeck.qpath_res(&qpath, pat.hir_id);
+            let name = match res {
+                hir::def::Res::Def(_, did) => tcx.def_path_str(did),
+                _ => "unknown".to_string(),
+            };
+            let fs: Vec<String> = fields.iter()
+                .map(|f| format!("{{\"name\":{},\"pat\":{}}}", esc(f.ident.name.as_str()), pat_json(tcx, typeck, f.pat)))
+                .collect();
+            format!("{{\"kind\":\"struct\",\"path\":{},\"fields\":[{}]}}", esc(&name), fs.join(","))
+        }
+        hir::PatKind::Expr(pat_expr) => {
+            match pat_expr.kind {
+                hir::PatExprKind::Lit { lit, negated } => {
+                    let val = match lit.node {
+                        ast::LitKind::Int(v, _) => format!("{}{}", if negated { "-" } else { "" }, v.get()),
+                        ast::LitKind::Bool(b) => if b { "true" } else { "false" }.to_string(),
+                        _ => return "{\"kind\":\"unsupported\",\"reason\":\"unsupported literal pattern\"}".to_string(),
+                    };
+                    let ty = ty_str(tcx, typeck.pat_ty(pat));
+                    format!("{{\"kind\":\"lit\",\"ty\":{},\"value\":{}}}", esc(&ty), esc(&val))
+                }
+                _ => "{\"kind\":\"unsupported\",\"reason\":\"unsupported pat expr\"}".to_string(),
+            }
+        }
+        _ => format!("{{\"kind\":\"unsupported\",\"reason\":{}}}", esc(&format!("unsupported pattern {:?}", pat.kind))),
+    }
+}
+
+fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::Expr<'tcx>) -> String {
+    let ty = ty_str(tcx, typeck.expr_ty(expr));
+    match expr.kind {
+        hir::ExprKind::Lit(lit) => {
+            let val = match lit.node {
+                ast::LitKind::Int(v, _) => v.get().to_string(),
+                ast::LitKind::Bool(b) => if b { "true" } else { "false" }.to_string(),
+                ast::LitKind::Float(sym, _) => sym.as_str().to_string(),
+                _ => return format!("{{\"kind\":\"unsupported\",\"reason\":\"unsupported literal\"}}"),
+            };
+            format!("{{\"kind\":\"lit\",\"ty\":{},\"value\":{}}}", esc(&ty), esc(&val))
+        }
+        hir::ExprKind::Path(qpath) => {
+            let res = typeck.qpath_res(&qpath, expr.hir_id);
+            match res {
+                hir::def::Res::Local(hir_id) => {
+                    let name = tcx.hir_name(hir_id);
+                    format!("{{\"kind\":\"local\",\"name\":{},\"ty\":{}}}", esc(name.as_str()), esc(&ty))
+                }
+                hir::def::Res::Def(hir::def::DefKind::Ctor(..), did) => {
+                    let parent = tcx.parent(did);
+                    let path = tcx.def_path_str(parent);
+                    format!("{{\"kind\":\"ctor\",\"path\":{},\"ty\":{}}}", esc(&path), esc(&ty))
+                }
+                hir::def::Res::Def(_, did) => {
+                    let path = tcx.def_path_str(did);
+                    format!("{{\"kind\":\"path\",\"path\":{},\"ty\":{}}}", esc(&path), esc(&ty))
+                }
+                _ => format!("{{\"kind\":\"unsupported\",\"reason\":\"unresolved path\"}}"),
+            }
+        }
+        hir::ExprKind::Binary(op, l, r) => {
+            format!(
+                "{{\"kind\":\"bin\",\"op\":{},\"ty\":{},\"left\":{},\"right\":{}}}",
+                esc(op.node.as_str()),
+                esc(&ty),
+                expr_json(tcx, typeck, l),
+                expr_json(tcx, typeck, r),
+            )
+        }
+        hir::ExprKind::Unary(op, inner) => {
+            let op_s = match op {
+                hir::UnOp::Neg => "-",
+                hir::UnOp::Not => "!",
+                hir::UnOp::Deref => "*",
+            };
+            format!("{{\"kind\":\"unary\",\"op\":{},\"ty\":{},\"expr\":{}}}",
+                    esc(op_s), esc(&ty), expr_json(tcx, typeck, inner))
+        }
+        hir::ExprKind::If(cond, then_e, else_e) => {
+            let else_s = match else_e {
+                Some(e) => expr_json(tcx, typeck, e),
+                None => "null".to_string(),
+            };
+            format!("{{\"kind\":\"if\",\"ty\":{},\"cond\":{},\"then\":{},\"else\":{}}}",
+                    esc(&ty), expr_json(tcx, typeck, cond), expr_json(tcx, typeck, then_e), else_s)
+        }
+        hir::ExprKind::Block(blk, _) => {
+            let mut stmts = Vec::new();
+            for st in blk.stmts {
+                match st.kind {
+                    hir::StmtKind::Let(loc) => {
+                        let name = match loc.pat.kind {
+                            hir::PatKind::Binding(_, _, ident, None) => ident.name.as_str().to_string(),
+                            _ => return "{\"kind\":\"unsupported\",\"reason\":\"unsupported let pattern\"}".to_string(),
+                        };
+                        let init = match loc.init {
+                            Some(e) => expr_json(tcx, typeck, e),
+                            None => return "{\"kind\":\"unsupported\",\"reason\":\"uninitialized let\"}".to_string(),
+                        };
+                        let lty = ty_str(tcx, typeck.pat_ty(loc.pat));
+                        stmts.push(format!("{{\"kind\":\"let\",\"name\":{},\"ty\":{},\"init\":{}}}",
+                                           esc(&name), esc(&lty), init));
+                    }
+                    hir::StmtKind::Expr(e) | hir::StmtKind::Semi(e) => {
+                        stmts.push(format!("{{\"kind\":\"expr_stmt\",\"expr\":{}}}", expr_json(tcx, typeck, e)));
+                    }
+                    _ => return "{\"kind\":\"unsupported\",\"reason\":\"unsupported statement\"}".to_string(),
+                }
+            }
+            let tail = match blk.expr {
+                Some(e) => expr_json(tcx, typeck, e),
+                None => "null".to_string(),
+            };
+            format!("{{\"kind\":\"block\",\"ty\":{},\"stmts\":[{}],\"tail\":{}}}",
+                    esc(&ty), stmts.join(","), tail)
+        }
+        hir::ExprKind::Struct(qpath, fields, base) => {
+            if !matches!(base, hir::StructTailExpr::None) {
+                return "{\"kind\":\"unsupported\",\"reason\":\"struct update syntax ..base\"}".to_string();
+            }
+            let res = typeck.qpath_res(qpath, expr.hir_id);
+            let path = match res {
+                hir::def::Res::Def(_, did) => tcx.def_path_str(did),
+                _ => ty.clone(),
+            };
+            let fs: Vec<String> = fields.iter()
+                .map(|f| format!("{{\"name\":{},\"expr\":{}}}", esc(f.ident.name.as_str()), expr_json(tcx, typeck, f.expr)))
+                .collect();
+            format!("{{\"kind\":\"struct_lit\",\"path\":{},\"ty\":{},\"fields\":[{}]}}",
+                    esc(&path), esc(&ty), fs.join(","))
+        }
+        hir::ExprKind::Field(base, ident) => {
+            format!("{{\"kind\":\"field\",\"base\":{},\"field\":{},\"ty\":{}}}",
+                    expr_json(tcx, typeck, base), esc(ident.name.as_str()), esc(&ty))
+        }
+        hir::ExprKind::Call(callee, args) => {
+            let a_json: Vec<String> = args.iter().map(|a| expr_json(tcx, typeck, a)).collect();
+            format!("{{\"kind\":\"call\",\"callee\":{},\"ty\":{},\"args\":[{}]}}",
+                    expr_json(tcx, typeck, callee), esc(&ty), a_json.join(","))
+        }
+        hir::ExprKind::Match(scrut, arms, _) => {
+            let arms_json: Vec<String> = arms.iter().map(|arm| {
+                if arm.guard.is_some() {
+                    return "{\"pat\":{\"kind\":\"unsupported\",\"reason\":\"match guard\"},\"body\":null}".to_string();
+                }
+                format!("{{\"pat\":{},\"body\":{}}}", pat_json(tcx, typeck, arm.pat), expr_json(tcx, typeck, arm.body))
+            }).collect();
+            format!("{{\"kind\":\"match\",\"ty\":{},\"scrut\":{},\"arms\":[{}]}}",
+                    esc(&ty), expr_json(tcx, typeck, scrut), arms_json.join(","))
+        }
+        _ => format!("{{\"kind\":\"unsupported\",\"reason\":{}}}", esc(&format!("unsupported expr {:?}", expr.kind))),
+    }
+}
+
+struct Extract;
+
+impl rustc_driver::Callbacks for Extract {
+    fn after_analysis<'tcx>(
+        &mut self,
+        _compiler: &rustc_interface::interface::Compiler,
+        tcx: TyCtxt<'tcx>,
+    ) -> rustc_driver::Compilation {
+        let mut structs = Vec::new();
+        let mut enums = Vec::new();
+        let mut functions = Vec::new();
+
+        for id in tcx.hir_free_items() {
+            let item = tcx.hir_item(id);
+            let def_id = item.owner_id.def_id;
+            match item.kind {
+                hir::ItemKind::Struct(_, generics, _) => {
+                    let name = tcx.item_name(def_id.to_def_id()).to_string();
+                    let public = tcx.visibility(def_id).is_public();
+                    if !generics.params.is_empty() {
+                        structs.push(format!("{{\"name\":{},\"public\":{},\"blocked_reason\":\"generic struct\"}}",
+                                             esc(&name), public));
+                        continue;
+                    }
+                    let adt = tcx.adt_def(def_id);
+                    let variant = adt.non_enum_variant();
+                    let fs: Vec<String> = variant.fields.iter()
+                        .map(|f| format!("{{\"name\":{},\"ty\":{},\"public\":{}}}",
+                                         esc(f.name.as_str()), esc(&ty_str(tcx, tcx.type_of(f.did).skip_binder())),
+                                         tcx.visibility(f.did).is_public()))
+                        .collect();
+                    structs.push(format!("{{\"name\":{},\"public\":{},\"fields\":[{}],\"blocked_reason\":null}}",
+                                         esc(&name), public, fs.join(",")));
+                }
+                hir::ItemKind::Enum(_, generics, _) => {
+                    let name = tcx.item_name(def_id.to_def_id()).to_string();
+                    let public = tcx.visibility(def_id).is_public();
+                    if !generics.params.is_empty() {
+                        enums.push(format!("{{\"name\":{},\"public\":{},\"blocked_reason\":\"generic enum\"}}",
+                                           esc(&name), public));
+                        continue;
+                    }
+                    let adt = tcx.adt_def(def_id);
+                    let vs: Vec<String> = adt.variants().iter().map(|v| {
+                        let kind = match v.ctor_kind() {
+                            Some(hir::def::CtorKind::Const) => "unit",
+                            Some(hir::def::CtorKind::Fn) => "tuple",
+                            None => "struct",
+                        };
+                        let fs: Vec<String> = v.fields.iter()
+                            .map(|f| format!("{{\"name\":{},\"ty\":{}}}",
+                                             esc(f.name.as_str()), esc(&ty_str(tcx, tcx.type_of(f.did).skip_binder()))))
+                            .collect();
+                        format!("{{\"name\":{},\"kind\":{},\"fields\":[{}]}}", esc(v.name.as_str()), esc(kind), fs.join(","))
+                    }).collect();
+                    enums.push(format!("{{\"name\":{},\"public\":{},\"variants\":[{}],\"blocked_reason\":null}}",
+                                       esc(&name), public, vs.join(",")));
+                }
+                hir::ItemKind::Fn { sig: _, generics, body: body_id, .. } => {
+                    let name = tcx.item_name(def_id.to_def_id()).to_string();
+                    let public = tcx.visibility(def_id).is_public();
+                    if !generics.params.is_empty() {
+                        functions.push(format!("{{\"name\":{},\"public\":{},\"blocked_reason\":\"generic function\"}}",
+                                               esc(&name), public));
+                        continue;
+                    }
+                    let fn_sig = tcx.fn_sig(def_id).skip_binder().skip_binder();
+                    let typeck = tcx.typeck(def_id);
+                    let body = tcx.hir_body(body_id);
+                    let params: Vec<String> = body.params.iter().zip(fn_sig.inputs().iter()).map(|(p, t)| {
+                        let pname = match p.pat.kind {
+                            hir::PatKind::Binding(_, _, ident, None) => ident.name.as_str().to_string(),
+                            _ => "_".to_string(),
+                        };
+                        format!("{{\"name\":{},\"ty\":{}}}", esc(&pname), esc(&ty_str(tcx, *t)))
+                    }).collect();
+                    let ret = ty_str(tcx, fn_sig.output());
+                    let body_json = expr_json(tcx, typeck, body.value);
+                    functions.push(format!(
+                        "{{\"name\":{},\"public\":{},\"params\":[{}],\"result\":{},\"body\":{},\"blocked_reason\":null}}",
+                        esc(&name), public, params.join(","), esc(&ret), body_json
+                    ));
+                }
+                _ => {}
+            }
+        }
+        println!("{{\"structs\":[{}],\"enums\":[{}],\"functions\":[{}]}}",
+                 structs.join(","), enums.join(","), functions.join(","));
+        rustc_driver::Compilation::Stop
+    }
+}
+
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    rustc_driver::compiler_entrypoint(&args, &mut Extract);
+}
