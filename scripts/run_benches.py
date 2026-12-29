@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-command honest Rust-vs-Blood benchmark & crate verification runner.
+"""One-command honest Rust-vs-Blood microbenchmark & crate verification runner.
 
 Runs all compilation, verification, and timing inside --network=none Docker
 (tf-sandbox:latest). Never hand-edits generated Blood or benchmark numbers.
@@ -10,7 +10,6 @@ import argparse
 import json
 from pathlib import Path
 import re
-import shutil
 import statistics
 import subprocess
 import sys
@@ -53,25 +52,18 @@ int main(int argc, char **argv) {
 }
 """
 
+RUST_FLAGS = "-C opt-level=3 -C overflow-checks=yes"
+BLOOD_FLAGS = "--release --opt 3"
+STRIP_FLAGS = "--strip-all"
+
 BENCHMARKS = [
-    ("gcd", "bench_gcd", [1, 10, 100], 50000),
-    ("collatz", "bench_collatz", [1, 10, 100], 50000),
-    ("prime_count", "bench_prime_count", [1, 10, 100], 40000),
-    ("fixed_point", "bench_fixed_point", [1, 10, 100], 500000),
-    ("struct_sim", "bench_struct_sim", [1, 10, 100], 500000),
-    ("enum_fsm", "bench_enum_fsm", [1, 10, 100], 500000),
+    ("gcd", "bench_gcd", [1, 10, 100], 55_000_000),
+    ("collatz", "bench_collatz", [1, 10, 100], 4_000_000),
+    ("prime_count", "bench_prime_count", [1, 10, 100], 4_200_000),
+    ("fixed_point", "bench_fixed_point", [1, 10, 100], 270_000_000),
+    ("struct_sim", "bench_struct_sim", [1, 10, 100], 750_000_000),
+    ("enum_fsm", "bench_enum_fsm", [1, 10, 100], 1_050_000_000),
 ]
-
-
-def _versions() -> dict[str, str]:
-    proc = _run_sandbox_simple("rustc --version && blood --version && clang --version | head -n 1")
-    lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
-    return {
-        "sandbox_image": DEFAULT_SANDBOX_IMAGE,
-        "rustc": lines[0] if len(lines) > 0 else "unknown",
-        "blood": lines[1] if len(lines) > 1 else "unknown",
-        "clang": lines[2] if len(lines) > 2 else "unknown",
-    }
 
 
 def _run_sandbox_simple(cmd: str) -> subprocess.CompletedProcess[str]:
@@ -79,6 +71,25 @@ def _run_sandbox_simple(cmd: str) -> subprocess.CompletedProcess[str]:
         ["docker", "run", "--rm", "--network=none", DEFAULT_SANDBOX_IMAGE, "sh", "-c", cmd],
         capture_output=True, text=True, timeout=60,
     )
+
+
+def _env_info() -> dict[str, str]:
+    proc = _run_sandbox_simple(
+        'rustc --version && blood --version && clang --version | head -n 1 && '
+        'lscpu | grep -m1 "Model name:" | sed "s/Model name:[[:space:]]*//" && nproc'
+    )
+    lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+    return {
+        "sandbox_image": DEFAULT_SANDBOX_IMAGE,
+        "rustc": lines[0] if len(lines) > 0 else "unknown",
+        "blood": lines[1] if len(lines) > 1 else "unknown",
+        "clang": lines[2] if len(lines) > 2 else "unknown",
+        "cpu_model": lines[3] if len(lines) > 3 else "unknown",
+        "cpus": lines[4] if len(lines) > 4 else "unknown",
+        "rust_flags": RUST_FLAGS,
+        "blood_flags": BLOOD_FLAGS,
+        "strip_flags": STRIP_FLAGS,
+    }
 
 
 def _rust_driver(src_text: str, entry_fn: str) -> str:
@@ -106,12 +117,118 @@ def _blood_driver(blood_code: str, entry_symbol: str) -> str:
     )
 
 
+def _stats(samples: list[float]) -> dict:
+    qs = statistics.quantiles(samples, n=4, method="inclusive")
+    q1, med, q3 = qs[0], qs[1], qs[2]
+    return {
+        "median_ms": round(med, 3),
+        "q1_ms": round(q1, 3),
+        "q3_ms": round(q3, 3),
+        "iqr_ms": round(q3 - q1, 3),
+    }
+
+
+def _verdict(r: dict, b: dict) -> str:
+    # Call it a tie if IQRs overlap or median difference is within run-to-run noise.
+    overlap = max(r["q1_ms"], b["q1_ms"]) <= min(r["q3_ms"], b["q3_ms"])
+    within_iqr = abs(r["median_ms"] - b["median_ms"]) <= max(r["iqr_ms"], b["iqr_ms"])
+    if overlap or within_iqr:
+        return "tie"
+    return "blood_faster" if b["median_ms"] < r["median_ms"] else "blood_slower"
+
+
+def _measure_pair(work: Path, arg: str, warmups: int, runs: int, timeout: int = 300) -> dict:
+    def run_pass(tag: str) -> tuple[list[float], list[int], list[float], list[int]]:
+        lines = [
+            f"for i in $(seq 1 {warmups}); do ./rust_bin {arg} >/dev/null; ./blood_bin {arg} >/dev/null; done",
+            f": > rust_{tag}.txt; : > blood_{tag}.txt",
+            f"for i in $(seq 1 {runs}); do",
+            f"  if [ $((i % 2)) -eq 0 ]; then",
+            f"    ./timer ./rust_bin {arg} | tail -n 1 >> rust_{tag}.txt",
+            f"    ./timer ./blood_bin {arg} | tail -n 1 >> blood_{tag}.txt",
+            f"  else",
+            f"    ./timer ./blood_bin {arg} | tail -n 1 >> blood_{tag}.txt",
+            f"    ./timer ./rust_bin {arg} | tail -n 1 >> rust_{tag}.txt",
+            f"  fi",
+            "done",
+        ]
+        tproc = _run_in_sandbox(work, "\n".join(lines), timeout=timeout)
+        if tproc.returncode != 0:
+            raise RuntimeError(f"timing {tag} failed: {tproc.stderr}")
+
+        def parse(p: Path) -> tuple[list[float], list[int]]:
+            ms, rss = [], []
+            for ln in p.read_text().splitlines():
+                parts = ln.strip().split()
+                if len(parts) == 3:
+                    ms.append(int(parts[0]) / 1e6)
+                    rss.append(int(parts[1]))
+            return ms, rss
+
+        return (*parse(work / f"rust_{tag}.txt"), *parse(work / f"blood_{tag}.txt"))
+
+    r1, rr1, b1, br1 = run_pass("p1")
+    r2, rr2, b2, br2 = run_pass("p2")
+    r_all, b_all = r1 + r2, b1 + b2
+    rs, bs = _stats(r_all), _stats(b_all)
+    rs1, bs1 = _stats(r1), _stats(b1)
+    rs2, bs2 = _stats(r2), _stats(b2)
+    return {
+        "runs_per_pass": runs,
+        "passes": 2,
+        "warmups": warmups,
+        "rust": rs,
+        "blood": bs,
+        "pass1": {"rust_median_ms": rs1["median_ms"], "rust_iqr_ms": rs1["iqr_ms"],
+                  "blood_median_ms": bs1["median_ms"], "blood_iqr_ms": bs1["iqr_ms"],
+                  "verdict": _verdict(rs1, bs1)},
+        "pass2": {"rust_median_ms": rs2["median_ms"], "rust_iqr_ms": rs2["iqr_ms"],
+                  "blood_median_ms": bs2["median_ms"], "blood_iqr_ms": bs2["iqr_ms"],
+                  "verdict": _verdict(rs2, bs2)},
+        "rust_peak_rss_kb": max(rr1 + rr2),
+        "blood_peak_rss_kb": max(br1 + br2),
+        "ratio_rust_over_blood": round(rs["median_ms"] / bs["median_ms"], 3) if bs["median_ms"] > 0 else 0.0,
+        "verdict": _verdict(rs, bs),
+    }
+
+
+def run_empty_benchmark(warmups: int, runs: int) -> dict:
+    with TemporaryDirectory(prefix="tf-bench-empty-") as tmp:
+        work = Path(tmp)
+        (work / "timer.c").write_text(TIMER_C, encoding="utf-8")
+        (work / "rust_drv.rs").write_text("fn main() {}\n", encoding="utf-8")
+        bdir = work / "bpkg"
+        (bdir / "src").mkdir(parents=True)
+        (bdir / "package.blood").write_text('Package {\n    name: "empty"\n    version: "0.1.0"\n}\n', encoding="utf-8")
+        (bdir / "src" / "main.blood").write_text("pub fn main() {}\n", encoding="utf-8")
+        comp_cmd = (
+            "cc -O2 timer.c -o timer && "
+            f"./timer rustc {RUST_FLAGS} rust_drv.rs -o rust_bin >rust_t.txt && "
+            f"cd bpkg && ../timer blood build main {BLOOD_FLAGS} -o ../blood_bin >../blood_t.txt && "
+            f"cd .. && strip {STRIP_FLAGS} rust_bin && strip {STRIP_FLAGS} blood_bin"
+        )
+        cproc = _run_in_sandbox(work, comp_cmd, timeout=180)
+        if cproc.returncode != 0:
+            return {"name": "empty", "status": "failed", "reason": cproc.stderr}
+        m = _measure_pair(work, "", warmups, runs)
+        return {
+            "name": "empty",
+            "status": "verified",
+            "n": 0,
+            "translation_ms": 0.0,
+            "rust_compile_ms": round(int((work / "rust_t.txt").read_text().splitlines()[-1].split()[0]) / 1e6, 2),
+            "blood_compile_ms": round(int((work / "blood_t.txt").read_text().splitlines()[-1].split()[0]) / 1e6, 2),
+            "rust_bin_bytes": (work / "rust_bin").stat().st_size,
+            "blood_bin_bytes": (work / "blood_bin").stat().st_size,
+            **m,
+        }
+
+
 def run_one_benchmark(name: str, entry_fn: str, check_ns: list[int], bench_n: int,
                       warmups: int, runs: int) -> dict:
     src_path = ROOT / "benches" / f"{name}.rs"
     src_text = src_path.read_text(encoding="utf-8")
 
-    # 1. Translate with timing (no hand-editing).
     t0 = perf_counter_ns()
     try:
         ir = extract_rust_ir(src_path)
@@ -135,27 +252,22 @@ def run_one_benchmark(name: str, entry_fn: str, check_ns: list[int], bench_n: in
         (bdir / "package.blood").write_text('Package {\n    name: "bench"\n    version: "0.1.0"\n}\n', encoding="utf-8")
         (bdir / "src" / "main.blood").write_text(_blood_driver(lowered["blood_code"], entry_sym), encoding="utf-8")
 
-        # 2. Compile timer + Rust release + Blood release inside --network=none container.
         comp_cmd = (
             "cc -O2 timer.c -o timer && "
-            "./timer rustc -C opt-level=3 -C overflow-checks=yes rust_drv.rs -o rust_bin >rust_t.txt && "
-            "cd bpkg && ../timer blood build main --release --opt 3 -o ../blood_bin >../blood_t.txt"
+            f"./timer rustc {RUST_FLAGS} rust_drv.rs -o rust_bin >rust_t.txt && "
+            f"cd bpkg && ../timer blood build main {BLOOD_FLAGS} -o ../blood_bin >../blood_t.txt && "
+            f"cd .. && strip {STRIP_FLAGS} rust_bin && strip {STRIP_FLAGS} blood_bin"
         )
         cproc = _run_in_sandbox(work, comp_cmd, timeout=180)
         if cproc.returncode != 0:
-            return {
-                "name": name,
-                "status": "failed",
-                "translation_ms": round(translation_ms, 2),
-                "reason": f"compile failed: {(cproc.stdout + cproc.stderr).strip()[-600:]}",
-            }
+            return {"name": name, "status": "failed", "translation_ms": round(translation_ms, 2),
+                    "reason": f"compile failed: {(cproc.stdout + cproc.stderr).strip()[-600:]}"}
 
         rust_compile_ms = int((work / "rust_t.txt").read_text().splitlines()[-1].split()[0]) / 1e6
         blood_compile_ms = int((work / "blood_t.txt").read_text().splitlines()[-1].split()[0]) / 1e6
         rust_bin_bytes = (work / "rust_bin").stat().st_size
         blood_bin_bytes = (work / "blood_bin").stat().st_size
 
-        # 3. Verify outputs match before timing.
         for n in [*check_ns, bench_n]:
             vproc = _run_in_sandbox(work, f"./rust_bin {n} && ./blood_bin {n}")
             if vproc.returncode != 0:
@@ -164,68 +276,22 @@ def run_one_benchmark(name: str, entry_fn: str, check_ns: list[int], bench_n: in
             if len(outs) != 2 or outs[0] != outs[1]:
                 return {"name": name, "status": "failed", "reason": f"output mismatch at N={n}: {outs}"}
 
-        # 4. Warmups + alternating timed runs in a single sandbox invocation.
-        lines = [
-            f"for i in $(seq 1 {warmups}); do ./rust_bin {bench_n} >/dev/null; ./blood_bin {bench_n} >/dev/null; done",
-            ": > rust_samples.txt; : > blood_samples.txt",
-            f"for i in $(seq 1 {runs}); do",
-            f"  if [ $((i % 2)) -eq 0 ]; then",
-            f"    ./timer ./rust_bin {bench_n} | tail -n 1 >> rust_samples.txt",
-            f"    ./timer ./blood_bin {bench_n} | tail -n 1 >> blood_samples.txt",
-            f"  else",
-            f"    ./timer ./blood_bin {bench_n} | tail -n 1 >> blood_samples.txt",
-            f"    ./timer ./rust_bin {bench_n} | tail -n 1 >> rust_samples.txt",
-            f"  fi",
-            "done",
-        ]
-        # Note: `./timer ./rust_bin N` prints stdout of child then `ns rss code` on last line.
-        tproc = _run_in_sandbox(work, "\n".join(lines), timeout=180)
-        if tproc.returncode != 0:
-            return {"name": name, "status": "failed", "reason": f"timing failed: {tproc.stderr}"}
-
-        def parse_samples(path: Path) -> tuple[list[float], list[int]]:
-            ms, rss = [], []
-            for ln in path.read_text().splitlines():
-                parts = ln.strip().split()
-                if len(parts) == 3:
-                    ms.append(int(parts[0]) / 1e6)
-                    rss.append(int(parts[1]))
-            return ms, rss
-
-        r_ms, r_rss = parse_samples(work / "rust_samples.txt")
-        b_ms, b_rss = parse_samples(work / "blood_samples.txt")
-        r_med = statistics.median(r_ms)
-        b_med = statistics.median(b_ms)
+        m = _measure_pair(work, str(bench_n), warmups, runs, timeout=300)
         return {
             "name": name,
             "status": "verified",
             "n": bench_n,
-            "runs": len(r_ms),
-            "warmups": warmups,
             "translation_ms": round(translation_ms, 2),
             "rust_compile_ms": round(rust_compile_ms, 2),
             "blood_compile_ms": round(blood_compile_ms, 2),
             "rust_bin_bytes": rust_bin_bytes,
             "blood_bin_bytes": blood_bin_bytes,
-            "rust_median_ms": round(r_med, 3),
-            "rust_spread_ms": [round(min(r_ms), 3), round(max(r_ms), 3)],
-            "blood_median_ms": round(b_med, 3),
-            "blood_spread_ms": [round(min(b_ms), 3), round(max(b_ms), 3)],
-            "rust_peak_rss_kb": max(r_rss),
-            "blood_peak_rss_kb": max(b_rss),
-            "speedup_rust_over_blood": round(r_med / b_med, 3) if b_med > 0 else 0.0,
+            **m,
         }
 
 
-def _count_prod_fns(repo_root: Path) -> int:
-    from rewind_benchmark import count_rewind_functions
-    prod, _ = count_rewind_functions(repo_root)
-    return prod
-
-
 def _crate_summary() -> list[dict]:
-    from rewind_benchmark import main as _unused  # ensure importable
-    # Run rewind_benchmark.py logic or count prod functions for rewind + 3 pinned crates on disk.
+    from rewind_benchmark import count_rewind_functions
     crates = [
         ("Neutron-0/rewind", ROOT.parent / "rewind"),
         ("Neutron-0/Rustrict", Path(r"C:\vault\Rustrict")),
@@ -239,10 +305,9 @@ def _crate_summary() -> list[dict]:
         git_root = path if (path / ".git").exists() else path.parent
         sha = subprocess.run(["git", "-C", str(git_root), "rev-parse", "--short", "HEAD"],
                              capture_output=True, text=True).stdout.strip()
-        total = _count_prod_fns(path)
+        total, _ = count_rewind_functions(path)
         verified = 0
         if "rewind" in label:
-            # Run rewind_benchmark.py to get live verified count.
             proc = subprocess.run([sys.executable, str(ROOT / "scripts" / "rewind_benchmark.py"),
                                    "--rewind", str(path)], capture_output=True, text=True)
             m = re.search(r"Verified rewind functions:\s*(\d+)/(\d+)", proc.stdout)
@@ -253,26 +318,30 @@ def _crate_summary() -> list[dict]:
 
 
 def write_draft_md(data: dict) -> None:
-    v = data["versions"]
+    e = data["env"]
     lines = [
-        "# Benchmark Draft (Generated — Do Not Edit by Hand)",
+        "# Microbenchmarks Draft (Generated — Do Not Edit by Hand)",
         "",
-        f"Environment: `{v['sandbox_image']}` (`--network=none`) · `{v['rustc']}` (`-C opt-level=3 -C overflow-checks=yes`) vs `{v['blood']}` (`--release --opt 3`) · `{v['clang']}`.",
+        f"> **Microbenchmarks** inside `{e['sandbox_image']}` (`--network=none`). CPU: `{e['cpu_model']}` ({e['cpus']} vCPUs).",
+        f"> Rust: `{e['rustc']}` (`{e['rust_flags']}`) + `strip {e['strip_flags']}`.",
+        f"> Blood: `{e['blood']}` (`{e['blood_flags']}`) + `{e['clang']}` + `strip {e['strip_flags']}`.",
+        f"> Protocol: `3` warmups + `2 × 20` alternating runs per benchmark (`40` timed runs each). Differences within IQR noise are marked `tie`.",
         "",
-        "| Benchmark | N | Rust median (spread) | Blood median (spread) | Ratio (Rust/Blood) | Peak RSS Rust / Blood | Binary Rust / Blood | Compile Rust / Blood | Translate |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Microbenchmark | N | Rust median (IQR) | Blood median (IQR) | Ratio (Rust/Blood) | Verdict | Peak RSS (R / B) | Stripped Bin (R / B) | Compile (R / B) | Translate |",
+        "| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |",
     ]
     for row in data["benchmarks"]:
         if row["status"] != "verified":
-            lines.append(f"| {row['name']} | — | FAILED | FAILED | — | — | — | — | {row.get('translation_ms', '—')} ms ({row['reason']}) |")
+            lines.append(f"| {row['name']} | — | FAILED | FAILED | — | failed | — | — | — | {row.get('translation_ms', '—')} ms ({row['reason']}) |")
             continue
-        r_sp = f"{row['rust_median_ms']:.2f} ms ({row['rust_spread_ms'][0]:.2f}–{row['rust_spread_ms'][1]:.2f})"
-        b_sp = f"{row['blood_median_ms']:.2f} ms ({row['blood_spread_ms'][0]:.2f}–{row['blood_spread_ms'][1]:.2f})"
-        ratio = f"{row['speedup_rust_over_blood']:.2f}×"
+        r, b = row["rust"], row["blood"]
+        r_s = f"{r['median_ms']:.2f} ms ({r['iqr_ms']:.2f})"
+        b_s = f"{b['median_ms']:.2f} ms ({b['iqr_ms']:.2f})"
+        ratio = f"{row['ratio_rust_over_blood']:.2f}×"
         rss = f"{row['rust_peak_rss_kb']} / {row['blood_peak_rss_kb']} KiB"
         sz = f"{row['rust_bin_bytes'] // 1024} / {row['blood_bin_bytes'] // 1024} KiB"
         comp = f"{row['rust_compile_ms']:.0f} / {row['blood_compile_ms']:.0f} ms"
-        lines.append(f"| {row['name']} | {row['n']:,} | {r_sp} | {b_sp} | {ratio} | {rss} | {sz} | {comp} | {row['translation_ms']:.0f} ms |")
+        lines.append(f"| {row['name']} | {row['n']:,} | {r_s} | {b_s} | {ratio} | {row['verdict']} | {rss} | {sz} | {comp} | {row['translation_ms']:.0f} ms |")
 
     lines += [
         "",
@@ -290,13 +359,14 @@ def write_draft_md(data: dict) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--warmups", type=int, default=3)
-    parser.add_argument("--runs", type=int, default=12)
+    parser.add_argument("--runs", type=int, default=20)
     args = parser.parse_args()
 
-    versions = _versions()
-    benches = [run_one_benchmark(n, fn, checks, bn, args.warmups, args.runs) for n, fn, checks, bn in BENCHMARKS]
+    env = _env_info()
+    benches = [run_empty_benchmark(args.warmups, args.runs)]
+    benches.extend(run_one_benchmark(n, fn, checks, bn, args.warmups, args.runs) for n, fn, checks, bn in BENCHMARKS)
     crates = _crate_summary()
-    data = {"versions": versions, "benchmarks": benches, "crates": crates}
+    data = {"env": env, "benchmarks": benches, "crates": crates}
     (ROOT / "benches" / "results.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     write_draft_md(data)
     print(json.dumps(data, indent=2))

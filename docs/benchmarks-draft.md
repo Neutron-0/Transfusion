@@ -1,15 +1,19 @@
-# Benchmark Draft (Generated — Do Not Edit by Hand)
+# Microbenchmarks Draft (Generated — Do Not Edit by Hand)
 
-Environment: `tf-sandbox:latest` (`--network=none`) · `rustc 1.103.0-nightly (1e69bab43 2026-12-19)` (`-C opt-level=3 -C overflow-checks=yes`) vs `blood 0.0.25 (store vintage #e480e909)` (`--release --opt 3`) · `Ubuntu clang version 18.1.3 (1ubuntu1)`.
+> **Microbenchmarks** inside `tf-sandbox:latest` (`--network=none`). CPU: `Intel(R) Core(TM) i7-14700F` (16 vCPUs).
+> Rust: `rustc 1.103.0-nightly (1e69bab43 2026-12-19)` (`-C opt-level=3 -C overflow-checks=yes`) + `strip --strip-all`.
+> Blood: `blood 0.0.25 (store vintage #e480e909)` (`--release --opt 3`) + `Ubuntu clang version 18.1.3 (1ubuntu1)` + `strip --strip-all`.
+> Protocol: `3` warmups + `2 × 20` alternating runs per benchmark (`40` timed runs each). Differences within IQR noise are marked `tie`.
 
-| Benchmark | N | Rust median (spread) | Blood median (spread) | Ratio (Rust/Blood) | Peak RSS Rust / Blood | Binary Rust / Blood | Compile Rust / Blood | Translate |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| gcd | 50,000 | 3.08 ms (2.90–4.49) | 2.57 ms (2.34–3.71) | 1.20× | 2076 / 1824 KiB | 4426 / 149 KiB | 126 / 703 ms | 515 ms |
-| collatz | 50,000 | 9.68 ms (9.12–10.93) | 8.34 ms (8.15–9.18) | 1.16× | 2076 / 1688 KiB | 4426 / 149 KiB | 132 / 700 ms | 509 ms |
-| prime_count | 40,000 | 3.65 ms (3.40–4.84) | 3.00 ms (2.78–4.98) | 1.22× | 2076 / 1832 KiB | 4426 / 149 KiB | 129 / 703 ms | 496 ms |
-| fixed_point | 500,000 | 3.73 ms (3.42–4.55) | 3.07 ms (2.91–3.77) | 1.22× | 2024 / 1832 KiB | 4426 / 149 KiB | 132 / 707 ms | 526 ms |
-| struct_sim | 500,000 | 2.81 ms (2.61–3.93) | 2.34 ms (2.14–3.28) | 1.20× | 2076 / 1832 KiB | 4426 / 149 KiB | 127 / 726 ms | 542 ms |
-| enum_fsm | 500,000 | 2.70 ms (2.48–4.05) | 2.67 ms (2.31–3.40) | 1.01× | 2076 / 1832 KiB | 4427 / 149 KiB | 128 / 708 ms | 514 ms |
+| Microbenchmark | N | Rust median (IQR) | Blood median (IQR) | Ratio (Rust/Blood) | Verdict | Peak RSS (R / B) | Stripped Bin (R / B) | Compile (R / B) | Translate |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| empty | 0 | 2.38 ms (0.24) | 1.70 ms (0.33) | 1.40× | blood_faster | 2064 / 1488 KiB | 324 / 99 KiB | 97 / 618 ms | 0 ms |
+| gcd | 55,000,000 | 601.88 ms (5.58) | 600.61 ms (8.09) | 1.00× | tie | 2092 / 1832 KiB | 333 / 149 KiB | 125 / 697 ms | 512 ms |
+| collatz | 4,000,000 | 747.55 ms (2.35) | 699.07 ms (5.56) | 1.07× | blood_faster | 2076 / 1832 KiB | 333 / 149 KiB | 127 / 696 ms | 565 ms |
+| prime_count | 4,200,000 | 608.70 ms (5.23) | 607.64 ms (3.14) | 1.00× | tie | 2092 / 1832 KiB | 333 / 149 KiB | 132 / 693 ms | 562 ms |
+| fixed_point | 270,000,000 | 591.49 ms (4.83) | 607.72 ms (3.84) | 0.97× | blood_slower | 2092 / 1832 KiB | 333 / 149 KiB | 140 / 731 ms | 576 ms |
+| struct_sim | 750,000,000 | 574.25 ms (3.20) | 578.45 ms (5.51) | 0.99× | tie | 2092 / 1832 KiB | 333 / 149 KiB | 133 / 691 ms | 550 ms |
+| enum_fsm | 1,050,000,000 | 552.09 ms (4.79) | 1464.65 ms (7.72) | 0.38× | blood_slower | 2088 / 1832 KiB | 334 / 149 KiB | 143 / 679 ms | 539 ms |
 
 ## Pinned Crate Verification Coverage (Production Functions, `#[test]` Excluded)
 

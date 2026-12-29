@@ -1,160 +1,316 @@
 {
-  "versions": {
+  "env": {
     "sandbox_image": "tf-sandbox:latest",
     "rustc": "rustc 1.103.0-nightly (1e69bab43 2026-12-19)",
     "blood": "blood 0.0.25 (store vintage #e480e909)",
-    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)"
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "cpu_model": "Intel(R) Core(TM) i7-14700F",
+    "cpus": "16",
+    "rust_flags": "-C opt-level=3 -C overflow-checks=yes",
+    "blood_flags": "--release --opt 3",
+    "strip_flags": "--strip-all"
   },
   "benchmarks": [
     {
+      "name": "empty",
+      "status": "verified",
+      "n": 0,
+      "translation_ms": 0.0,
+      "rust_compile_ms": 97.09,
+      "blood_compile_ms": 617.71,
+      "rust_bin_bytes": 332584,
+      "blood_bin_bytes": 101584,
+      "runs_per_pass": 20,
+      "passes": 2,
+      "warmups": 3,
+      "rust": {
+        "median_ms": 2.383,
+        "q1_ms": 2.276,
+        "q3_ms": 2.522,
+        "iqr_ms": 0.245
+      },
+      "blood": {
+        "median_ms": 1.704,
+        "q1_ms": 1.613,
+        "q3_ms": 1.943,
+        "iqr_ms": 0.329
+      },
+      "pass1": {
+        "rust_median_ms": 2.393,
+        "rust_iqr_ms": 0.245,
+        "blood_median_ms": 1.681,
+        "blood_iqr_ms": 0.165,
+        "verdict": "blood_faster"
+      },
+      "pass2": {
+        "rust_median_ms": 2.364,
+        "rust_iqr_ms": 0.227,
+        "blood_median_ms": 1.712,
+        "blood_iqr_ms": 0.303,
+        "verdict": "blood_faster"
+      },
+      "rust_peak_rss_kb": 2064,
+      "blood_peak_rss_kb": 1488,
+      "ratio_rust_over_blood": 1.398,
+      "verdict": "blood_faster"
+    },
+    {
       "name": "gcd",
       "status": "verified",
-      "n": 50000,
-      "runs": 12,
+      "n": 55000000,
+      "translation_ms": 511.58,
+      "rust_compile_ms": 125.26,
+      "blood_compile_ms": 697.11,
+      "rust_bin_bytes": 341520,
+      "blood_bin_bytes": 153152,
+      "runs_per_pass": 20,
+      "passes": 2,
       "warmups": 3,
-      "translation_ms": 514.6,
-      "rust_compile_ms": 125.68,
-      "blood_compile_ms": 703.2,
-      "rust_bin_bytes": 4532936,
-      "blood_bin_bytes": 153160,
-      "rust_median_ms": 3.079,
-      "rust_spread_ms": [
-        2.904,
-        4.49
-      ],
-      "blood_median_ms": 2.573,
-      "blood_spread_ms": [
-        2.336,
-        3.71
-      ],
-      "rust_peak_rss_kb": 2076,
-      "blood_peak_rss_kb": 1824,
-      "speedup_rust_over_blood": 1.197
+      "rust": {
+        "median_ms": 601.88,
+        "q1_ms": 599.729,
+        "q3_ms": 605.307,
+        "iqr_ms": 5.578
+      },
+      "blood": {
+        "median_ms": 600.609,
+        "q1_ms": 597.846,
+        "q3_ms": 605.932,
+        "iqr_ms": 8.086
+      },
+      "pass1": {
+        "rust_median_ms": 601.29,
+        "rust_iqr_ms": 4.183,
+        "blood_median_ms": 599.59,
+        "blood_iqr_ms": 2.041,
+        "verdict": "tie"
+      },
+      "pass2": {
+        "rust_median_ms": 604.024,
+        "rust_iqr_ms": 8.817,
+        "blood_median_ms": 601.642,
+        "blood_iqr_ms": 16.782,
+        "verdict": "tie"
+      },
+      "rust_peak_rss_kb": 2092,
+      "blood_peak_rss_kb": 1832,
+      "ratio_rust_over_blood": 1.002,
+      "verdict": "tie"
     },
     {
       "name": "collatz",
       "status": "verified",
-      "n": 50000,
-      "runs": 12,
+      "n": 4000000,
+      "translation_ms": 564.93,
+      "rust_compile_ms": 127.19,
+      "blood_compile_ms": 696.38,
+      "rust_bin_bytes": 341568,
+      "blood_bin_bytes": 153280,
+      "runs_per_pass": 20,
+      "passes": 2,
       "warmups": 3,
-      "translation_ms": 508.88,
-      "rust_compile_ms": 132.02,
-      "blood_compile_ms": 700.07,
-      "rust_bin_bytes": 4532984,
-      "blood_bin_bytes": 153288,
-      "rust_median_ms": 9.681,
-      "rust_spread_ms": [
-        9.117,
-        10.925
-      ],
-      "blood_median_ms": 8.339,
-      "blood_spread_ms": [
-        8.147,
-        9.179
-      ],
+      "rust": {
+        "median_ms": 747.555,
+        "q1_ms": 747.043,
+        "q3_ms": 749.388,
+        "iqr_ms": 2.345
+      },
+      "blood": {
+        "median_ms": 699.066,
+        "q1_ms": 696.863,
+        "q3_ms": 702.427,
+        "iqr_ms": 5.564
+      },
+      "pass1": {
+        "rust_median_ms": 747.1,
+        "rust_iqr_ms": 2.226,
+        "blood_median_ms": 697.033,
+        "blood_iqr_ms": 4.402,
+        "verdict": "blood_faster"
+      },
+      "pass2": {
+        "rust_median_ms": 749.153,
+        "rust_iqr_ms": 3.395,
+        "blood_median_ms": 701.042,
+        "blood_iqr_ms": 3.546,
+        "verdict": "blood_faster"
+      },
       "rust_peak_rss_kb": 2076,
-      "blood_peak_rss_kb": 1688,
-      "speedup_rust_over_blood": 1.161
+      "blood_peak_rss_kb": 1832,
+      "ratio_rust_over_blood": 1.069,
+      "verdict": "blood_faster"
     },
     {
       "name": "prime_count",
       "status": "verified",
-      "n": 40000,
-      "runs": 12,
+      "n": 4200000,
+      "translation_ms": 561.73,
+      "rust_compile_ms": 131.82,
+      "blood_compile_ms": 692.64,
+      "rust_bin_bytes": 341616,
+      "blood_bin_bytes": 153280,
+      "runs_per_pass": 20,
+      "passes": 2,
       "warmups": 3,
-      "translation_ms": 496.38,
-      "rust_compile_ms": 128.81,
-      "blood_compile_ms": 702.61,
-      "rust_bin_bytes": 4533032,
-      "blood_bin_bytes": 153288,
-      "rust_median_ms": 3.645,
-      "rust_spread_ms": [
-        3.403,
-        4.836
-      ],
-      "blood_median_ms": 2.997,
-      "blood_spread_ms": [
-        2.782,
-        4.978
-      ],
-      "rust_peak_rss_kb": 2076,
+      "rust": {
+        "median_ms": 608.7,
+        "q1_ms": 606.917,
+        "q3_ms": 612.143,
+        "iqr_ms": 5.226
+      },
+      "blood": {
+        "median_ms": 607.636,
+        "q1_ms": 606.456,
+        "q3_ms": 609.593,
+        "iqr_ms": 3.137
+      },
+      "pass1": {
+        "rust_median_ms": 609.575,
+        "rust_iqr_ms": 5.13,
+        "blood_median_ms": 608.107,
+        "blood_iqr_ms": 3.008,
+        "verdict": "tie"
+      },
+      "pass2": {
+        "rust_median_ms": 608.5,
+        "rust_iqr_ms": 4.639,
+        "blood_median_ms": 606.951,
+        "blood_iqr_ms": 2.984,
+        "verdict": "tie"
+      },
+      "rust_peak_rss_kb": 2092,
       "blood_peak_rss_kb": 1832,
-      "speedup_rust_over_blood": 1.216
+      "ratio_rust_over_blood": 1.002,
+      "verdict": "tie"
     },
     {
       "name": "fixed_point",
       "status": "verified",
-      "n": 500000,
-      "runs": 12,
+      "n": 270000000,
+      "translation_ms": 576.43,
+      "rust_compile_ms": 139.63,
+      "blood_compile_ms": 731.02,
+      "rust_bin_bytes": 341328,
+      "blood_bin_bytes": 153152,
+      "runs_per_pass": 20,
+      "passes": 2,
       "warmups": 3,
-      "translation_ms": 526.16,
-      "rust_compile_ms": 132.19,
-      "blood_compile_ms": 707.02,
-      "rust_bin_bytes": 4532648,
-      "blood_bin_bytes": 153160,
-      "rust_median_ms": 3.729,
-      "rust_spread_ms": [
-        3.419,
-        4.549
-      ],
-      "blood_median_ms": 3.067,
-      "blood_spread_ms": [
-        2.91,
-        3.771
-      ],
-      "rust_peak_rss_kb": 2024,
+      "rust": {
+        "median_ms": 591.487,
+        "q1_ms": 589.991,
+        "q3_ms": 594.821,
+        "iqr_ms": 4.83
+      },
+      "blood": {
+        "median_ms": 607.721,
+        "q1_ms": 605.444,
+        "q3_ms": 609.283,
+        "iqr_ms": 3.839
+      },
+      "pass1": {
+        "rust_median_ms": 590.095,
+        "rust_iqr_ms": 4.702,
+        "blood_median_ms": 607.205,
+        "blood_iqr_ms": 4.149,
+        "verdict": "blood_slower"
+      },
+      "pass2": {
+        "rust_median_ms": 593.471,
+        "rust_iqr_ms": 6.636,
+        "blood_median_ms": 607.807,
+        "blood_iqr_ms": 3.297,
+        "verdict": "blood_slower"
+      },
+      "rust_peak_rss_kb": 2092,
       "blood_peak_rss_kb": 1832,
-      "speedup_rust_over_blood": 1.216
+      "ratio_rust_over_blood": 0.973,
+      "verdict": "blood_slower"
     },
     {
       "name": "struct_sim",
       "status": "verified",
-      "n": 500000,
-      "runs": 12,
+      "n": 750000000,
+      "translation_ms": 550.11,
+      "rust_compile_ms": 132.84,
+      "blood_compile_ms": 690.68,
+      "rust_bin_bytes": 341776,
+      "blood_bin_bytes": 153408,
+      "runs_per_pass": 20,
+      "passes": 2,
       "warmups": 3,
-      "translation_ms": 542.44,
-      "rust_compile_ms": 126.96,
-      "blood_compile_ms": 726.16,
-      "rust_bin_bytes": 4533192,
-      "blood_bin_bytes": 153416,
-      "rust_median_ms": 2.815,
-      "rust_spread_ms": [
-        2.613,
-        3.934
-      ],
-      "blood_median_ms": 2.344,
-      "blood_spread_ms": [
-        2.136,
-        3.276
-      ],
-      "rust_peak_rss_kb": 2076,
+      "rust": {
+        "median_ms": 574.245,
+        "q1_ms": 572.528,
+        "q3_ms": 575.731,
+        "iqr_ms": 3.202
+      },
+      "blood": {
+        "median_ms": 578.447,
+        "q1_ms": 576.318,
+        "q3_ms": 581.832,
+        "iqr_ms": 5.515
+      },
+      "pass1": {
+        "rust_median_ms": 573.908,
+        "rust_iqr_ms": 3.344,
+        "blood_median_ms": 576.75,
+        "blood_iqr_ms": 4.796,
+        "verdict": "tie"
+      },
+      "pass2": {
+        "rust_median_ms": 574.252,
+        "rust_iqr_ms": 3.098,
+        "blood_median_ms": 578.791,
+        "blood_iqr_ms": 5.149,
+        "verdict": "tie"
+      },
+      "rust_peak_rss_kb": 2092,
       "blood_peak_rss_kb": 1832,
-      "speedup_rust_over_blood": 1.201
+      "ratio_rust_over_blood": 0.993,
+      "verdict": "tie"
     },
     {
       "name": "enum_fsm",
       "status": "verified",
-      "n": 500000,
-      "runs": 12,
+      "n": 1050000000,
+      "translation_ms": 538.51,
+      "rust_compile_ms": 143.4,
+      "blood_compile_ms": 678.57,
+      "rust_bin_bytes": 342040,
+      "blood_bin_bytes": 153536,
+      "runs_per_pass": 20,
+      "passes": 2,
       "warmups": 3,
-      "translation_ms": 514.47,
-      "rust_compile_ms": 127.69,
-      "blood_compile_ms": 708.32,
-      "rust_bin_bytes": 4533456,
-      "blood_bin_bytes": 153544,
-      "rust_median_ms": 2.702,
-      "rust_spread_ms": [
-        2.484,
-        4.047
-      ],
-      "blood_median_ms": 2.672,
-      "blood_spread_ms": [
-        2.313,
-        3.403
-      ],
-      "rust_peak_rss_kb": 2076,
+      "rust": {
+        "median_ms": 552.092,
+        "q1_ms": 550.063,
+        "q3_ms": 554.849,
+        "iqr_ms": 4.786
+      },
+      "blood": {
+        "median_ms": 1464.648,
+        "q1_ms": 1461.218,
+        "q3_ms": 1468.939,
+        "iqr_ms": 7.721
+      },
+      "pass1": {
+        "rust_median_ms": 552.733,
+        "rust_iqr_ms": 5.3,
+        "blood_median_ms": 1463.278,
+        "blood_iqr_ms": 8.732,
+        "verdict": "blood_slower"
+      },
+      "pass2": {
+        "rust_median_ms": 551.435,
+        "rust_iqr_ms": 2.973,
+        "blood_median_ms": 1465.337,
+        "blood_iqr_ms": 7.483,
+        "verdict": "blood_slower"
+      },
+      "rust_peak_rss_kb": 2088,
       "blood_peak_rss_kb": 1832,
-      "speedup_rust_over_blood": 1.011
+      "ratio_rust_over_blood": 0.377,
+      "verdict": "blood_slower"
     }
   ],
   "crates": [
