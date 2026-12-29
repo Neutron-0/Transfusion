@@ -1,0 +1,94 @@
+{
+  "voice": "am_michael",
+  "speed": 1.0,
+  "lines": [
+    {
+      "line": 0,
+      "text": "A new language should preserve the behavior.",
+      "start": 0.35,
+      "target_end": 3.35,
+      "actual_end": 3.166,
+      "overrun": 0
+    },
+    {
+      "line": 1,
+      "text": "Transfusion translates supported code into Blood.",
+      "start": 4.05,
+      "target_end": 7.1,
+      "actual_end": 7.527,
+      "overrun": 0.427
+    },
+    {
+      "line": 2,
+      "text": "The generated code stays editable.",
+      "start": 7.85,
+      "target_end": 10.7,
+      "actual_end": 10.367,
+      "overrun": 0
+    },
+    {
+      "line": 3,
+      "text": "Compilation checks the target can build.",
+      "start": 11.65,
+      "target_end": 14.25,
+      "actual_end": 14.466,
+      "overrun": 0.216
+    },
+    {
+      "line": 4,
+      "text": "Execution reveals actual results.",
+      "start": 15.35,
+      "target_end": 18.15,
+      "actual_end": 18.123,
+      "overrun": 0
+    },
+    {
+      "line": 5,
+      "text": "Sample agreement offers evidence, not proof.",
+      "start": 18.95,
+      "target_end": 21.85,
+      "actual_end": 22.257,
+      "overrun": 0.407
+    },
+    {
+      "line": 6,
+      "text": "A mismatch changes the question.",
+      "start": 22.85,
+      "target_end": 25.0,
+      "actual_end": 25.111,
+      "overrun": 0.111
+    },
+    {
+      "line": 7,
+      "text": "Reduction isolates the failing input.",
+      "start": 25.65,
+      "target_end": 28.8,
+      "actual_end": 28.338,
+      "overrun": 0
+    },
+    {
+      "line": 8,
+      "text": "Now the input is smaller.",
+      "start": 29.35,
+      "target_end": 31.35,
+      "actual_end": 31.249,
+      "overrun": 0
+    },
+    {
+      "line": 9,
+      "text": "Repair the expression and compare again.",
+      "start": 32.2,
+      "target_end": 35.05,
+      "actual_end": 35.016,
+      "overrun": 0
+    },
+    {
+      "line": 10,
+      "text": "The samples agree again.",
+      "start": 35.95,
+      "target_end": 37.95,
+      "actual_end": 37.721,
+      "overrun": 0
+    }
+  ]
+}
