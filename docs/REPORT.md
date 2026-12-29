@@ -46,15 +46,22 @@ pub fn next_state(s: State, input: i64) -> State {
 ```
 
 ## Root Cause (Observed in `--emit ir`)
-In `0022-shard_0.ll`, Blood `0.0.25` emits:
+In `0022-shard_0.ll` (Blood `0.0.25`), Blood emits:
 ```llvm
 define internal fastcc { i64, i64 } @blood$bench_port_next_state$...(
     ptr noalias nonnull readonly nocapture align 8 dereferenceable(16) %arg_0,
     i64 noundef %arg_1
 ) align 64 #0
 ```
-Every iteration allocates/copies the 16-byte enum via `llvm.memcpy.p0.p0.i64(..., 16)` and `zeroinitializer` and calls `next_state` without inlining. When `#[inline(never)]` is added to the Rust reproduction (`N = 1,050,000,000`), Rust runs in **1731 ms** vs Blood's **1402 ms** (same output `438511`), confirming that inlining and by-value register passing of small `Copy` enums accounts for the gap.
+Every iteration allocates/copies the 16-byte enum via `llvm.memcpy.p0.p0.i64(..., 16)` and `zeroinitializer` and calls `next_state` without inlining.
 
-## Status on Latest Blood Release
-- Checked `anomalyco/blood` releases: `v0.0.26` (released 2026-12-28) is the latest release.
-- Not yet tested on `v0.0.26` in the sandbox (awaiting approval to download/install `v0.0.26` into `tf-sandbox`).
+## Reproduction Comparison (`N = 1,050,000,000`, `out = 438511`)
+
+| Build | Result | Time |
+| --- | --- | ---: |
+| `rustc 1.103.0-nightly` (default inline) | `438511` | **693 ms** |
+| `rustc 1.103.0-nightly` (`#[inline(never)]`) | `438511` | **1823 ms** |
+| `blood 0.0.25` (`--release --opt 3`) | `438511` | **1355 ms** |
+| `blood 0.0.26` (`#9278c48e`, `--release --opt 3`) | `438511` | **1509 ms** |
+
+The behavior is unchanged in `v0.0.26`. All main benchmark tables remain pinned on `0.0.25`.

@@ -329,13 +329,13 @@
     {
       "crate": "Spine",
       "sha": "92efabd",
-      "verified": 2,
+      "verified": 12,
       "total": 2659
     },
     {
       "crate": "Dex (src-tauri)",
       "sha": "81d3ed9",
-      "verified": 3,
+      "verified": 5,
       "total": 2074
     }
   ]

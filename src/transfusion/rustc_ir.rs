@@ -141,6 +141,10 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
                     let path = tcx.def_path_str(parent);
                     format!("{{\"kind\":\"ctor\",\"path\":{},\"ty\":{}}}", esc(&path), esc(&ty))
                 }
+                hir::def::Res::SelfCtor(impl_did) => {
+                    let path = ty_str(tcx, tcx.type_of(impl_did).skip_binder());
+                    format!("{{\"kind\":\"ctor\",\"path\":{},\"ty\":{}}}", esc(&path), esc(&ty))
+                }
                 hir::def::Res::Def(_, did) => {
                     let path = tcx.def_path_str(did);
                     format!("{{\"kind\":\"path\",\"path\":{},\"ty\":{}}}", esc(&path), esc(&ty))
@@ -312,13 +316,17 @@ impl rustc_driver::Callbacks for Extract {
                     }
                     let adt = tcx.adt_def(def_id);
                     let variant = adt.non_enum_variant();
+                    let is_tuple = matches!(variant.ctor_kind(), Some(hir::def::CtorKind::Fn));
                     let fs: Vec<String> = variant.fields.iter()
-                        .map(|f| format!("{{\"name\":{},\"ty\":{},\"public\":{}}}",
-                                         esc(f.name.as_str()), esc(&ty_str(tcx, tcx.type_of(f.did).skip_binder())),
-                                         tcx.visibility(f.did).is_public()))
+                        .map(|f| {
+                            let fname = if is_tuple { format!("f{}", f.name.as_str()) } else { f.name.as_str().to_string() };
+                            format!("{{\"name\":{},\"ty\":{},\"public\":{}}}",
+                                    esc(&fname), esc(&ty_str(tcx, tcx.type_of(f.did).skip_binder())),
+                                    tcx.visibility(f.did).is_public())
+                        })
                         .collect();
-                    structs.push(format!("{{\"name\":{},\"public\":{},\"fields\":[{}],\"blocked_reason\":null}}",
-                                         esc(&name), public, fs.join(",")));
+                    structs.push(format!("{{\"name\":{},\"public\":{},\"is_tuple\":{},\"fields\":[{}],\"blocked_reason\":null}}",
+                                         esc(&name), public, is_tuple, fs.join(",")));
                 }
                 hir::ItemKind::Enum(_, generics, _) => {
                     let name = tcx.item_name(def_id.to_def_id()).to_string();

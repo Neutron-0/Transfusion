@@ -189,8 +189,16 @@ def _lower_expr(
         return f"{path} {{ {fs} }}"
     if kind == "field":
         base = _lower_expr(node["base"], known_types, known_enums, fn_map, allow_enums)
-        return f"{base}.{node['field']}"
+        fname = f"f{node['field']}" if node["field"].isdigit() else node["field"]
+        return f"{base}.{fname}"
     if kind == "call":
+        if node["callee"].get("kind") == "ctor":
+            cpath = node["callee"]["path"].replace("::", ".")
+            cname = cpath.split(".")[-1]
+            if cname in known_types and cname not in known_enums:
+                args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums) for a in node["args"]]
+                fs = ", ".join(f"f{i}: {a}" for i, a in enumerate(args))
+                return f"{cname} {{ {fs} }}"
         callee = _lower_expr(node["callee"], known_types, known_enums, fn_map, allow_enums)
         args = ", ".join(
             _lower_expr(a, known_types, known_enums, fn_map, allow_enums)
@@ -250,6 +258,10 @@ def _lower_expr(
             return f"{recv}.len()"
         if meth == "min" and len(args) == 1:
             return f"std.num.min({recv}, {args[0]})"
+        if meth == "max" and len(args) == 1:
+            return f"std.num.max({recv}, {args[0]})"
+        if meth == "saturating_sub" and len(args) == 1 and node["ty"] == "u64":
+            return f"_sat_sub_u64({recv}, {args[0]})"
         if meth == "contains" and len(args) == 1 and node["recv"].get("ty") in ("&[u8]", "[u8]"):
             return f"_slice_contains_u8({recv}, {args[0]})"
         if meth in ("wrapping_mul", "wrapping_add", "wrapping_sub") and len(args) == 1 and node["ty"] == "u64":
@@ -422,6 +434,8 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
     for wop, sym in (("wrapping_mul", "*"), ("wrapping_add", "+"), ("wrapping_sub", "-")):
         if f"_{wop}_u64(" in blood_code:
             blood_code = f"@overflow(wrap)\npriv fn _{wop}_u64(a: u64, b: u64) -> u64 {{ a {sym} b }}\n\n" + blood_code
+    if "_sat_sub_u64(" in blood_code:
+        blood_code = "priv fn _sat_sub_u64(a: u64, b: u64) -> u64 { if a > b { a - b } else { 0u64 } }\n\n" + blood_code
     return {
         "blood_code": blood_code,
         "structs": sorted(known_structs),
