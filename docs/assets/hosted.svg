@@ -1,69 +1,69 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="510" viewBox="0 0 1120 510" role="img"><title>Measured native edit-distance speedups on Linux and macOS</title>
-<rect x="0" y="0" width="1120" height="510" fill="#f4ece6"/>
-<text xml:space="preserve" x="32" y="46" fill="#24151a" font-family="Arial,Helvetica,sans-serif" font-size="28" font-weight="700" letter-spacing="0">When did native Blood beat Python?</text>
-<text xml:space="preserve" x="32" y="76" fill="#685255" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" letter-spacing="0">Edit distance / 16 calls per process / 11 pairs per size</text>
-<path d="M230.0 116L230.0 439" fill="none" stroke="#cbbab4" stroke-width="1"/>
-<text xml:space="preserve" x="218.0" y="108" fill="#685255" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">0.5×</text>
-<path d="M355.0 116L355.0 439" fill="none" stroke="#cbbab4" stroke-width="1"/>
-<text xml:space="preserve" x="343.0" y="108" fill="#685255" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">1×</text>
-<path d="M480.0 116L480.0 439" fill="none" stroke="#cbbab4" stroke-width="1"/>
-<text xml:space="preserve" x="468.0" y="108" fill="#685255" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">2×</text>
-<path d="M605.0 116L605.0 439" fill="none" stroke="#cbbab4" stroke-width="1"/>
-<text xml:space="preserve" x="593.0" y="108" fill="#685255" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">4×</text>
-<path d="M730.0 116L730.0 439" fill="none" stroke="#cbbab4" stroke-width="1"/>
-<text xml:space="preserve" x="718.0" y="108" fill="#685255" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">8×</text>
-<path d="M372.19 117L372.19 440" fill="none" stroke="#b82e35" stroke-width="2"/>
-<text xml:space="preserve" x="900" y="108" fill="#b82e35" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="700" letter-spacing="0">Linux</text>
-<text xml:space="preserve" x="1000" y="108" fill="#24151a" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="700" letter-spacing="0">macOS</text>
-<text xml:space="preserve" x="32" y="150" fill="#24151a" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0 chars</text>
-<path d="M276.98 145L280.62 145" fill="none" stroke="#b82e35" stroke-width="2"/>
-<circle cx="278.75" cy="145" r="4" fill="#b82e35"/>
-<text xml:space="preserve" x="900" y="150" fill="#b82e35" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.66×</text>
-<path d="M266.7 157L323.74 157" fill="none" stroke="#24151a" stroke-width="2"/>
-<circle cx="288.92" cy="157" r="4" fill="#24151a"/>
-<text xml:space="preserve" x="1000" y="150" fill="#24151a" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.69×</text>
-<text xml:space="preserve" x="32" y="192" fill="#24151a" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">8 chars</text>
-<path d="M277.92 187L283.53 187" fill="none" stroke="#b82e35" stroke-width="2"/>
-<circle cx="279.45" cy="187" r="4" fill="#b82e35"/>
-<text xml:space="preserve" x="900" y="192" fill="#b82e35" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.66×</text>
-<path d="M249.42 199L313.56 199" fill="none" stroke="#24151a" stroke-width="2"/>
-<circle cx="275.88" cy="199" r="4" fill="#24151a"/>
-<text xml:space="preserve" x="1000" y="192" fill="#24151a" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.64×</text>
-<text xml:space="preserve" x="32" y="234" fill="#24151a" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">32 chars</text>
-<path d="M288.6 229L294.26 229" fill="none" stroke="#b82e35" stroke-width="2"/>
-<circle cx="292.05" cy="229" r="4" fill="#b82e35"/>
-<text xml:space="preserve" x="900" y="234" fill="#b82e35" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.71×</text>
-<path d="M251.05 241L341.22 241" fill="none" stroke="#24151a" stroke-width="2"/>
-<circle cx="302.11" cy="241" r="4" fill="#24151a"/>
-<text xml:space="preserve" x="1000" y="234" fill="#24151a" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.75×</text>
-<text xml:space="preserve" x="32" y="276" fill="#24151a" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">64 chars</text>
-<path d="M319.63 271L325.06 271" fill="none" stroke="#b82e35" stroke-width="2"/>
-<circle cx="323.35" cy="271" r="4" fill="#b82e35"/>
-<text xml:space="preserve" x="900" y="276" fill="#b82e35" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.84×</text>
-<path d="M283.76 283L385.03 283" fill="none" stroke="#24151a" stroke-width="2"/>
-<circle cx="310.92" cy="283" r="4" fill="#24151a"/>
-<text xml:space="preserve" x="1000" y="276" fill="#24151a" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.78×</text>
-<text xml:space="preserve" x="32" y="318" fill="#24151a" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">128 chars</text>
-<path d="M402.43 313L407.99 313" fill="none" stroke="#b82e35" stroke-width="2"/>
-<circle cx="406.59" cy="313" r="4" fill="#b82e35"/>
-<text xml:space="preserve" x="900" y="318" fill="#b82e35" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">1.33×</text>
-<path d="M340.4 325L464.08 325" fill="none" stroke="#24151a" stroke-width="2"/>
-<circle cx="391.86" cy="325" r="4" fill="#24151a"/>
-<text xml:space="preserve" x="1000" y="318" fill="#24151a" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">1.23×</text>
-<text xml:space="preserve" x="32" y="360" fill="#24151a" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">256 chars</text>
-<path d="M557.59 355L567.04 355" fill="none" stroke="#b82e35" stroke-width="2"/>
-<circle cx="560.8" cy="355" r="4" fill="#b82e35"/>
-<text xml:space="preserve" x="900" y="360" fill="#b82e35" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">3.13×</text>
-<path d="M357.94 367L538.89 367" fill="none" stroke="#24151a" stroke-width="2"/>
-<circle cx="491.6" cy="367" r="4" fill="#24151a"/>
-<text xml:space="preserve" x="1000" y="360" fill="#24151a" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">2.13×</text>
-<text xml:space="preserve" x="32" y="402" fill="#24151a" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">384 chars</text>
-<path d="M687.12 397L699.85 397" fill="none" stroke="#b82e35" stroke-width="2"/>
-<circle cx="695.85" cy="397" r="4" fill="#b82e35"/>
-<text xml:space="preserve" x="900" y="402" fill="#b82e35" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">6.62×</text>
-<path d="M473.44 409L682.1 409" fill="none" stroke="#24151a" stroke-width="2"/>
-<circle cx="670.98" cy="409" r="4" fill="#24151a"/>
-<text xml:space="preserve" x="1000" y="402" fill="#24151a" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">5.77×</text>
-<path d="M32 462L1088 462" fill="none" stroke="#cbbab4" stroke-width="1"/>
-<text xml:space="preserve" x="32" y="490" fill="#685255" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="400" letter-spacing="0">Dots = median speedup. Lines = interval. Crimson rule = 1.10× threshold.</text>
+<rect x="0" y="0" width="1120" height="510" fill="#10090c"/>
+<text xml:space="preserve" x="32" y="46" fill="#ffe4d9" font-family="Arial,Helvetica,sans-serif" font-size="28" font-weight="700" letter-spacing="0">When did native Blood beat Python?</text>
+<text xml:space="preserve" x="32" y="76" fill="#d19a91" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" letter-spacing="0">Edit distance / 16 calls per process / 11 pairs per size</text>
+<path d="M230.0 116L230.0 439" fill="none" stroke="#713039" stroke-width="1"/>
+<text xml:space="preserve" x="218.0" y="108" fill="#d19a91" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">0.5×</text>
+<path d="M355.0 116L355.0 439" fill="none" stroke="#713039" stroke-width="1"/>
+<text xml:space="preserve" x="343.0" y="108" fill="#d19a91" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">1×</text>
+<path d="M480.0 116L480.0 439" fill="none" stroke="#713039" stroke-width="1"/>
+<text xml:space="preserve" x="468.0" y="108" fill="#d19a91" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">2×</text>
+<path d="M605.0 116L605.0 439" fill="none" stroke="#713039" stroke-width="1"/>
+<text xml:space="preserve" x="593.0" y="108" fill="#d19a91" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">4×</text>
+<path d="M730.0 116L730.0 439" fill="none" stroke="#713039" stroke-width="1"/>
+<text xml:space="preserve" x="718.0" y="108" fill="#d19a91" font-family="Consolas,Menlo,monospace" font-size="14" font-weight="400" letter-spacing="0">8×</text>
+<path d="M372.19 117L372.19 440" fill="none" stroke="#ff514b" stroke-width="2"/>
+<text xml:space="preserve" x="900" y="108" fill="#ff514b" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="700" letter-spacing="0">Linux</text>
+<text xml:space="preserve" x="1000" y="108" fill="#ffe4d9" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="700" letter-spacing="0">macOS</text>
+<text xml:space="preserve" x="32" y="150" fill="#ffe4d9" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0 chars</text>
+<path d="M276.98 145L280.62 145" fill="none" stroke="#ff514b" stroke-width="2"/>
+<circle cx="278.75" cy="145" r="4" fill="#ff514b"/>
+<text xml:space="preserve" x="900" y="150" fill="#ff514b" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.66×</text>
+<path d="M266.7 157L323.74 157" fill="none" stroke="#ffe4d9" stroke-width="2"/>
+<circle cx="288.92" cy="157" r="4" fill="#ffe4d9"/>
+<text xml:space="preserve" x="1000" y="150" fill="#ffe4d9" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.69×</text>
+<text xml:space="preserve" x="32" y="192" fill="#ffe4d9" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">8 chars</text>
+<path d="M277.92 187L283.53 187" fill="none" stroke="#ff514b" stroke-width="2"/>
+<circle cx="279.45" cy="187" r="4" fill="#ff514b"/>
+<text xml:space="preserve" x="900" y="192" fill="#ff514b" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.66×</text>
+<path d="M249.42 199L313.56 199" fill="none" stroke="#ffe4d9" stroke-width="2"/>
+<circle cx="275.88" cy="199" r="4" fill="#ffe4d9"/>
+<text xml:space="preserve" x="1000" y="192" fill="#ffe4d9" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.64×</text>
+<text xml:space="preserve" x="32" y="234" fill="#ffe4d9" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">32 chars</text>
+<path d="M288.6 229L294.26 229" fill="none" stroke="#ff514b" stroke-width="2"/>
+<circle cx="292.05" cy="229" r="4" fill="#ff514b"/>
+<text xml:space="preserve" x="900" y="234" fill="#ff514b" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.71×</text>
+<path d="M251.05 241L341.22 241" fill="none" stroke="#ffe4d9" stroke-width="2"/>
+<circle cx="302.11" cy="241" r="4" fill="#ffe4d9"/>
+<text xml:space="preserve" x="1000" y="234" fill="#ffe4d9" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.75×</text>
+<text xml:space="preserve" x="32" y="276" fill="#ffe4d9" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">64 chars</text>
+<path d="M319.63 271L325.06 271" fill="none" stroke="#ff514b" stroke-width="2"/>
+<circle cx="323.35" cy="271" r="4" fill="#ff514b"/>
+<text xml:space="preserve" x="900" y="276" fill="#ff514b" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.84×</text>
+<path d="M283.76 283L385.03 283" fill="none" stroke="#ffe4d9" stroke-width="2"/>
+<circle cx="310.92" cy="283" r="4" fill="#ffe4d9"/>
+<text xml:space="preserve" x="1000" y="276" fill="#ffe4d9" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">0.78×</text>
+<text xml:space="preserve" x="32" y="318" fill="#ffe4d9" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">128 chars</text>
+<path d="M402.43 313L407.99 313" fill="none" stroke="#ff514b" stroke-width="2"/>
+<circle cx="406.59" cy="313" r="4" fill="#ff514b"/>
+<text xml:space="preserve" x="900" y="318" fill="#ff514b" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">1.33×</text>
+<path d="M340.4 325L464.08 325" fill="none" stroke="#ffe4d9" stroke-width="2"/>
+<circle cx="391.86" cy="325" r="4" fill="#ffe4d9"/>
+<text xml:space="preserve" x="1000" y="318" fill="#ffe4d9" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">1.23×</text>
+<text xml:space="preserve" x="32" y="360" fill="#ffe4d9" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">256 chars</text>
+<path d="M557.59 355L567.04 355" fill="none" stroke="#ff514b" stroke-width="2"/>
+<circle cx="560.8" cy="355" r="4" fill="#ff514b"/>
+<text xml:space="preserve" x="900" y="360" fill="#ff514b" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">3.13×</text>
+<path d="M357.94 367L538.89 367" fill="none" stroke="#ffe4d9" stroke-width="2"/>
+<circle cx="491.6" cy="367" r="4" fill="#ffe4d9"/>
+<text xml:space="preserve" x="1000" y="360" fill="#ffe4d9" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">2.13×</text>
+<text xml:space="preserve" x="32" y="402" fill="#ffe4d9" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">384 chars</text>
+<path d="M687.12 397L699.85 397" fill="none" stroke="#ff514b" stroke-width="2"/>
+<circle cx="695.85" cy="397" r="4" fill="#ff514b"/>
+<text xml:space="preserve" x="900" y="402" fill="#ff514b" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">6.62×</text>
+<path d="M473.44 409L682.1 409" fill="none" stroke="#ffe4d9" stroke-width="2"/>
+<circle cx="670.98" cy="409" r="4" fill="#ffe4d9"/>
+<text xml:space="preserve" x="1000" y="402" fill="#ffe4d9" font-family="Consolas,Menlo,monospace" font-size="15" font-weight="400" letter-spacing="0">5.77×</text>
+<path d="M32 462L1088 462" fill="none" stroke="#713039" stroke-width="1"/>
+<text xml:space="preserve" x="32" y="490" fill="#d19a91" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="400" letter-spacing="0">Dots = median speedup. Lines = interval. Crimson rule = 1.10× threshold.</text>
 </svg>
