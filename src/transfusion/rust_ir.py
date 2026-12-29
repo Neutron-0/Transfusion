@@ -12,7 +12,7 @@ from .core import Problem, require
 
 DEFAULT_SANDBOX_IMAGE = "tf-sandbox:latest"
 RUSTC_IR_RS = Path(__file__).resolve().parent / "rustc_ir.rs"
-_SCALARS = {"i32", "u32", "i64", "u64", "f64", "bool"}
+_SCALARS = {"i32", "u32", "i64", "u64", "f64", "bool", "str"}
 _INT_TYPES = {"i32", "u32", "i64", "u64"}
 _BIN_OPS = {"+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "&", "|", "^", "<<", ">>"}
 
@@ -73,11 +73,13 @@ def _lower_pat(pat: dict[str, Any], known_enums: dict[str, dict[str, Any]]) -> s
             return val
         raise Problem(f"unsupported literal pattern type {ty}")
     if kind == "path":
-        path = pat["path"].replace("::", ".")
-        enum_name = path.split(".")[0]
-        if enum_name not in known_enums:
-            raise Problem(f"unsupported pattern path {path}")
-        return path
+        p = pat["path"].replace("::", ".")
+        parts = p.split(".")
+        if len(parts) >= 2 and parts[-2] in known_enums:
+            return f"{parts[-2]}.{parts[-1]}"
+        if parts[0] in known_enums:
+            return p
+        raise Problem(f"unsupported pattern path {p}")
     if kind == "tuple_struct":
         # Path is like `Shape::Circle` -> `Shape.Circle`
         path = pat["path"].replace("::", ".")
@@ -115,9 +117,11 @@ def _lower_expr(
             return f"{float(val)}f64"
         if ty == "bool":
             return val
+        if ty == "str":
+            return json.dumps(val)
         raise Problem(f"unsupported literal type {ty}")
     if kind == "local":
-        return node["name"]
+        return "me" if node["name"] == "self" else node["name"]
     if kind == "ctor":
         if not allow_enums:
             raise Problem("unsupported Rust enum constructor")
@@ -278,10 +282,46 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             blocked_items.append({"kind": "fn", "name": name, "reason": str(exc)})
 
     blood_code = "\n\n".join(decls + fn_decls) + "\n"
+    emitted_methods: dict[str, dict[str, Any]] = {}
+    for m in ir.get("methods", []):
+        mtype = m["type"]
+        mname = m["name"]
+        full = f"{mtype}.{mname}"
+        if m.get("blocked_reason"):
+            blocked_items.append({"kind": "method", "name": full, "reason": m["blocked_reason"]})
+            continue
+        if mtype not in known_types:
+            blocked_items.append({"kind": "method", "name": full, "reason": f"receiver type {mtype} is blocked"})
+            continue
+        try:
+            params = []
+            for p in m["params"]:
+                pty = _check_ty(p["ty"], known_types)
+                pname = "me" if p["name"] == "self" else p["name"]
+                params.append((pname, pty))
+            ret = _check_ty(m["result"], known_types)
+            body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums)
+            if not body_src.startswith("{"):
+                body_src = "{\n    " + body_src + "\n}"
+            sig_params = ", ".join(f"{pn}: {pt}" for pn, pt in params)
+            fn_decls.append(f"pub fn {full}({sig_params}) -> {ret} {body_src}")
+            emitted_methods[full] = {
+                "name": full,
+                "type": mtype,
+                "method": mname,
+                "symbol": full,
+                "params": [pt for _, pt in params],
+                "result": ret,
+            }
+        except Problem as exc:
+            blocked_items.append({"kind": "method", "name": full, "reason": str(exc)})
+
+    blood_code = "\n\n".join(decls + fn_decls) + "\n"
     return {
         "blood_code": blood_code,
         "structs": sorted(known_structs),
         "enums": sorted(known_enums.keys()),
         "functions": emitted_fns,
+        "methods": emitted_methods,
         "blocked": blocked_items,
     }

@@ -34,6 +34,21 @@ fn ty_str<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> String {
         ty::Uint(u) => u.name_str().to_string(),
         ty::Float(f) => f.name_str().to_string(),
         ty::Bool => "bool".to_string(),
+        ty::Str => "str".to_string(),
+        ty::Ref(_, inner, mutbl) => {
+            if matches!(inner.kind(), ty::Str) && matches!(mutbl, ast::Mutability::Not) {
+                "str".to_string()
+            } else if matches!(inner.kind(), ty::Slice(elem) if matches!(elem.kind(), ty::Uint(ty::UintTy::U8)))
+                && matches!(mutbl, ast::Mutability::Not)
+            {
+                "&[u8]".to_string()
+            } else if matches!(mutbl, ast::Mutability::Not) {
+                // Blood parameters borrow by default: `&T` maps to `T`.
+                ty_str(tcx, inner)
+            } else {
+                format!("&mut {}", ty_str(tcx, inner))
+            }
+        }
         ty::Tuple(ts) if ts.is_empty() => "()".to_string(),
         ty::Adt(adt, args) if args.is_empty() => {
             tcx.item_name(adt.did()).to_string()
@@ -86,14 +101,13 @@ fn pat_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, pat: &hir::Pa
                     format!("{{\"kind\":\"lit\",\"ty\":{},\"value\":{}}}", esc(&ty), esc(&val))
                 }
                 hir::PatExprKind::Path(qpath) => {
-                    let res = typeck.qpath_res(&qpath, pat.hir_id);
+                    let res = typeck.qpath_res(&qpath, pat_expr.hir_id);
                     let path = match res {
                         hir::def::Res::Def(_, did) => tcx.def_path_str(did),
                         _ => "unknown".to_string(),
                     };
                     format!("{{\"kind\":\"path\",\"path\":{}}}", esc(&path))
                 }
-                _ => "{\"kind\":\"unsupported\",\"reason\":\"unsupported pat expr\"}".to_string(),
             }
         }
         _ => format!("{{\"kind\":\"unsupported\",\"reason\":{}}}", esc(&format!("unsupported pattern {:?}", pat.kind))),
@@ -108,6 +122,7 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
                 ast::LitKind::Int(v, _) => v.get().to_string(),
                 ast::LitKind::Bool(b) => if b { "true" } else { "false" }.to_string(),
                 ast::LitKind::Float(sym, _) => sym.as_str().to_string(),
+                ast::LitKind::Str(sym, _) => sym.as_str().to_string(),
                 _ => return format!("{{\"kind\":\"unsupported\",\"reason\":\"unsupported literal\"}}"),
             };
             format!("{{\"kind\":\"lit\",\"ty\":{},\"value\":{}}}", esc(&ty), esc(&val))
@@ -236,6 +251,7 @@ impl rustc_driver::Callbacks for Extract {
         let mut structs = Vec::new();
         let mut enums = Vec::new();
         let mut functions = Vec::new();
+        let mut methods = Vec::new();
 
         for id in tcx.hir_free_items() {
             let item = tcx.hir_item(id);
@@ -286,7 +302,7 @@ impl rustc_driver::Callbacks for Extract {
                 hir::ItemKind::Fn { sig: _, generics, body: body_id, .. } => {
                     let name = tcx.item_name(def_id.to_def_id()).to_string();
                     let public = tcx.visibility(def_id).is_public();
-                    if !generics.params.is_empty() {
+                    if generics.params.iter().any(|p| !matches!(p.kind, hir::GenericParamKind::Lifetime { .. })) {
                         functions.push(format!("{{\"name\":{},\"public\":{},\"blocked_reason\":\"generic function\"}}",
                                                esc(&name), public));
                         continue;
@@ -308,11 +324,43 @@ impl rustc_driver::Callbacks for Extract {
                         esc(&name), public, params.join(","), esc(&ret), body_json
                     ));
                 }
+                hir::ItemKind::Impl(imp) if imp.of_trait.is_none() => {
+                    let self_ty = ty_str(tcx, tcx.type_of(def_id).skip_binder());
+                    for item_ref in imp.items {
+                        let m_def = item_ref.owner_id.def_id;
+                        let m_name = tcx.item_name(m_def.to_def_id()).to_string();
+                        let public = tcx.visibility(m_def).is_public();
+                        let generics = tcx.generics_of(m_def);
+                        if !generics.own_params.is_empty() {
+                            methods.push(format!(
+                                "{{\"type\":{},\"name\":{},\"public\":{},\"blocked_reason\":\"generic method\"}}",
+                                esc(&self_ty), esc(&m_name), public
+                            ));
+                            continue;
+                        }
+                        let fn_sig = tcx.fn_sig(m_def).skip_binder().skip_binder();
+                        let typeck = tcx.typeck(m_def);
+                        let body = tcx.hir_body_owned_by(m_def);
+                        let params: Vec<String> = body.params.iter().zip(fn_sig.inputs().iter()).map(|(p, t)| {
+                            let pname = match p.pat.kind {
+                                hir::PatKind::Binding(_, _, ident, None) => ident.name.as_str().to_string(),
+                                _ => "_".to_string(),
+                            };
+                            format!("{{\"name\":{},\"ty\":{}}}", esc(&pname), esc(&ty_str(tcx, *t)))
+                        }).collect();
+                        let ret = ty_str(tcx, fn_sig.output());
+                        let body_json = expr_json(tcx, typeck, body.value);
+                        methods.push(format!(
+                            "{{\"type\":{},\"name\":{},\"public\":{},\"params\":[{}],\"result\":{},\"body\":{},\"blocked_reason\":null}}",
+                            esc(&self_ty), esc(&m_name), public, params.join(","), esc(&ret), body_json
+                        ));
+                    }
+                }
                 _ => {}
             }
         }
-        println!("{{\"structs\":[{}],\"enums\":[{}],\"functions\":[{}]}}",
-                 structs.join(","), enums.join(","), functions.join(","));
+        println!("{{\"structs\":[{}],\"enums\":[{}],\"functions\":[{}],\"methods\":[{}]}}",
+                 structs.join(","), enums.join(","), functions.join(","), methods.join(","));
         rustc_driver::Compilation::Stop
     }
 }
