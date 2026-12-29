@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from .core import Problem, atomic, mkdir, require, wire
-from .rust_ir import extract_rust_ir, lower_rust_ir_to_blood
+from .rust_ir import detect_rust_edition, extract_rust_ir, lower_rust_ir_to_blood
 from .translate import translate
 from .translate_cases import cases as generate_cases
 
@@ -26,9 +26,14 @@ class PortCase:
 
 
 def _blood_literal(value: Any, kind: str) -> str:
+    if isinstance(value, dict) and "__enum__" in value:
+        return f"{value['__enum__']}.{value['variant']}"
+    if isinstance(value, dict) and "__struct__" in value:
+        fields = ", ".join(f"{k}: {_blood_literal(v, t)}" for k, (v, t) in value["fields"].items())
+        return f"{value['__struct__']} {{ {fields} }}"
     if kind == "bool":
         return "true" if value else "false"
-    if kind in ("i32", "u32", "i64", "u64"):
+    if kind in ("i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64"):
         return f"{int(value)}{kind}"
     if kind == "usize":
         return f"{int(value)}u64"
@@ -36,16 +41,37 @@ def _blood_literal(value: Any, kind: str) -> str:
         return f"{int(value)}i64"
     if kind == "f64":
         return f"{float(value)}f64"
+    if kind in ("str", "String"):
+        return json.dumps(str(value))
+    if kind == "&[u8]":
+        items = ", ".join(f"{int(b)}u8" for b in value)
+        return f"[{items}]"
+    if kind == "()":
+        return "()"
     raise Problem(f"unsupported Blood literal type: {kind}")
 
 
 def _rust_literal(value: Any, kind: str) -> str:
+    if isinstance(value, dict) and "__enum__" in value:
+        return f"{value['__enum__']}::{value['variant']}"
+    if isinstance(value, dict) and "__struct__" in value:
+        fields = ", ".join(f"{k}: {_rust_literal(v, t)}" for k, (v, t) in value["fields"].items())
+        return f"{value['__struct__']} {{ {fields} }}"
     if kind == "bool":
         return "true" if value else "false"
-    if kind in ("i32", "u32", "i64", "u64", "usize", "isize"):
+    if kind in ("i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "usize", "isize"):
         return f"{int(value)}_{kind}"
     if kind == "f64":
         return f"{float(value)}_f64"
+    if kind == "str":
+        return json.dumps(str(value))
+    if kind == "String":
+        return f"String::from({json.dumps(str(value))})"
+    if kind == "&[u8]":
+        items = ", ".join(f"{int(b)}_u8" for b in value)
+        return f"&[{items}]"
+    if kind == "()":
+        return "()"
     raise Problem(f"unsupported Rust literal type: {kind}")
 
 
@@ -76,6 +102,79 @@ def _run_in_sandbox(sandbox_dir: Path, cmd: str, *, image: str = DEFAULT_SANDBOX
         raise Problem(f"sandbox timed out after {timeout}s") from exc
 
 
+def _format_rust_call(function_name: str, args_lits: list[str], param_types: list[str], raw_args: list[Any]) -> str:
+    if "." in function_name:
+        ty_name, meth = function_name.split(".", 1)
+        if param_types and raw_args and isinstance(raw_args[0], dict) and ("__enum__" in raw_args[0] or "__struct__" in raw_args[0]):
+            return f"({args_lits[0]}).{meth}({', '.join(args_lits[1:])})"
+        return f"{ty_name}::{meth}({', '.join(args_lits)})"
+    return f"{function_name}({', '.join(args_lits)})"
+
+
+def _format_blood_call(symbol: str, args_lits: list[str], raw_args: list[Any]) -> str:
+    if "." in symbol:
+        ty_name, meth = symbol.split(".", 1)
+        if raw_args and isinstance(raw_args[0], dict) and ("__enum__" in raw_args[0] or "__struct__" in raw_args[0]):
+            return f"({args_lits[0]}).{meth}({', '.join(args_lits[1:])})"
+        return f"{ty_name}.{meth}({', '.join(args_lits)})"
+    return f"{symbol}({', '.join(args_lits)})"
+
+
+def _generate_inputs_for_ir(
+    param_types: list[str],
+    structs: dict[str, Any],
+    enums: dict[str, Any],
+    count: int,
+    seed: int,
+    low: int,
+    high: int,
+) -> list[list[Any]]:
+    """Generate deterministic test inputs from resolved rustc_driver parameter types."""
+    scalar_types = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "usize", "isize", "f64", "bool"}
+    if all(t in scalar_types for t in param_types):
+        batch, = generate_cases({"fn": {"params": param_types}}, count, seed, low, high)
+        return batch["inputs"]
+
+    def _pool(ty: str) -> list[Any]:
+        if ty == "bool":
+            return [False, True]
+        if ty in ("u8", "u16", "u32", "u64", "usize"):
+            return [0, 1, 2, 7, 100]
+        if ty in ("i8", "i16", "i32", "i64", "isize"):
+            return [-10, -1, 0, 1, 42]
+        if ty == "f64":
+            return [-1.5, 0.0, 1.0, 3.25]
+        if ty in ("str", "String"):
+            return ["", "a", "hello", "café", "🦀"]
+        if ty == "&[u8]":
+            return [[], [0], [65, 66, 67], [65, 0, 67], [255, 0, 128], [1, 2, 3, 4, 5]]
+        if ty in enums:
+            e = enums[ty]
+            variants = e.get("variants", [])
+            if variants and all(not v.get("fields") for v in variants):
+                return [{"__enum__": ty, "variant": v["name"]} for v in variants]
+        if ty in structs:
+            s = structs[ty]
+            fields = s.get("fields", [])
+            if fields and all(f["ty"] in scalar_types or f["ty"] in ("str", "String") for f in fields):
+                f_pools = [_pool(f["ty"])[:3] for f in fields]
+                out = []
+                for idx in range(min(4, max(len(p) for p in f_pools))):
+                    fmap = {f["name"]: (p[idx % len(p)], f["ty"]) for f, p in zip(fields, f_pools)}
+                    out.append({"__struct__": ty, "fields": fmap})
+                return out
+        raise Problem(f"unsupported parameter type for automatic case generation: {ty}")
+
+    pools = [_pool(t) for t in param_types]
+    if not pools:
+        return [[]]
+    max_len = max(len(p) for p in pools)
+    rows: list[list[Any]] = []
+    for i in range(max_len):
+        rows.append([p[i % len(p)] for p in pools])
+    return rows
+
+
 def record_rust_cases(
     source_path: Path,
     function_name: str,
@@ -88,17 +187,19 @@ def record_rust_cases(
     """Compile and run the original Rust function inside --network=none container."""
     require(inputs, "at least one input row is required")
     rust_src = source_path.read_text(encoding="utf-8")
+    edition = detect_rust_edition(source_path)
     lines = [
         "#![allow(dead_code)]",
         rust_src,
         "fn main() {",
     ]
-    fmt = "{:?}" if result_type == "bool" else "{}"
+    fmt = "{:?}" if result_type in ("bool", "str", "String", "()") else "{}"
     for row in inputs:
         require(len(row) == len(param_types),
                 f"expected {len(param_types)} arguments, got {len(row)}")
         args = ", ".join(_rust_literal(v, t) for v, t in zip(row, param_types))
-        lines.append(f'    println!("{fmt}", {function_name}({args}));')
+        call = _format_rust_call(function_name, [_rust_literal(v, t) for v, t in zip(row, param_types)], param_types, row)
+        lines.append(f'    println!("{fmt}", {call});')
     lines.append("}")
 
     with TemporaryDirectory(prefix="tf-rust-oracle-") as tmp:
@@ -107,23 +208,27 @@ def record_rust_cases(
         driver.write_text("\n".join(lines) + "\n", encoding="utf-8")
         proc = _run_in_sandbox(
             root,
-            "rustc -C overflow-checks=yes oracle.rs -o oracle && ./oracle",
+            f"rustc --edition {edition} -C overflow-checks=yes oracle.rs -o oracle && ./oracle",
             image=image,
         )
         require(proc.returncode == 0,
                 f"original Rust oracle failed in sandbox: {(proc.stdout + proc.stderr).strip()}")
 
-    raw_lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip() != ""]
+    raw_lines = [ln.rstrip("\r\n") for ln in proc.stdout.splitlines() if ln.strip() != ""]
     require(len(raw_lines) == len(inputs),
             f"expected {len(inputs)} outputs from Rust oracle, got {len(raw_lines)}")
     recorded: list[PortCase] = []
     for row, out in zip(inputs, raw_lines):
         if result_type == "bool":
-            val: Any = out == "true"
+            val: Any = out.strip() == "true"
         elif result_type == "f64":
-            val = float(out)
+            val = float(out.strip())
+        elif result_type in ("str", "String"):
+            val = json.loads(out.strip())
+        elif result_type == "()":
+            val = None
         else:
-            val = int(out)
+            val = int(out.strip())
         recorded.append(PortCase(args=list(row), expected=val))
     return recorded
 
@@ -152,9 +257,13 @@ def _verify_blood_package(
 
         assertions = []
         for case in cases:
-            call_args = ", ".join(_blood_literal(v, t) for v, t in zip(case.args, param_types))
-            exp = _blood_literal(case.expected, result_type)
-            assertions.append(f"    assert {symbol}({call_args}) == {exp}")
+            call_lits = [_blood_literal(v, t) for v, t in zip(case.args, param_types)]
+            call = _format_blood_call(symbol, call_lits, case.args)
+            if result_type == "()":
+                assertions.append(f"    {call}")
+            else:
+                exp = _blood_literal(case.expected, result_type)
+                assertions.append(f"    assert {call} == {exp}")
 
         test_code = base_code + '\n\ntest "rust_oracle_cases" {\n' + "\n".join(assertions) + "\n}\n"
         target_file.write_text(test_code, encoding="utf-8")
@@ -163,6 +272,11 @@ def _verify_blood_package(
             diag = (proc.stdout + "\n" + proc.stderr).strip()[-1500:]
             return False, diag
     return True, ""
+
+
+def _is_docker_error(exc: Problem) -> bool:
+    msg = str(exc)
+    return "Docker sandbox unavailable" in msg or "Docker sandbox image" in msg
 
 
 def port_single_function(
@@ -178,18 +292,23 @@ def port_single_function(
     image: str = DEFAULT_SANDBOX_IMAGE,
     candidate_override: str | None = None,
     allow_enums: bool = True,
+    pre_ir: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Port one pure Rust function deterministically, record original Rust outputs, and verify in sandbox."""
+    """Port one pure Rust function or method deterministically, record original Rust outputs, and verify in sandbox."""
     source_path = source_path.resolve()
     require(source_path.is_file(), f"source file not found: {source_path}")
     mkdir(out_dir)
 
-    trans_dir = out_dir / "translated"
-    report = translate(source_path, trans_dir, functions=[function_name], languages={"rust"})
-    fn_info = next(
-        (fn for f in report.get("files", []) for fn in f.get("functions", []) if fn["name"] == function_name),
-        None,
-    )
+    if "." in function_name:
+        fn_info: dict[str, Any] | None = {"name": function_name, "reason": "method requires rustc_ir"}
+        trans_dir = out_dir / "translated"
+    else:
+        trans_dir = out_dir / "translated"
+        report = translate(source_path, trans_dir, functions=[function_name], languages={"rust"})
+        fn_info = next(
+            (fn for f in report.get("files", []) for fn in f.get("functions", []) if fn["name"] == function_name),
+            None,
+        )
     if fn_info is None:
         result = {
             "function": function_name,
@@ -213,14 +332,16 @@ def port_single_function(
             }
             atomic(out_dir / "port_report.json", wire(result) + b"\n")
             return result
-        # Fall back to compiler-backed rustc_driver IR for structs / enums / match.
+        # Fall back to compiler-backed rustc_driver IR for structs / enums / match / slices / methods.
         try:
-            ir = extract_rust_ir(source_path, image=image)
+            ir = pre_ir if pre_ir is not None else extract_rust_ir(source_path, image=image)
             lowered = lower_rust_ir_to_blood(ir, allow_enums=allow_enums)
         except Problem as exc:
-            lowered = {"functions": {}, "blocked": [{"name": function_name, "reason": str(exc)}]}
-        if function_name in lowered["functions"]:
-            ir_fn = lowered["functions"][function_name]
+            if _is_docker_error(exc):
+                raise
+            lowered = {"functions": {}, "methods": {}, "blocked": [{"name": function_name, "reason": str(exc)}]}
+        ir_fn = lowered["functions"].get(function_name) or lowered.get("methods", {}).get(function_name)
+        if ir_fn is not None:
             ir_pkg = out_dir / "ir_port"
             mkdir(ir_pkg)
             atomic(ir_pkg / "package.blood",
@@ -228,10 +349,26 @@ def port_single_function(
             atomic(ir_pkg / "port.blood", lowered["blood_code"].encode("utf-8"))
             param_types = ir_fn["params"]
             result_type = ir_fn["result"]
-            if inputs is None:
-                batch, = generate_cases({function_name: {"params": param_types}}, count, seed, low, high)
-                inputs = batch["inputs"]
-            recorded = record_rust_cases(source_path, function_name, param_types, result_type, inputs, image=image)
+            try:
+                if inputs is None:
+                    ir_structs = {s["name"]: s for s in ir.get("structs", [])}
+                    ir_enums = {e["name"]: e for e in ir.get("enums", [])}
+                    inputs = _generate_inputs_for_ir(
+                        param_types, ir_structs, ir_enums, count, seed, low, high,
+                    )
+                recorded = record_rust_cases(source_path, function_name, param_types, result_type, inputs, image=image)
+            except Problem as exc:
+                if _is_docker_error(exc):
+                    raise
+                result = {
+                    "function": function_name,
+                    "status": "blocked",
+                    "method": "rustc_ir",
+                    "reason": str(exc),
+                    "not_covered": ["oracle compilation or input generation failed"],
+                }
+                atomic(out_dir / "port_report.json", wire(result) + b"\n")
+                return result
             ok, diag = _verify_blood_package(
                 ir_pkg, ir_fn["symbol"], param_types, result_type, recorded, image=image,
             )
@@ -297,7 +434,20 @@ def port_single_function(
         batch, = generate_cases({function_name: {"params": param_types}}, count, seed, low, high)
         inputs = batch["inputs"]
 
-    recorded = record_rust_cases(source_path, function_name, param_types, result_type, inputs, image=image)
+    try:
+        recorded = record_rust_cases(source_path, function_name, param_types, result_type, inputs, image=image)
+    except Problem as exc:
+        if _is_docker_error(exc):
+            raise
+        result = {
+            "function": function_name,
+            "status": "blocked",
+            "method": "translator",
+            "reason": str(exc),
+            "not_covered": ["original Rust oracle failed to compile"],
+        }
+        atomic(out_dir / "port_report.json", wire(result) + b"\n")
+        return result
 
     blood_files = sorted(p for p in pkg_dir.glob("*.blood") if p.name != "package.blood")
     if candidate_override is not None and blood_files:

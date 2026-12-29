@@ -13,9 +13,27 @@ from .core import Problem, require
 
 DEFAULT_SANDBOX_IMAGE = os.environ.get("TRANSFUSION_SANDBOX_IMAGE") or "tf-sandbox:latest"
 RUSTC_IR_RS = Path(__file__).resolve().parent / "rustc_ir.rs"
+RUSTC_COUNT_RS = Path(__file__).resolve().parent / "rustc_count.rs"
 _SCALARS = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f64", "bool", "str", "&[u8]"}
 _INT_TYPES = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64"}
 _BIN_OPS = {"+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "&", "|", "^", "<<", ">>"}
+
+
+def detect_rust_edition(source_path: Path) -> str:
+    """Detect Rust edition from nearest Cargo.toml, defaulting to 2021."""
+    import re
+    cur = source_path.resolve().parent
+    for _ in range(6):
+        manifest = cur / "Cargo.toml"
+        if manifest.is_file():
+            m = re.search(r'(?m)^\s*edition\s*=\s*"(2015|2018|2021|2024)"',
+                          manifest.read_text(encoding="utf-8", errors="replace"))
+            if m:
+                return m.group(1)
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    return "2021"
 
 
 def _run_sandbox(work: Path, cmd: str, image: str = DEFAULT_SANDBOX_IMAGE, timeout: int = 90) -> subprocess.CompletedProcess[str]:
@@ -30,18 +48,62 @@ def _run_sandbox(work: Path, cmd: str, image: str = DEFAULT_SANDBOX_IMAGE, timeo
     return proc
 
 
-def extract_rust_ir(source_path: Path, *, image: str = DEFAULT_SANDBOX_IMAGE) -> dict[str, Any]:
+def count_crate_functions(crate_root: Path, *, image: str = DEFAULT_SANDBOX_IMAGE) -> dict[str, Any]:
+    """Count and discover Rust functions via rustc_parse AST visitor inside --network=none sandbox."""
+    crate_root = crate_root.resolve()
+    require(crate_root.is_dir(), f"crate root not found: {crate_root}")
+    rs_files = sorted(
+        p for p in crate_root.rglob("*.rs")
+        if "target" not in p.parts
+    )
+    if not rs_files:
+        return {"prod_fns": 0, "test_fns": 0, "parse_errors": [], "functions": []}
+    with TemporaryDirectory(prefix="tf-rustc-count-") as tmp:
+        work = Path(tmp)
+        shutil.copyfile(RUSTC_COUNT_RS, work / "rustc_count.rs")
+        rel_paths = ["/crate/" + p.relative_to(crate_root).as_posix() for p in rs_files]
+        (work / "files.txt").write_text("\n".join(rel_paths) + "\n", encoding="utf-8")
+        try:
+            proc = subprocess.run(
+                [
+                    "docker", "run", "--rm", "--network=none",
+                    "-v", f"{work.resolve()}:/work",
+                    "-v", f"{crate_root}:/crate:ro",
+                    "-w", "/work", image, "sh", "-c",
+                    'SYSROOT=$(rustc --print sysroot) && rustc rustc_count.rs -o rustc_count && '
+                    'LD_LIBRARY_PATH="$SYSROOT/lib" ./rustc_count @/work/files.txt',
+                ],
+                capture_output=True, text=True, timeout=180,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise Problem(f"Docker sandbox unavailable: {exc}") from exc
+        require(proc.returncode == 0,
+                f"rustc_count failed in sandbox: {(proc.stdout + proc.stderr).strip()}")
+        for line in reversed(proc.stdout.splitlines()):
+            line = line.strip()
+            if line.startswith("{"):
+                data = json.loads(line)
+                for fn in data.get("functions", []):
+                    f = fn.get("file", "")
+                    if f.startswith("/crate/"):
+                        fn["file"] = f[len("/crate/"):]
+                return data
+        raise Problem("rustc_count produced no JSON output")
+
+
+def extract_rust_ir(source_path: Path, *, image: str = DEFAULT_SANDBOX_IMAGE, edition: str | None = None) -> dict[str, Any]:
     """Run rustc_ir inside --network=none container to extract type-checked HIR JSON."""
     source_path = source_path.resolve()
     require(source_path.is_file(), f"source file not found: {source_path}")
+    ed = edition or detect_rust_edition(source_path)
     with TemporaryDirectory(prefix="tf-rustc-ir-") as tmp:
         work = Path(tmp)
         shutil.copyfile(RUSTC_IR_RS, work / "rustc_ir.rs")
         shutil.copyfile(source_path, work / "input.rs")
         proc = _run_sandbox(
             work,
-            'SYSROOT=$(rustc --print sysroot) && rustc rustc_ir.rs -o rustc_ir && '
-            'LD_LIBRARY_PATH="$SYSROOT/lib" ./rustc_ir input.rs --crate-type lib --edition 2021',
+            f'SYSROOT=$(rustc --print sysroot) && rustc rustc_ir.rs -o rustc_ir && '
+            f'LD_LIBRARY_PATH="$SYSROOT/lib" ./rustc_ir input.rs --crate-type lib --edition {ed}',
             image=image,
         )
         require(proc.returncode == 0,

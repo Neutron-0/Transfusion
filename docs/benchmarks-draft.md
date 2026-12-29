@@ -17,9 +17,11 @@
 
 ## Pinned Crate Verification Coverage (Production Functions, `#[test]` Excluded)
 
+Totals are counted by `rustc_parse` AST analysis (`scripts/crate_coverage.py`), and every discovered function is passed through `transfusion port` against the original `.rs` file:
+
 | Crate | Pinned SHA | Verified / Total |
 | --- | --- | ---: |
-| Neutron-0/rewind | `81bc546` | 9 / 274 |
-| Neutron-0/Rustrict | `6cf518e` | 1 / 1432 |
-| Spine | `92efabd` | 16 / 2659 |
-| Dex (src-tauri) | `81d3ed9` | 8 / 2074 |
+| Neutron-0/rewind | `81bc546` | 0 / 274 |
+| Neutron-0/Rustrict | `6cf518e` | 0 / 1330 |
+| Spine | `92efabd` | 0 / 2301 |
+| Dex (src-tauri) | `81d3ed9` | 0 / 1425 |

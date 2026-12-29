@@ -9,6 +9,7 @@ from unittest import mock
 
 from transfusion.core import Problem
 from transfusion.port import DEFAULT_SANDBOX_IMAGE, port_single_function
+from transfusion.rust_ir import count_crate_functions
 from transfusion.translate_cases import cases as generate_cases
 
 
@@ -99,3 +100,53 @@ class PortSliceTests(unittest.TestCase):
             res = port_single_function(src, root / "out", "fetch")
             self.assertEqual(res["status"], "blocked")
             self.assertIn("async", res["reason"])
+
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
+    def test_source_mutation_changes_result_and_invalidates_old_port(self):
+        with TemporaryDirectory(prefix="tf-slice-mut-") as tmp:
+            root = Path(tmp)
+            src = root / "calc.rs"
+            src.write_text("pub fn add_scaled(a: i32, b: i32) -> i32 { a + b * 2 }\n", encoding="utf-8")
+            orig = port_single_function(src, root / "out1", "add_scaled", count=16, seed=7, low=-50, high=50)
+            self.assertEqual(orig["status"], "verified", orig)
+            old_blood = (Path(orig["package"]) / "port.blood").read_text(encoding="utf-8")
+
+            # Mutate the source function and prove:
+            # 1) old Blood port is now rejected against the mutated Rust oracle
+            # 2) re-porting the mutated source produces a different Blood implementation that verifies.
+            src.write_text("pub fn add_scaled(a: i32, b: i32) -> i32 { a + b * 3 }\n", encoding="utf-8")
+            stale = port_single_function(
+                src, root / "out2", "add_scaled", count=16, seed=7, low=-50, high=50,
+                candidate_override=old_blood,
+            )
+            self.assertEqual(stale["status"], "blocked", stale)
+            self.assertIn("failed sandbox verification against Rust oracle", stale["reason"])
+
+            updated = port_single_function(src, root / "out3", "add_scaled", count=16, seed=7, low=-50, high=50)
+            self.assertEqual(updated["status"], "verified", updated)
+            new_blood = (Path(updated["package"]) / "port.blood").read_text(encoding="utf-8")
+            self.assertNotEqual(old_blood, new_blood)
+
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
+    def test_count_crate_functions_uses_compiler_ast(self):
+        with TemporaryDirectory(prefix="tf-ast-cnt-") as tmp:
+            root = Path(tmp)
+            (root / "lib.rs").write_text(
+                '// fn commented_out() {}\n'
+                'pub fn real_free() -> &' + 'static str { "fn not_a_fn() {}" }\n'
+                'pub struct S;\n'
+                'impl S {\n'
+                '    pub fn real_method(&self) -> i32 { 1 }\n'
+                '}\n'
+                '#[cfg(test)]\n'
+                'mod tests {\n'
+                '    fn helper() {}\n'
+                '    #[test]\n'
+                '    fn it_works() {}\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            counts = count_crate_functions(root)
+            self.assertEqual(counts["parse_errors"], [])
+            self.assertEqual(counts["prod_fns"], 2, counts)
+            self.assertEqual(counts["test_fns"], 2, counts)

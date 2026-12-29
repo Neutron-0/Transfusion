@@ -220,12 +220,16 @@ For Rust projects, `transfusion port` pairs deterministic `rustc_driver` HIR/typ
 
 ### Pinned Crate Verification Coverage (Production Functions, `#[test]` Excluded)
 
+Totals are counted by `rustc_parse` AST analysis (`scripts/crate_coverage.py`), and every discovered function is passed through `transfusion port` against the original `.rs` file in `--network=none` Docker:
+
 | Crate | Pinned SHA | Verified / Total |
 | --- | --- | ---: |
-| `Neutron-0/rewind` | `81bc546` | `9 / 274` |
-| `Neutron-0/Rustrict` | `6cf518e` | `1 / 1432` |
-| `Spine` | `92efabd` | `16 / 2659` |
-| `Dex (src-tauri)` | `81d3ed9` | `8 / 2074` |
+| `Neutron-0/rewind` | `81bc546` | `0 / 274` |
+| `Neutron-0/Rustrict` | `6cf518e` | `0 / 1330` |
+| `Spine` | `92efabd` | `0 / 2301` |
+| `Dex (src-tauri)` | `81d3ed9` | `0 / 1425` |
+
+*(Currently `0` across these multi-file Cargo crates because `transfusion port` compiles each `.rs` file standalone and blocks files that import `crate::...` or external crates.)*
 
 ### Rust vs. Blood `0.0.25` Microbenchmarks (`--network=none`, `2 × 20` runs)
 
