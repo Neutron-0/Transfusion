@@ -1,0 +1,21 @@
+{
+  "source": "def square(x: int) -> int:\n    return x * x\n\nprint(square(int(input())))",
+  "translation": "1/1 function bodies emitted · 1 source files\nBlood   port\\port\nUnverified. Check trusted code before switching.\nReport  port\\translation.json\nVerify trusted source   transfusion verify port",
+  "generated": "// square.py:1\npub fn port_square(v_x: i32) -> i32 {\n    return (v_x * v_x)\n}\n\n// Input lines: 1 signed decimal integers. Output: one decimal integer.\npub fn main() fails { std.sys.IoError, std.io.TooLong, std.Malformed, std.Overflow } {\n    provide { std.sys.Host } {\n        let reader = std.io.StdinLineReader.new(std.io.Options.default())\n        let line = reader.next_line()? ?? \"\"\n        let value = std.num.parse_i32(line.trim())?\n        let answer = port_square(value)\n        std.sys.Stdio.write_out(\"$answer\\n\")?\n    }\n}\n",
+  "check": "ok: check",
+  "initial_vm": "ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0",
+  "mutant": "pub fn port_square(v_x: i32) -> i32 {\n    return (v_x + v_x)\n}",
+  "mismatch_vm": "query-v2 test scope=workspace\ncompare with Python (depth 0, Direct) vm\n  fail cases=1: assertion_failed: 2 != 1\n  rerun: blood test 'compare with Python' --engine vm\n  stack:\n  translated:compare with Python\n  entry.report\n    idx = 0\nlisted=0 picked=1 executed=1 passed=0 failed=1 skipped=0 refused=0",
+  "reduction_probes": [
+    {
+      "input": 0,
+      "result": "ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0"
+    },
+    {
+      "input": 1,
+      "result": "query-v2 test scope=workspace\ncompare with Python (depth 0, Direct) vm\n  fail cases=1: assertion_failed: 2 != 1\n  rerun: blood test 'compare with Python' --engine vm\n  stack:\n  translated:compare with Python\n  entry.report\n    idx = 0\nlisted=0 picked=1 executed=1 passed=0 failed=1 skipped=0 refused=0"
+    }
+  ],
+  "repaired_vm": "ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0",
+  "limitation": "VM tests compile and execute pure functions. Native build output in demo-capture.json is an earlier recorded session."
+}

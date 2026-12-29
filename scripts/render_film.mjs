@@ -17,7 +17,7 @@ let browser,encoder,ws;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 try {
   await stat(join(assets,"film-audio","mix.wav"));
-  browser=spawn(edge,["--headless","--disable-gpu","--no-first-run","--no-default-browser-check",
+  browser=spawn(edge,["--headless","--allow-file-access-from-files","--disable-gpu","--no-first-run","--no-default-browser-check",
     "--remote-debugging-port=0",`--user-data-dir=${profile}`,"about:blank"],{stdio:"ignore"});
   let port;
   for(let i=0;i<150;i++){
@@ -37,7 +37,7 @@ try {
     const n=++id;pending.set(n,{resolve,reject});ws.send(JSON.stringify({id:n,method,params}));
   });
   const evaluate=async expression=>{
-    const r=await send("Runtime.evaluate",{expression,returnByValue:true});
+    const r=await send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
     if(r.exceptionDetails) throw Error(JSON.stringify(r.exceptionDetails));
     return r.result.value;
   };
@@ -47,31 +47,44 @@ try {
     await sleep(100);
   }
   const data=JSON.stringify(capture);
-  await evaluate(`window.capture = ${data}; renderFrame(45, capture)`);
+  await evaluate(`window.capture = ${data}; renderFrame(54, capture)`);
+  for(const [source,out,width] of [
+    ["logo.svg","logo-2048.png",2048],["logo-dark.svg","logo-dark-2048.png",2048],
+    ["avatar.svg","avatar.png",512],["social.svg","social.png",1200]]) {
+    const svg=await readFile(join(assets,source),"utf8");
+    const uri="data:image/svg+xml;base64,"+Buffer.from(svg).toString("base64");
+    const png=await evaluate(`(async()=>{const im=new Image();im.src=${JSON.stringify(uri)};await im.decode();const c=document.createElement("canvas");c.width=${width};c.height=Math.round(c.width*im.height/im.width);c.getContext("2d").drawImage(im,0,0,c.width,c.height);return c.toDataURL("image/png").split(",")[1]})()`);
+    await writeFile(join(assets,out),Buffer.from(png,"base64"));
+  }
   const poster=await evaluate("document.querySelector('canvas').toDataURL('image/png').split(',')[1]");
-  await writeFile(join(assets,"transfusion-film-poster.png"),Buffer.from(poster,"base64"));
+  await writeFile(join(assets,"transfusion-intro-poster.png"),Buffer.from(poster,"base64"));
   encoder=spawn(process.env.FFMPEG||"ffmpeg",["-y","-hide_banner","-loglevel","error",
     "-f","image2pipe","-framerate","30","-vcodec","mjpeg","-i","-",
     "-i",join(assets,"film-audio","mix.wav"),"-map","0:v:0","-map","1:a:0",
-    "-c:v","libx264","-preset","medium","-crf","19","-pix_fmt","yuv420p",
+    "-c:v","libx264","-preset","fast","-threads","6","-crf","20","-pix_fmt","yuv420p",
     "-c:a","aac","-b:a","192k","-ar","48000","-movflags","+faststart",
-    "-shortest",join(assets,"transfusion-film.mp4")],{stdio:["pipe","ignore","inherit"]});
+    "-shortest",join(assets,"transfusion-intro.mp4")],{stdio:["pipe","ignore","inherit"]});
   const done=once(encoder,"exit");
-  for(let frame=0;frame<1440;frame++){
+  for(let frame=0;frame<1740;frame++){
     const b64=await evaluate(`renderFrame(${frame}/30, capture); document.querySelector('canvas').toDataURL('image/jpeg', 0.94).split(',')[1]`);
     if(!encoder.stdin.write(Buffer.from(b64,"base64"))) await once(encoder.stdin,"drain");
-    if(frame%180===0) console.log(`Rendered ${frame}/1440`);
+    if(frame%180===0) console.log(`Rendered ${frame}/1740`);
   }
   encoder.stdin.end();
   const [code]=await done;
   if(code!==0) throw Error(`ffmpeg exited ${code}`);
+  const thumb=spawn(process.env.FFMPEG||"ffmpeg",["-y","-hide_banner","-loglevel","error",
+    "-i",join(assets,"transfusion-intro-poster.png"),"-vf","scale=640:360",
+    join(assets,"transfusion-intro-thumbnail.png")],{stdio:"inherit"});
+  const [thumbCode]=await once(thumb,"exit");
+  if(thumbCode!==0) throw Error("Thumbnail encode failed");
   const preview=spawn(process.env.FFMPEG||"ffmpeg",["-y","-hide_banner","-loglevel","error",
-    "-i",join(assets,"transfusion-film.mp4"),"-vf","fps=8,scale=800:-2:flags=lanczos",
-    "-loop","0","-compression_level","4","-quality","75",join(assets,"transfusion-film-preview.webp")],
+    "-i",join(assets,"transfusion-intro.mp4"),"-vf","fps=5,scale=640:-2:flags=lanczos",
+    "-loop","0","-compression_level","4","-quality","75",join(assets,"transfusion-intro.webp")],
     {stdio:"inherit"});
   const [previewCode]=await once(preview,"exit");
   if(previewCode!==0) throw Error("Preview encode failed");
-  for(const name of ["transfusion-film.mp4","transfusion-film-poster.png","transfusion-film-preview.webp"])
+  for(const name of ["transfusion-intro.mp4","transfusion-intro-poster.png","transfusion-intro.webp"])
     if((await stat(join(assets,name))).size<100) throw Error(`Missing output: ${name}`);
 } finally {
   ws?.close(); encoder?.kill(); browser?.kill();
