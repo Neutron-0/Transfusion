@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img"><title>Transfusion favicon</title>
-<rect x="0" y="0" width="64" height="64" fill="#f4f1e9"/>
-<g transform="translate(0 0) scale(1.0)"><path fill="#202328" d="M4 12h38v9H13v23h19v9H4z"/><path fill="#a51e38" d="M32 12h28v40H22v-9h29V21H32z"/><path fill="#202328" d="M23 27h18v9H23z"/></g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img"><title>Transfusion T</title><rect width="64" height="64" fill="#160c0f"/><g transform="translate(14.72 14.08) scale(0.48000000000000004)" fill="#ff514b"><path d="M1 0H71L72 22H69C66 7 62 4 45 4H42V91Q42 97 53 98V100H19V98Q30 97 30 91V4H27C10 4 6 7 3 22H0Z"/></g></svg>

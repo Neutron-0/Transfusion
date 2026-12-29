@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "docs/assets"
 DESIGN = ROOT / "docs/design"
-INK, PAPER, RED, MUTED, RULE = "#202328", "#f4f1e9", "#a51e38", "#565d65", "#c9c6be"
+INK, PAPER, RED, MUTED, RULE = "#24151a", "#f4ece6", "#b82e35", "#685255", "#cbbab4"
 SANS = "Arial,Helvetica,sans-serif"
 MONO = "Consolas,Menlo,monospace"
 
@@ -33,11 +33,9 @@ def line(x, y, xx, yy, color=RULE, width=1):
 
 
 def mark(x=0, y=0, size=64, a=INK, b=RED):
-    # Two offset apertures and a central bar remain legible at 16px.
-    return (f'<g transform="translate({x} {y}) scale({size/64})">'
-            f'<path fill="{a}" d="M4 12h38v9H13v23h19v9H4z"/>'
-            f'<path fill="{b}" d="M32 12h28v40H22v-9h29V21H32z"/>'
-            f'<path fill="{a}" d="M23 27h18v9H23z"/></g>')
+    from brand_lettering import GLYPHS
+    return (f'<g transform="translate({x+size*.23} {y+size*.22}) scale({size*.54/72})" '
+            f'fill="{b}"><path d="{GLYPHS["T"][1]}"/></g>')
 
 
 def word(x, y, scale=1, color=INK):
@@ -129,38 +127,8 @@ def directions():
 
 
 def identity():
-    write(ASSETS / "logo.svg", 64, 64, [mark()], "Transfusion compact mark")
-    write(ASSETS / "logo-dark.svg", 64, 64, [mark(a=PAPER, b="#d94a63")], "Transfusion mark for dark backgrounds")
-    write(ASSETS / "logo-mono.svg", 64, 64, [mark(a=INK, b=INK)], "Transfusion monochrome mark")
-    write(ASSETS / "favicon.svg", 64, 64, [box(0, 0, 64, 64, PAPER), mark()], "Transfusion favicon")
-    write(ASSETS / "wordmark.svg", 380, 64, [mark(0, 0, 64), word(76, 47)], "Transfusion wordmark")
-    write(ASSETS / "avatar.svg", 128, 128, [box(0, 0, 128, 128, INK), mark(16, 16, 96, PAPER, "#d94a63")], "Transfusion avatar")
-    hero = [box(0, 0, 1120, 188, PAPER), text(40, 46, "01  /  SOURCE · PYTHON", 15, MUTED, mono=True),
-            text(40, 103, "return x * x", 32, INK, mono=True),
-            line(40, 136, 395, 136), text(40, 165, "Original expression", 15, MUTED),
-            line(429, 92, 625, 92, RED, 2), f'<path d="M615 85l10 7-10 7" fill="none" stroke="{RED}" stroke-width="2"/>',
-            text(450, 72, "TRANSLATE", 13, RED, mono=True),
-            text(665, 46, "02  /  PORT · BLOOD", 15, MUTED, mono=True),
-            text(665, 103, "return (v_x * v_x)", 27, RED, mono=True),
-            line(665, 136, 1080, 136), text(665, 165, "Editable Blood expression", 15, MUTED)]
-    write(ASSETS / "hero.svg", 1120, 188, hero, "Transfusion source-to-Blood identity")
-    mobile = [box(0, 0, 480, 228, PAPER), text(20, 34, "01 / PYTHON", 16, MUTED, mono=True),
-              text(20, 75, "return x * x", 25, INK, mono=True), line(20, 92, 460, 92),
-              text(20, 125, "02 / BLOOD", 16, RED, mono=True),
-              text(20, 166, "return (v_x * v_x)", 24, INK, mono=True),
-              text(20, 205, "TRANSLATE →", 15, MUTED, mono=True)]
-    write(ASSETS / "hero-mobile.svg", 480, 228, mobile, "Source and generated Blood for narrow screens")
-    social = header(1200, 630, True)
-    social += [line(40, 105, 1160, 105, "#565d65"), text(40, 215, "Code in.", 72, PAPER, 700, spacing=-3),
-               text(40, 292, "Blood out.", 72, PAPER, 700, spacing=-3),
-               text(40, 370, "Translate. Verify. Measure.", 24, "#c9c6be"),
-               text(650, 182, "PYTHON", 17, "#c9c6be", mono=True),
-               text(650, 229, "return x * x", 32, PAPER, mono=True),
-               line(650, 267, 1150, 267, "#565d65"),
-               text(650, 320, "BLOOD", 17, "#d94a63", mono=True),
-               text(650, 366, "return (v_x * v_x)", 27, PAPER, mono=True),
-               line(40, 552, 1160, 552, "#565d65"), text(40, 592, "TRANSFUSION  /  PRODUCT FILM", 15, "#c9c6be", mono=True)]
-    write(ASSETS / "social.svg", 1200, 630, social, "Transfusion social preview")
+    from brand_lettering import generate
+    generate()
 
 
 def pipeline():
