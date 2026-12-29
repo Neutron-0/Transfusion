@@ -52,7 +52,9 @@ jobs:
 
       - name: Validate film and audio
         if: runner.os == 'Linux'
-        run: python3 scripts/check_film.py
+        run: |
+            python3 scripts/check_film.py
+            python3 scripts/check_film.py --v2
       - name: Install a pinned compiler and linker in runner scratch
         run: |
           python3 scripts/toolchain.py --dir "$RUNNER_TEMP/mn" --cache "$RUNNER_TEMP/archives" --ci-env "$GITHUB_ENV"

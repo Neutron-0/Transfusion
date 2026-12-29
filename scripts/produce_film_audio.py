@@ -142,4 +142,9 @@ def main():
     for name,data in (("music",music),("effects",effects),("mix",mixed)):
         write(OUT/f"{name}.wav",data,gain)
     print(f"{SECONDS} s, 48 kHz stereo; sample peak {20*math.log10(peak*gain):.2f} dBFS")
-if __name__=="__main__": main()
+if __name__=="__main__":
+    if "--v2" in sys.argv:
+        from film_score_v2 import main as render_v2
+        render_v2()
+    else:
+        main()
