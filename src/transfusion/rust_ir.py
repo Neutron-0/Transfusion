@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,7 +11,7 @@ from typing import Any
 
 from .core import Problem, require
 
-DEFAULT_SANDBOX_IMAGE = "tf-sandbox:latest"
+DEFAULT_SANDBOX_IMAGE = os.environ.get("TRANSFUSION_SANDBOX_IMAGE") or "tf-sandbox:latest"
 RUSTC_IR_RS = Path(__file__).resolve().parent / "rustc_ir.rs"
 _SCALARS = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f64", "bool", "str", "&[u8]"}
 _INT_TYPES = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64"}

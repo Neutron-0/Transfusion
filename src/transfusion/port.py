@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -15,7 +16,7 @@ from .rust_ir import extract_rust_ir, lower_rust_ir_to_blood
 from .translate import translate
 from .translate_cases import cases as generate_cases
 
-DEFAULT_SANDBOX_IMAGE = "tf-sandbox:latest"
+DEFAULT_SANDBOX_IMAGE = os.environ.get("TRANSFUSION_SANDBOX_IMAGE") or "tf-sandbox:latest"
 
 
 @dataclass
