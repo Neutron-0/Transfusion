@@ -197,6 +197,17 @@ def port_single_function(
         return result
 
     if fn_info.get("reason") or not fn_info.get("symbol"):
+        reason = fn_info.get("reason") or ""
+        if any(w in reason for w in ("async", "unsafe", "extern")):
+            result = {
+                "function": function_name,
+                "status": "blocked",
+                "method": "translator",
+                "reason": reason,
+                "not_covered": ["deterministic translator blocked"],
+            }
+            atomic(out_dir / "port_report.json", wire(result) + b"\n")
+            return result
         # Fall back to compiler-backed rustc_driver IR for structs / enums / match.
         try:
             ir = extract_rust_ir(source_path, image=image)
