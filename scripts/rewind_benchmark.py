@@ -150,9 +150,10 @@ def main() -> int:
     for label, rel, en, meth, vars_ in enum_targets:
         results.append(_verify_enum_method(label, rel, en, meth, vars_, rewind_root))
 
-    # 9. Blocked: snapshot/diff.rs::is_binary_content (slice RangeTo + contains(&0) unsupported)
+    # 9. snapshot/diff.rs::is_binary_content (&[u8] slice + RangeTo + contains(&0))
     with TemporaryDirectory(prefix="tf-rw-bin-") as tmp:
-        src = Path(tmp) / "diff.rs"
+        root = Path(tmp)
+        src = root / "diff.rs"
         src.write_text(
             "pub fn is_binary_content(data: &[u8]) -> bool {\n"
             "    let check_len = data.len().min(8000);\n"
@@ -162,8 +163,40 @@ def main() -> int:
         )
         ir = extract_rust_ir(src)
         low = lower_rust_ir_to_blood(ir, allow_enums=True)
-        reason = next((b["reason"] for b in low["blocked"] if b["name"] == "is_binary_content"), "blocked")
-        results.append({"name": "snapshot/diff.rs::is_binary_content", "status": "blocked", "reason": reason})
+        if "is_binary_content" not in low["functions"]:
+            reason = next((b["reason"] for b in low["blocked"] if b["name"] == "is_binary_content"), "blocked")
+            results.append({"name": "snapshot/diff.rs::is_binary_content", "status": "blocked", "reason": reason})
+        else:
+            odir = root / "oracle"
+            odir.mkdir()
+            (odir / "oracle.rs").write_text(
+                src.read_text(encoding="utf-8")
+                + '\nfn main() {\n'
+                + '    println!("{:?}", is_binary_content(&[]));\n'
+                + '    println!("{:?}", is_binary_content(&[65, 66, 67]));\n'
+                + '    println!("{:?}", is_binary_content(&[65, 0, 67]));\n'
+                + '}\n',
+                encoding="utf-8",
+            )
+            oproc = _run_in_sandbox(odir, "rustc oracle.rs -o oracle && ./oracle", image=DEFAULT_SANDBOX_IMAGE)
+            bdir = root / "blood"
+            (bdir / "src").mkdir(parents=True)
+            (bdir / "package.blood").write_text('Package {\n    name: "port"\n    version: "0.1.0"\n}\n', encoding="utf-8")
+            (bdir / "src" / "lib.blood").write_text(
+                low["blood_code"]
+                + '\ntest "verify_bin" {\n'
+                + '    assert !port_is_binary_content([])\n'
+                + '    assert !port_is_binary_content([65u8, 66u8, 67u8])\n'
+                + '    assert port_is_binary_content([65u8, 0u8, 67u8])\n'
+                + '}\n',
+                encoding="utf-8",
+            )
+            bproc = _run_in_sandbox(bdir, "blood check && blood test", image=DEFAULT_SANDBOX_IMAGE)
+            if oproc.returncode == 0 and bproc.returncode == 0:
+                results.append({"name": "snapshot/diff.rs::is_binary_content", "status": "verified", "cases": "3"})
+            else:
+                results.append({"name": "snapshot/diff.rs::is_binary_content", "status": "blocked",
+                                "reason": f"verify failed: {bproc.stdout + bproc.stderr}"})
 
     # 10. Blocked: workspace/mod.rs::is_subpath (std::path::Path OS canonicalize unsupported)
     with TemporaryDirectory(prefix="tf-rw-subpath-") as tmp:

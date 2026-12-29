@@ -30,6 +30,8 @@ fn esc(s: &str) -> String {
 
 fn ty_str<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> String {
     match ty.kind() {
+        ty::Int(ty::IntTy::Isize) => "i64".to_string(),
+        ty::Uint(ty::UintTy::Usize) => "u64".to_string(),
         ty::Int(i) => i.name_str().to_string(),
         ty::Uint(u) => u.name_str().to_string(),
         ty::Float(f) => f.name_str().to_string(),
@@ -235,6 +237,19 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
             }).collect();
             format!("{{\"kind\":\"match\",\"ty\":{},\"scrut\":{},\"arms\":[{}]}}",
                     esc(&ty), expr_json(tcx, typeck, scrut), arms_json.join(","))
+        }
+        hir::ExprKind::AddrOf(_, _, inner) => {
+            format!("{{\"kind\":\"addr_of\",\"ty\":{},\"expr\":{}}}",
+                    esc(&ty), expr_json(tcx, typeck, inner))
+        }
+        hir::ExprKind::Index(base, idx, _) => {
+            format!("{{\"kind\":\"index\",\"ty\":{},\"base\":{},\"idx\":{}}}",
+                    esc(&ty), expr_json(tcx, typeck, base), expr_json(tcx, typeck, idx))
+        }
+        hir::ExprKind::MethodCall(seg, recv, args, _) => {
+            let a_json: Vec<String> = args.iter().map(|a| expr_json(tcx, typeck, a)).collect();
+            format!("{{\"kind\":\"method_call\",\"method\":{},\"ty\":{},\"recv\":{},\"args\":[{}]}}",
+                    esc(seg.ident.name.as_str()), esc(&ty), expr_json(tcx, typeck, recv), a_json.join(","))
         }
         hir::ExprKind::DropTemps(inner) => expr_json(tcx, typeck, inner),
         hir::ExprKind::Loop(blk, _, _, _) => {

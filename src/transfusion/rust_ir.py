@@ -12,8 +12,8 @@ from .core import Problem, require
 
 DEFAULT_SANDBOX_IMAGE = "tf-sandbox:latest"
 RUSTC_IR_RS = Path(__file__).resolve().parent / "rustc_ir.rs"
-_SCALARS = {"i32", "u32", "i64", "u64", "f64", "bool", "str"}
-_INT_TYPES = {"i32", "u32", "i64", "u64"}
+_SCALARS = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f64", "bool", "str", "&[u8]"}
+_INT_TYPES = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64"}
 _BIN_OPS = {"+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "&", "|", "^", "<<", ">>"}
 
 
@@ -171,6 +171,9 @@ def _lower_expr(
         if not lines:
             return "()"
         return "{\n    " + "\n    ".join(lines) + "\n}"
+    if kind == "struct_lit" and node["path"].endswith("RangeTo"):
+        end = _lower_expr(node["fields"][0]["expr"], known_types, known_enums, fn_map, allow_enums)
+        return f"0u64..{end}"
     if kind == "struct_lit":
         _check_ty(node["ty"], known_types)
         path = node["path"].replace("::", ".")
@@ -218,6 +221,27 @@ def _lower_expr(
         lhs = _lower_expr(node["lhs"], known_types, known_enums, fn_map, allow_enums)
         rhs = _lower_expr(node["rhs"], known_types, known_enums, fn_map, allow_enums)
         return f"{lhs} = {rhs}"
+    if kind == "addr_of":
+        return _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums)
+    if kind == "index":
+        base = _lower_expr(node["base"], known_types, known_enums, fn_map, allow_enums)
+        idx_node = node["idx"]
+        if idx_node["kind"] == "struct_lit" and idx_node["path"].endswith("RangeTo"):
+            end = _lower_expr(idx_node["fields"][0]["expr"], known_types, known_enums, fn_map, allow_enums)
+            return f"{base}[0u64..{end}]"
+        idx = _lower_expr(idx_node, known_types, known_enums, fn_map, allow_enums)
+        return f"{base}[{idx}]"
+    if kind == "method_call":
+        meth = node["method"]
+        recv = _lower_expr(node["recv"], known_types, known_enums, fn_map, allow_enums)
+        args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums) for a in node["args"]]
+        if meth == "len" and not args:
+            return f"{recv}.len()"
+        if meth == "min" and len(args) == 1:
+            return f"std.num.min({recv}, {args[0]})"
+        if meth == "contains" and len(args) == 1 and node["recv"].get("ty") in ("&[u8]", "[u8]"):
+            return f"_slice_contains_u8({recv}, {args[0]})"
+        raise Problem(f"unsupported method call {meth}")
     if kind == "assign_op":
         op = node["op"].removesuffix("=")
         if op not in _BIN_OPS:
@@ -300,7 +324,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 body_src = "{\n    " + body_src + "\n}"
             if mut_shadows:
                 body_src = "{\n    " + "\n    ".join(mut_shadows) + "\n    " + body_src[1:].lstrip()
-            sig_params = ", ".join(f"{pn}: {pt}" for pn, pt in params)
+            sig_params = ", ".join(f"{pn}: {'[u8]' if pt == '&[u8]' else pt}" for pn, pt in params)
             symbol = f"port_{name}"
             fn_decls.append(f"pub fn {symbol}({sig_params}) -> {ret} {body_src}")
             emitted_fns[name] = {
@@ -313,6 +337,18 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             blocked_items.append({"kind": "fn", "name": name, "reason": str(exc)})
 
     blood_code = "\n\n".join(decls + fn_decls) + "\n"
+    if "_slice_contains_u8(" in blood_code:
+        helper = (
+            "priv fn _slice_contains_u8(s: [u8], target: u8) -> bool {\n"
+            "    let i: u64 = 0u64\n"
+            "    while i < s.len() {\n"
+            "        if s[i] == target { return true }\n"
+            "        i = i + 1u64\n"
+            "    }\n"
+            "    false\n"
+            "}\n\n"
+        )
+        blood_code = helper + blood_code
     emitted_methods: dict[str, dict[str, Any]] = {}
     for m in ir.get("methods", []):
         mtype = m["type"]
@@ -337,7 +373,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums)
             if not body_src.startswith("{"):
                 body_src = "{\n    " + body_src + "\n}"
-            sig_params = ", ".join(f"{pn}: {pt}" for pn, pt in params)
+            sig_params = ", ".join(f"{pn}: {'[u8]' if pt == '&[u8]' else pt}" for pn, pt in params)
             fn_decls.append(f"pub fn {full}({sig_params}) -> {ret} {body_src}")
             emitted_methods[full] = {
                 "name": full,
@@ -351,6 +387,18 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             blocked_items.append({"kind": "method", "name": full, "reason": str(exc)})
 
     blood_code = "\n\n".join(decls + fn_decls) + "\n"
+    if "_slice_contains_u8(" in blood_code:
+        helper = (
+            "priv fn _slice_contains_u8(s: [u8], target: u8) -> bool {\n"
+            "    let i: u64 = 0u64\n"
+            "    while i < s.len() {\n"
+            "        if s[i] == target { return true }\n"
+            "        i = i + 1u64\n"
+            "    }\n"
+            "    false\n"
+            "}\n\n"
+        )
+        blood_code = helper + blood_code
     return {
         "blood_code": blood_code,
         "structs": sorted(known_structs),
