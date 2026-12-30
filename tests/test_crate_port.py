@@ -13,7 +13,9 @@ from transfusion.crate_port import (
     _find_public_tuple_ctors,
     _is_vendor_cache_complete,
     _vendor_cache_key,
+    default_eval_cache_dir,
     default_vendor_cache_dir,
+    eval_cache_key,
     evaluate_cargo_root,
     group_blocked_errors,
     vendor_cargo_deps,
@@ -234,3 +236,55 @@ class MultiFileCrateTests(unittest.TestCase):
             self.assertTrue(_is_vendor_cache_complete(key_dir / "vendor", cfg_file))
             self.assertFalse((fake_dep / ".cargo-checksum.json").exists())
             self.assertTrue((fake_dep / "Cargo.toml").is_file())
+
+    @unittest.skipUnless(READY, "Docker sandbox image unavailable")
+    def test_eval_cache_hits_and_invalidates_on_source_change(self):
+        with TemporaryDirectory(prefix="tf-eval-cache-") as tmp:
+            root = Path(tmp) / "crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "cache_test"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text("pub fn clamp_pos(x: i32) -> i32 { if x > 0 { x } else { 0 } }\n", encoding="utf-8")
+            eval_cache = Path(tmp) / "eval-cache"
+            self.assertNotIn("temp", str(default_eval_cache_dir()).lower())
+
+            k1 = eval_cache_key("cache_test", root, DEFAULT_SANDBOX_IMAGE)
+            uncached = evaluate_cargo_root("cache_test", root, eval_cache_dir=eval_cache, use_cache=False)
+            self.assertEqual(uncached["verified"], 1)
+            self.assertFalse((eval_cache / "eval" / f"{k1}.json").exists())
+
+            first_cached = evaluate_cargo_root("cache_test", root, eval_cache_dir=eval_cache, use_cache=True)
+            self.assertEqual(first_cached, uncached)
+            self.assertTrue((eval_cache / "eval" / f"{k1}.json").is_file())
+
+            with patch("transfusion.crate_port.count_crate_functions", side_effect=AssertionError("should hit cache")):
+                second_cached = evaluate_cargo_root("cache_test", root, eval_cache_dir=eval_cache, use_cache=True)
+            self.assertEqual(second_cached, uncached)
+
+            (root / "src" / "lib.rs").write_text("pub fn clamp_pos(x: i32) -> i32 { if x > 1 { x } else { 1 } }\n", encoding="utf-8")
+            k2 = eval_cache_key("cache_test", root, DEFAULT_SANDBOX_IMAGE)
+            self.assertNotEqual(k1, k2)
+            recomputed = evaluate_cargo_root("cache_test", root, eval_cache_dir=eval_cache, use_cache=True)
+            self.assertEqual(recomputed["verified"], 1)
+
+    def test_eval_cache_rejects_corrupt_or_mismatched_key_and_no_cache_bypasses(self):
+        with TemporaryDirectory(prefix="tf-eval-cache-neg-") as tmp:
+            root = Path(tmp) / "crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "neg_cache"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text("pub fn f() -> i32 { 1 }\n", encoding="utf-8")
+            eval_cache = Path(tmp) / "eval-cache"
+            k = eval_cache_key("neg_cache", root, DEFAULT_SANDBOX_IMAGE)
+            cache_file = eval_cache / "eval" / f"{k}.json"
+            mkdir(cache_file.parent)
+            # Corrupt JSON or wrong cache_key must not be trusted
+            cache_file.write_text('{"cache_key": "wrong_key", "value": {"verified": 999}}', encoding="utf-8")
+            with patch("transfusion.crate_port.count_crate_functions", side_effect=RuntimeError("recomputed")) as m:
+                with self.assertRaises(RuntimeError):
+                    evaluate_cargo_root("neg_cache", root, eval_cache_dir=eval_cache, use_cache=True)
+            self.assertEqual(m.call_count, 1)

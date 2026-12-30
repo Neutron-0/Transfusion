@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+import threading
 from typing import Any
 
 from .core import Problem, atomic, mkdir
@@ -124,6 +125,102 @@ def _detect_toolchain_note(manifest_dir: Path) -> str | None:
 def default_vendor_cache_dir() -> Path:
     """Return a persistent vendor cache path outside OS temp directories."""
     return Path.home() / ".cache" / "transfusion" / "vendor-cache"
+
+
+def default_eval_cache_dir() -> Path:
+    """Return a persistent evaluation cache path outside OS temp directories."""
+    return Path.home() / ".cache" / "transfusion" / "eval-cache"
+
+
+_IMAGE_ID_LOCK = threading.Lock()
+_IMAGE_ID_CACHE: dict[str, str] = {}
+
+
+def _docker_image_id(image: str) -> str:
+    """Return the immutable Docker image ID (or 'unknown' if unavailable), cached per process."""
+    with _IMAGE_ID_LOCK:
+        if image in _IMAGE_ID_CACHE:
+            return _IMAGE_ID_CACHE[image]
+    try:
+        proc = subprocess.run(
+            ["docker", "image", "inspect", "--format", "{{.Id}}", image],
+            capture_output=True, text=True, timeout=15,
+        )
+        val = proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else f"name:{image}"
+    except (OSError, subprocess.SubprocessError):
+        val = f"name:{image}"
+    with _IMAGE_ID_LOCK:
+        _IMAGE_ID_CACHE[image] = val
+    return val
+
+
+def converter_version_key() -> str:
+    """Return a deterministic SHA-256 prefix covering all converter Python and Rust sources."""
+    pkg_dir = Path(__file__).resolve().parent
+    h = hashlib.sha256()
+    files = sorted(
+        p for p in pkg_dir.rglob("*")
+        if p.is_file() and p.suffix in (".py", ".rs") and "__pycache__" not in p.parts
+    )
+    for p in files:
+        rel = p.relative_to(pkg_dir).as_posix()
+        h.update(rel.encode("utf-8"))
+        h.update(b"\0")
+        h.update(p.read_bytes())
+        h.update(b"\0")
+    return h.hexdigest()[:24]
+
+
+def crate_source_key(manifest_dir: Path) -> str:
+    """Return a deterministic SHA-256 prefix of all source and manifest files in stage_root."""
+    manifest_dir = manifest_dir.resolve()
+    stage_root = _find_stage_root(manifest_dir)
+    rel_manifest = manifest_dir.relative_to(stage_root).as_posix()
+    h = hashlib.sha256()
+    h.update(rel_manifest.encode("utf-8"))
+    h.update(b"\0")
+    tracked_names = {"Cargo.toml", "Cargo.lock", "rust-toolchain", "rust-toolchain.toml", "config.toml"}
+    candidates: list[Path] = []
+    for root, dirs, files in os.walk(stage_root):
+        dirs[:] = sorted(d for d in dirs if d not in ("target", ".git", "node_modules", "vendor"))
+        rpath = Path(root)
+        for fname in sorted(files):
+            if fname.endswith(".rs") or fname in tracked_names:
+                candidates.append(rpath / fname)
+    for p in candidates:
+        rel = p.relative_to(stage_root).as_posix()
+        h.update(rel.encode("utf-8"))
+        h.update(b"\0")
+        h.update(p.read_bytes())
+        h.update(b"\0")
+    return h.hexdigest()[:24]
+
+
+def eval_cache_key(crate_label: str, manifest_dir: Path, image: str = DEFAULT_SANDBOX_IMAGE) -> str:
+    """Combine crate label, source hash, pinned toolchain, image ID, and converter version."""
+    h = hashlib.sha256()
+    for part in (crate_label, crate_source_key(manifest_dir), PINNED_TOOLCHAIN, _docker_image_id(image), converter_version_key()):
+        h.update(part.encode("utf-8"))
+        h.update(b"\0")
+    return h.hexdigest()[:24]
+
+
+def _read_json_cache(path: Path, expected_key: str) -> Any | None:
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if isinstance(data, dict) and data.get("cache_key") == expected_key and "value" in data:
+        return data["value"]
+    return None
+
+
+def _write_json_cache(path: Path, key: str, value: Any) -> None:
+    mkdir(path.parent)
+    payload = json.dumps({"cache_key": key, "value": value}, sort_keys=True)
+    atomic(path, payload.encode("utf-8"))
 
 
 def _vendor_cache_key(manifest_dir: Path) -> str:
@@ -927,9 +1024,23 @@ def evaluate_cargo_root(
     *,
     image: str = DEFAULT_SANDBOX_IMAGE,
     vendor_cache_dir: Path | None = None,
+    eval_cache_dir: Path | None = None,
+    use_cache: bool = True,
 ) -> dict[str, Any]:
     """Vendor, analyze with RUSTC_WRAPPER, build lib, and port+verify functions on a disposable copy."""
     manifest_dir = manifest_dir.resolve()
+    full_key = ""
+    src_key = ""
+    img_id = ""
+    if use_cache and eval_cache_dir is not None:
+        eval_cache_dir = eval_cache_dir.resolve()
+        src_key = crate_source_key(manifest_dir)
+        img_id = _docker_image_id(image)
+        full_key = eval_cache_key(crate_label, manifest_dir, image)
+        cached_eval = _read_json_cache(eval_cache_dir / "eval" / f"{full_key}.json", full_key)
+        if isinstance(cached_eval, dict):
+            return cached_eval
+
     toolchain_note = _detect_toolchain_note(manifest_dir)
     counts = count_crate_functions(manifest_dir, image=image)
     prod_fns = [fn for fn in counts["functions"] if not fn["is_test"]]
@@ -951,12 +1062,16 @@ def evaluate_cargo_root(
         out: dict[str, Any] = {
             "crate": crate_label,
             "verified": 0,
+            "exhaustive": 0,
+            "limited": 0,
             "total": total,
             "test_fns": counts["test_fns"],
             "items": items,
         }
         if toolchain_note:
             out["toolchain_note"] = toolchain_note
+        if use_cache and eval_cache_dir is not None and full_key:
+            _write_json_cache(eval_cache_dir / "eval" / f"{full_key}.json", full_key, out)
         return out
 
     with TemporaryDirectory(prefix="tf-cargo-work-") as tmp:
@@ -1155,14 +1270,57 @@ def evaluate_cargo_root(
                     )
                     fn_oracle_path = tkey if is_method else sub_entry.get("path", tkey)
                     oracle_params = sub_entry.get("orig_params") or sub_entry["params"]
-                    recorded = _record_crate_oracle_cases(
-                        crate_copy, manifest_copy, vendor_dir, cname, fn_oracle_path,
-                        oracle_params, sub_entry["result"], inputs, ir_structs, ir_enums,
-                        ir_methods=ir.get("methods", []), image=image,
-                    )
-                    ok_blood, diag = _verify_blood_package(
-                        pkg_dir, sub_entry["symbol"], sub_entry["params"], sub_entry["result"], recorded, image=image,
-                    )
+                    recorded: list[PortCase] | None = None
+                    oracle_key = ""
+                    if use_cache and eval_cache_dir is not None and src_key:
+                        oh = hashlib.sha256(json.dumps({
+                            "src": src_key, "tc": PINNED_TOOLCHAIN, "img": img_id,
+                            "cname": cname, "fn": fn_oracle_path,
+                            "params": oracle_params, "res": sub_entry["result"], "inputs": inputs,
+                        }, sort_keys=True).encode("utf-8")).hexdigest()[:24]
+                        oracle_key = oh
+                        cached_rec = _read_json_cache(eval_cache_dir / "oracle" / f"{oracle_key}.json", oracle_key)
+                        if isinstance(cached_rec, list):
+                            recorded = [PortCase(args=c["args"], expected=c["expected"]) for c in cached_rec]
+                    if recorded is None:
+                        recorded = _record_crate_oracle_cases(
+                            crate_copy, manifest_copy, vendor_dir, cname, fn_oracle_path,
+                            oracle_params, sub_entry["result"], inputs, ir_structs, ir_enums,
+                            ir_methods=ir.get("methods", []), image=image,
+                        )
+                        if use_cache and eval_cache_dir is not None and oracle_key:
+                            _write_json_cache(
+                                eval_cache_dir / "oracle" / f"{oracle_key}.json",
+                                oracle_key,
+                                [{"args": c.args, "expected": c.expected} for c in recorded],
+                            )
+                    ok_blood: bool | None = None
+                    diag = ""
+                    blood_key = ""
+                    if use_cache and eval_cache_dir is not None and img_id:
+                        bh = hashlib.sha256(json.dumps({
+                            "img": img_id,
+                            "code": sub_low["blood_code"],
+                            "sym": sub_entry["symbol"],
+                            "params": sub_entry["params"],
+                            "res": sub_entry["result"],
+                            "cases": [{"args": c.args, "expected": c.expected} for c in recorded],
+                        }, sort_keys=True).encode("utf-8")).hexdigest()[:24]
+                        blood_key = bh
+                        cached_blood = _read_json_cache(eval_cache_dir / "blood" / f"{blood_key}.json", blood_key)
+                        if isinstance(cached_blood, dict) and "ok" in cached_blood:
+                            ok_blood = bool(cached_blood["ok"])
+                            diag = str(cached_blood.get("diag", ""))
+                    if ok_blood is None:
+                        ok_blood, diag = _verify_blood_package(
+                            pkg_dir, sub_entry["symbol"], sub_entry["params"], sub_entry["result"], recorded, image=image,
+                        )
+                        if use_cache and eval_cache_dir is not None and blood_key:
+                            _write_json_cache(
+                                eval_cache_dir / "blood" / f"{blood_key}.json",
+                                blood_key,
+                                {"ok": ok_blood, "diag": diag},
+                            )
                     if ok_blood:
                         is_exhaustive = bool(case_meta.get("exhaustive"))
                         if is_exhaustive:
@@ -1241,6 +1399,8 @@ def evaluate_cargo_root(
             out["toolchain_note"] = toolchain_note
         if ir_errors:
             out["ir_errors"] = ir_errors[:10]
+        if use_cache and eval_cache_dir is not None and full_key:
+            _write_json_cache(eval_cache_dir / "eval" / f"{full_key}.json", full_key, out)
         return out
 
 
