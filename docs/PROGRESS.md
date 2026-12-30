@@ -1,5 +1,14 @@
 # Rust-to-Blood Converter Progress
 
+## Round 25 (Stage 6: One-Shot Held-Out Evaluation)
+- **Held-out set (5 new pinned crates, converter NOT modified):** **0 verified** (0 exhaustive, 0 limited; 4 completed at `0/200`, 1 crashed).
+  - `crc32fast 1.4.2`: `0/47`
+  - `siphasher 1.0.1`: `0/126`
+  - `percent-encoding 2.3.1`: `0/21`
+  - `itoa 1.0.14`: `0/6`
+  - `fastrand 2.3.0`: **crashed** (`NameError: name 'known_types' is not defined` at `src/transfusion/rust_ir.py:441` inside `_collect_moved_locals`, a pre-existing bug where `_lower_expr` code for `try_op`/`closure`/`method_call` sits inside `_collect_moved_locals`).
+- **Rule compliance:** Did NOT modify the converter for held-out crates or rerun them; recorded verbatim in [round25_held_out.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round25_held_out.json).
+
 ## Round 24 (Stage 5: Whole Package)
 - **Primary crates:** 57 verified (`Neutron-0/rewind` 10/274, `Spine` 47/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1468), 26 exhaustive, 0 tested-limited, 0 lost (converter source unchanged from Round 23).
 - **Second test set:** 11/195 verified (`fnv 1.0.7` 4/4, `adler2 2.0.1` 5/16, `strsim 0.11.1` 2/39, `hex 0.4.3` 0/25, `semver 1.0.28` 0/111), 4 exhaustive, 0 tested-limited.

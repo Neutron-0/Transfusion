@@ -1,0 +1,58 @@
+{
+  "note": "One-shot held-out evaluation; converter was NOT modified after picking or running these crates.",
+  "summary": [
+    {
+      "crate": "crc32fast 1.4.2",
+      "version": "1.4.2",
+      "sha256": "a97769d94ddab943e4510d138150169a2758b5ef3eb191a9ee688de3e23ef7b3",
+      "verified": 0,
+      "exhaustive": 0,
+      "limited": 0,
+      "total": 47,
+      "status": "completed"
+    },
+    {
+      "crate": "siphasher 1.0.1",
+      "version": "1.0.1",
+      "sha256": "56199f7ddabf13fe5074ce809e7d3f42b42ae711800501b5b16ea82ad029c39d",
+      "verified": 0,
+      "exhaustive": 0,
+      "limited": 0,
+      "total": 126,
+      "status": "completed"
+    },
+    {
+      "crate": "percent-encoding 2.3.1",
+      "version": "2.3.1",
+      "sha256": "e3148f5046208a5d56bcfc03053e3ca6334e51da8dfb19b6cdc8b306fae3283e",
+      "verified": 0,
+      "exhaustive": 0,
+      "limited": 0,
+      "total": 21,
+      "status": "completed"
+    },
+    {
+      "crate": "itoa 1.0.14",
+      "version": "1.0.14",
+      "sha256": "d75a2a4b1b190afb6f5425f10f6a8f959d2ea0b9c2b1d79553551850539e4674",
+      "verified": 0,
+      "exhaustive": 0,
+      "limited": 0,
+      "total": 6,
+      "status": "completed"
+    },
+    {
+      "crate": "fastrand 2.3.0",
+      "version": "2.3.0",
+      "sha256": "37909eebbb50d72f9059c3b6d82c0463f2ff062c9e95845c43a6c9c0355411be",
+      "verified": 0,
+      "exhaustive": 0,
+      "limited": 0,
+      "total": null,
+      "status": "error: NameError: name 'known_types' is not defined at src/transfusion/rust_ir.py:441 (_collect_moved_locals)"
+    }
+  ],
+  "verified_functions": [],
+  "limited_functions": [],
+  "converter_crash": "fastrand 2.3.0 triggered pre-existing NameError in src/transfusion/rust_ir.py:441 inside _collect_moved_locals (contains _lower_expr code for try_op/closure/method_call). Recorded as-is without modifying the converter."
+}
