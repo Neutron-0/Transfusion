@@ -694,6 +694,52 @@ pub fn bad_trait_display<T: std::fmt::Display>(x: T) -> usize {
             self.assertEqual(rc_empty, 2)
 
     @unittest.skipUnless(READY, "Docker sandbox image unavailable")
+    def test_mut_refs_default_and_arrays_verify(self):
+        with TemporaryDirectory(prefix="tf-mut-def-") as tmp:
+            root = Path(tmp) / "crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "mut_def"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text(
+                """
+#[derive(Default)]
+pub struct Acc {
+    pub total: i32,
+}
+impl Acc {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn add(&mut self, delta: i32) {
+        self.total += delta;
+    }
+}
+pub fn push_twice(v: &mut Vec<i32>, x: i32) -> usize {
+    v.push(x);
+    v.push(x);
+    v.len()
+}
+pub fn zero_arr() -> [u8; 4] {
+    [0u8; 4]
+}
+pub fn bad_mut_ret(a: &mut Acc) -> &mut i32 {
+    &mut a.total
+}
+""",
+                encoding="utf-8",
+            )
+            res = evaluate_cargo_root("mut_def", root)
+            by_name = {it["name"]: it for it in res["items"]}
+            self.assertEqual(by_name["Acc.new"]["status"], "verified", by_name.get("Acc.new"))
+            self.assertEqual(by_name["Acc.add"]["status"], "verified", by_name.get("Acc.add"))
+            self.assertEqual(by_name["push_twice"]["status"], "verified", by_name.get("push_twice"))
+            self.assertEqual(by_name["zero_arr"]["status"], "verified", by_name.get("zero_arr"))
+            self.assertEqual(by_name["bad_mut_ret"]["status"], "blocked")
+            self.assertEqual(by_name["bad_mut_ret"]["category"], "unsupported_feature")
+
+    @unittest.skipUnless(READY, "Docker sandbox image unavailable")
     def test_private_field_struct_without_public_ctor_is_harness_blocker(self):
         with TemporaryDirectory(prefix="tf-priv-struct-") as tmp:
             root = Path(tmp) / "crate"

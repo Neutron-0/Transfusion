@@ -7,11 +7,13 @@ from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+import threading
 from typing import Any
 
 from .core import Problem, require
 
 DEFAULT_SANDBOX_IMAGE = os.environ.get("TRANSFUSION_SANDBOX_IMAGE") or "tf-sandbox:latest"
+_THREAD_CTX = threading.local()
 RUSTC_IR_RS = Path(__file__).resolve().parent / "rustc_ir.rs"
 RUSTC_COUNT_RS = Path(__file__).resolve().parent / "rustc_count.rs"
 _SCALARS = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f64", "bool", "str", "&[u8]"}
@@ -902,6 +904,53 @@ def _try_lower_iter_pipeline(
     )
 
 
+def _default_value_expr(
+    ty: str,
+    known_types: set[str],
+    struct_defs: dict[str, dict[str, Any]],
+    type_params: frozenset[str] | set[str],
+    depth: int = 0,
+) -> str:
+    if depth > 4:
+        raise Problem(f"unsupported Default::default() for nested type {ty}")
+    if ty in _INT_TYPES or ty in ("usize", "isize"):
+        bty = "u64" if ty == "usize" else ("i64" if ty == "isize" else ty)
+        return f"0{bty}"
+    if ty == "f64":
+        return "0.0f64"
+    if ty == "bool":
+        return "false"
+    if ty in ("str", "String", "std::string::String", "alloc::string::String"):
+        return '""'
+    if parse_option_type(ty) is not None:
+        return ".None"
+    if parse_vec_type(ty) is not None:
+        return "Vec.new()"
+    if parse_map_type(ty) is not None:
+        return "Map.new()"
+    if parse_set_type(ty) is not None:
+        return "Set.new()"
+    fa = _is_fixed_array(ty)
+    if fa is not None:
+        elem_ty, n = fa
+        if n <= 256:
+            d = _default_value_expr(elem_ty, known_types, struct_defs, type_params, depth + 1)
+            return "[" + ", ".join([d] * n) + "]"
+    tup = parse_tuple_type(ty)
+    if tup is not None:
+        ds = [_default_value_expr(et, known_types, struct_defs, type_params, depth + 1) for et in tup]
+        return f"({ds[0]},)" if len(ds) == 1 else f"({', '.join(ds)})"
+    short = ty.split("::")[-1] if "::" in ty else ty
+    if short in struct_defs and short in known_types:
+        st = struct_defs[short]
+        fs = ", ".join(
+            f"{f['name']}: {_default_value_expr(f['ty'], known_types, struct_defs, type_params, depth + 1)}"
+            for f in st.get("fields", [])
+        )
+        return f"{short} {{ {fs} }}"
+    raise Problem(f"unsupported Default::default() for {ty}")
+
+
 def _lower_expr(
     node: dict[str, Any],
     known_types: set[str],
@@ -910,6 +959,8 @@ def _lower_expr(
     allow_enums: bool,
     type_params: frozenset[str] | set[str] = frozenset(),
     moved_fn_params: dict[str, list[bool]] | None = None,
+    struct_defs: dict[str, dict[str, Any]] | None = None,
+    mut_fn_params: dict[str, list[bool]] | None = None,
 ) -> str:
     kind = node["kind"]
     if kind == "unsupported":
@@ -1084,10 +1135,21 @@ def _lower_expr(
         )
         return f"{path} {{ {fs} }}"
     if kind == "tuple":
-        elems = [_lower_expr(e, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params) for e in node.get("elems", [])]
+        elems = [_lower_expr(e, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params) for e in node.get("elems", [])]
         if not elems:
             return "()"
         return f"({elems[0]},)" if len(elems) == 1 else f"({', '.join(elems)})"
+    if kind == "array":
+        _check_ty(node["ty"], known_types, type_params=type_params)
+        elems = [_lower_expr(e, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params) for e in node.get("elems", [])]
+        return "[" + ", ".join(elems) + "]"
+    if kind == "repeat":
+        _check_ty(node["ty"], known_types, type_params=type_params)
+        fa = _is_fixed_array(node["ty"])
+        if fa is None or fa[1] > 256:
+            raise Problem(f"unsupported repeat array {node['ty']}")
+        elem_s = _lower_expr(node["elem"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params)
+        return "[" + ", ".join([elem_s] * fa[1]) + "]"
     if kind == "field":
         base = _lower_expr(node["base"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         raw_field = str(node["field"])
@@ -1131,6 +1193,9 @@ def _lower_expr(
                 return "Map.new()"
             if cp in ("std::collections::HashSet::new", "std::collections::hash_set::HashSet::new", "HashSet::new"):
                 return "Set.new()"
+            if cp in ("std::default::Default::default", "core::default::Default::default", "Default::default"):
+                sdefs = struct_defs if struct_defs is not None else getattr(_THREAD_CTX, "struct_defs", {})
+                return _default_value_expr(node["ty"], known_types, sdefs, type_params)
         if callee_node.get("kind") == "ctor":
             cpath = node["callee"]["path"].replace("::", ".")
             cname = cpath.split(".")[-1]
@@ -1138,13 +1203,21 @@ def _lower_expr(
                 args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params) for a in node["args"]]
                 fs = ", ".join(f"f{i}: {a}" for i, a in enumerate(args))
                 return f"{cname} {{ {fs} }}"
-        callee = _lower_expr(node["callee"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        callee = _lower_expr(node["callee"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params)
         flags = (moved_fn_params or {}).get(callee) or []
+        m_map = mut_fn_params if mut_fn_params is not None else getattr(_THREAD_CTX, "mut_fn_params", {})
+        mflags = m_map.get(callee) or []
         rendered_args = []
         for i, a in enumerate(node["args"]):
-            arg_s = _lower_expr(a, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if i < len(mflags) and mflags[i] and a.get("kind") == "addr_of" and a.get("mut"):
+                inner_s = _lower_expr(a["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params)
+                rendered_args.append(f"mut {inner_s}")
+                continue
+            arg_s = _lower_expr(a, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params)
             if i < len(flags) and flags[i]:
                 arg_s = f"move {arg_s}"
+            elif i < len(mflags) and mflags[i]:
+                arg_s = f"mut {arg_s}"
             rendered_args.append(arg_s)
         return f"{callee}({', '.join(rendered_args)})"
     if kind == "match":
@@ -1239,14 +1312,20 @@ def _lower_expr(
         if opt_res is not None:
             return opt_res
         meth = node["method"]
-        recv = _lower_expr(node["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params) for a in node["args"]]
-        recv_ty = node["recv"].get("ty", "")
+        recv_node = node["recv"]
+        if recv_node.get("kind") == "addr_of" and recv_node.get("mut"):
+            recv = _lower_expr(recv_node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params)
+        else:
+            recv = _lower_expr(recv_node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params)
+        recv_ty = recv_node.get("ty", "")
+        if recv_ty.startswith("&mut "):
+            recv_ty = recv_ty[5:]
         is_str = recv_ty in ("str", "String", "std::string::String", "alloc::string::String", "&str")
         is_vec = parse_vec_type(recv_ty) is not None
         is_slice = parse_slice_type(recv_ty) is not None
         is_map = parse_map_type(recv_ty) is not None
         is_set = parse_set_type(recv_ty) is not None
+        args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params) for a in node["args"]]
         if meth == "len" and not args:
             return f"{recv}.len()"
         if meth == "is_empty" and not args and (is_str or recv_ty in ("&[u8]", "[u8]") or is_vec or is_slice or is_map or is_set):
@@ -1406,9 +1485,11 @@ def _lower_expr(
         if f"{recv_base}.{meth}" in fn_map:
             mfn = fn_map[f"{recv_base}.{meth}"]
             flags = (moved_fn_params or {}).get(mfn) or []
+            m_map = mut_fn_params if mut_fn_params is not None else getattr(_THREAD_CTX, "mut_fn_params", {})
+            mflags = m_map.get(mfn) or []
             raw_all = [recv, *args]
             all_args = ", ".join(
-                (f"move {a}" if i < len(flags) and flags[i] else a)
+                (f"move {a}" if i < len(flags) and flags[i] else (f"mut {a}" if i > 0 and i < len(mflags) and mflags[i] else a))
                 for i, a in enumerate(raw_all)
             )
             return f"{mfn}({all_args})"
@@ -1528,8 +1609,12 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             blocked_items.append({"kind": "enum", "name": en["name"], "reason": "enums not enabled in this pass"})
 
     known_types = known_structs | set(known_enums.keys())
+    struct_defs = {st["name"]: st for st in ir.get("structs", []) if st["name"] in known_structs}
     fn_map: dict[str, str] = {}
     moved_fn_params: dict[str, list[bool]] = {}
+    mut_fn_params: dict[str, list[bool]] = {}
+    _THREAD_CTX.struct_defs = struct_defs
+    _THREAD_CTX.mut_fn_params = mut_fn_params
     for fn in ir.get("functions", []):
         if not fn.get("blocked_reason"):
             fpath = fn.get("path") or fn["name"]
@@ -1563,12 +1648,17 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 raise Problem("generic reference return unsupported")
             params = []
             orig_params = []
+            mut_ref_flags = []
             mut_shadows = []
             for p in fn["params"]:
                 raw_pty = "str" if p["ty"] in into_str_tps else p["ty"]
+                is_mut_ref = raw_pty.startswith("&mut ")
+                if is_mut_ref:
+                    raw_pty = raw_pty[5:].strip()
                 pty = _check_ty(raw_pty, known_types, type_params=tp_names)
                 params.append((p["name"], pty, bool(p.get("is_ref"))))
                 orig_params.append("&str" if p["ty"] in into_str_tps else p.get("orig_ty", p["ty"]))
+                mut_ref_flags.append(is_mut_ref)
                 if p.get("mut_param"):
                     mut_shadows.append(f"let {p['name']}: {pty} = {p['name']}")
             ret = _check_ty(fn["result"], known_types, type_params=tp_names)
@@ -1579,16 +1669,17 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             ]
             if any(is_ref and mv for (_, _, is_ref), mv in zip(params, moved_flags)):
                 raise Problem("generic borrowed parameter cannot be moved in Blood without changing semantics")
-            body_src = _lower_expr(fn["body"], known_types, known_enums, fn_map, allow_enums, lower_tp_names, moved_fn_params)
+            symbol = f"port_{fpath.replace('::', '__')}"
+            mut_fn_params[symbol] = mut_ref_flags
+            body_src = _lower_expr(fn["body"], known_types, known_enums, fn_map, allow_enums, lower_tp_names, moved_fn_params, struct_defs, mut_fn_params)
             if not body_src.startswith("{"):
                 body_src = "{\n    " + body_src + "\n}"
             if mut_shadows:
                 body_src = "{\n    " + "\n    ".join(mut_shadows) + "\n    " + body_src[1:].lstrip()
             sig_params = ", ".join(
-                f"{'move ' if mv else ''}{pn}: {'[u8]' if pt == '&[u8]' else pt}"
-                for (pn, pt, _), mv in zip(params, moved_flags)
+                f"{'mut ' if mrf else ('move ' if mv else '')}{pn}: {'[u8]' if pt == '&[u8]' else pt}"
+                for (pn, pt, _), mv, mrf in zip(params, moved_flags, mut_ref_flags)
             )
-            symbol = f"port_{fpath.replace('::', '__')}"
             moved_fn_params[symbol] = moved_flags
             tp_str = _format_type_params(tps)
             fn_decls.append(f"pub fn {symbol}{tp_str}({sig_params}) -> {ret} {body_src}")
@@ -1599,6 +1690,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 "symbol": symbol,
                 "params": [pt for _, pt, _ in params],
                 "orig_params": orig_params,
+                "mut_ref_params": mut_ref_flags,
                 "result": ret,
                 "type_params": tps,
                 "moved_params": moved_flags,
@@ -1641,13 +1733,18 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 raise Problem("generic reference return unsupported")
             params = []
             orig_params = []
+            mut_ref_flags = []
             mut_shadows = []
             for p in m["params"]:
                 raw_pty = "str" if p["ty"] in into_str_tps else p["ty"]
+                is_mut_ref = raw_pty.startswith("&mut ")
+                if is_mut_ref:
+                    raw_pty = raw_pty[5:].strip()
                 pty = _check_ty(raw_pty, known_types, type_params=tp_names)
                 pname = "me" if p["name"] == "self" else p["name"]
                 params.append((pname, pty, bool(p.get("is_ref"))))
                 orig_params.append("&str" if p["ty"] in into_str_tps else p.get("orig_ty", p["ty"]))
+                mut_ref_flags.append(is_mut_ref)
                 if p.get("mut_param"):
                     mut_shadows.append(f"let {pname}: {pty} = {pname}")
             ret = _check_ty(m["result"], known_types, type_params=tp_names)
@@ -1658,15 +1755,16 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             ]
             if any(is_ref and mv for (_, _, is_ref), mv in zip(params, moved_flags)):
                 raise Problem("generic borrowed parameter cannot be moved in Blood without changing semantics")
+            mut_fn_params[full] = mut_ref_flags
             if ret == "str":
                 body_src = _lower_str_return(m["body"], known_types, known_enums, fn_map, allow_enums)
             else:
-                body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums, lower_tp_names, moved_fn_params)
+                body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums, lower_tp_names, moved_fn_params, struct_defs, mut_fn_params)
             if not body_src.startswith("{"):
                 body_src = "{\n    " + body_src + "\n}"
             sig_params = ", ".join(
-                f"{'move ' if mv else ''}{pn}: {'[u8]' if pt == '&[u8]' else pt}"
-                for (pn, pt, _), mv in zip(params, moved_flags)
+                f"{'mut ' if mrf else ('move ' if mv else '')}{pn}: {'[u8]' if pt == '&[u8]' else pt}"
+                for (pn, pt, _), mv, mrf in zip(params, moved_flags, mut_ref_flags)
             )
             moved_fn_params[full] = moved_flags
             tp_str = _format_type_params(tps)
@@ -1680,6 +1778,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 "symbol": full,
                 "params": [pt for _, pt, _ in params],
                 "orig_params": orig_params,
+                "mut_ref_params": mut_ref_flags,
                 "result": ret,
                 "type_params": tps,
                 "moved_params": moved_flags,

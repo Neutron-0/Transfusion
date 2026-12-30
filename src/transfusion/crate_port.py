@@ -579,6 +579,7 @@ def _record_crate_oracle_cases(
     *,
     ir_methods: list[dict[str, Any]] | None = None,
     image: str = DEFAULT_SANDBOX_IMAGE,
+    mut_ref_params: list[bool] | None = None,
 ) -> list[PortCase]:
     """Compile and run a temporary bin oracle inside the disposable crate copy under --network=none."""
     opt_inner = parse_option_type(result_type)
@@ -611,7 +612,9 @@ def _record_crate_oracle_cases(
 
     def _strip_shared_ref(ty: str) -> str:
         t = ty.strip()
-        if t.startswith("&") and not t.startswith("&mut ") and not t.startswith("&[") and t != "&str":
+        if t.startswith("&mut "):
+            return t[5:].strip()
+        if t.startswith("&") and not t.startswith("&[") and t != "&str":
             return t[1:].strip()
         return t
 
@@ -847,24 +850,34 @@ def _record_crate_oracle_cases(
         "#![allow(dead_code)]",
         "fn main() {",
     ]
+    has_mut = bool(mut_ref_params and any(mut_ref_params))
     for row in inputs:
-        lits = [_crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors) for v, t in zip(row, param_types)]
+        lits = [_crate_rust_literal(v, _strip_shared_ref(t), crate_name, ir_structs, ir_enums, public_ctors) for v, t in zip(row, param_types)]
         arg_names = [f"_a{i}" for i in range(len(lits))]
         lines.append("    {")
-        for aname, lit in zip(arg_names, lits):
-            lines.append(f"        let {aname} = {lit};")
+        for i, (aname, lit) in enumerate(zip(arg_names, lits)):
+            mut_kw = "mut " if (mut_ref_params and i < len(mut_ref_params) and mut_ref_params[i]) else ""
+            lines.append(f"        let {mut_kw}{aname} = {lit};")
+        pass_args = [
+            (f"&mut {aname}" if (mut_ref_params and i < len(mut_ref_params) and mut_ref_params[i]) else aname)
+            for i, aname in enumerate(arg_names)
+        ]
         if "." in fn_path:
             ty_name, meth = fn_path.split(".", 1)
             if param_types and row and isinstance(row[0], dict):
-                call = f"({arg_names[0]}).{meth}({', '.join(arg_names[1:])})"
+                call = f"({arg_names[0]}).{meth}({', '.join(pass_args[1:])})"
             else:
                 ty_info = ir_structs.get(ty_name) or ir_enums.get(ty_name) or {}
                 ty_path = ty_info.get("path") or ty_name
-                call = f"{crate_name}::{ty_path}::{meth}({', '.join(arg_names)})"
+                call = f"{crate_name}::{ty_path}::{meth}({', '.join(pass_args)})"
         else:
-            call = f"{crate_name}::{fn_path}({', '.join(arg_names)})"
+            call = f"{crate_name}::{fn_path}({', '.join(pass_args)})"
         lines.append(f"        let _r = {call};")
         lines.extend("        " + s for s in _emit_print_val("_r", result_type))
+        if has_mut and mut_ref_params is not None:
+            for i, is_m in enumerate(mut_ref_params):
+                if is_m:
+                    lines.extend("        " + s for s in _emit_print_val(arg_names[i], param_types[i]))
         lines.append("    }")
     lines.append("}")
 
@@ -910,7 +923,17 @@ def _record_crate_oracle_cases(
         if pos >= len(raw_lines):
             raise Problem(f"truncated oracle output at row {len(recorded)} for {result_type}")
         val, pos = _parse_val_from_lines(raw_lines, pos, result_type)
-        recorded.append(PortCase(args=list(row), expected=val))
+        if has_mut and mut_ref_params is not None:
+            mut_vals: dict[int, Any] = {}
+            for i, is_m in enumerate(mut_ref_params):
+                if is_m:
+                    if pos >= len(raw_lines):
+                        raise Problem(f"truncated mut oracle output at row {len(recorded)}")
+                    mv, pos = _parse_val_from_lines(raw_lines, pos, param_types[i])
+                    mut_vals[i] = mv
+            recorded.append(PortCase(args=list(row), expected={"__ret__": val, "__mut__": mut_vals}))
+        else:
+            recorded.append(PortCase(args=list(row), expected=val))
     return recorded
 
 
@@ -1315,6 +1338,7 @@ def evaluate_cargo_root(
                     )
                     fn_oracle_path = tkey if is_method else sub_entry.get("path", tkey)
                     oracle_params = sub_entry.get("orig_params") or sub_entry["params"]
+                    mut_ref_params = sub_entry.get("mut_ref_params")
                     recorded: list[PortCase] | None = None
                     oracle_key = ""
                     if use_cache and eval_cache_dir is not None and src_key:
@@ -1322,6 +1346,7 @@ def evaluate_cargo_root(
                             "src": src_key, "tc": PINNED_TOOLCHAIN, "img": img_id,
                             "cname": cname, "fn": fn_oracle_path,
                             "params": oracle_params, "res": sub_entry["result"], "inputs": inputs,
+                            "mut_ref_params": mut_ref_params,
                         }, sort_keys=True).encode("utf-8")).hexdigest()[:24]
                         oracle_key = oh
                         cached_rec = _read_json_cache(eval_cache_dir / "oracle" / f"{oracle_key}.json", oracle_key)
@@ -1332,6 +1357,7 @@ def evaluate_cargo_root(
                             crate_copy, manifest_copy, vendor_dir, cname, fn_oracle_path,
                             oracle_params, sub_entry["result"], inputs, ir_structs, ir_enums,
                             ir_methods=ir.get("methods", []), image=image,
+                            mut_ref_params=mut_ref_params,
                         )
                         if use_cache and eval_cache_dir is not None and oracle_key:
                             _write_json_cache(
@@ -1350,6 +1376,7 @@ def evaluate_cargo_root(
                             "params": sub_entry["params"],
                             "res": sub_entry["result"],
                             "cases": [{"args": c.args, "expected": c.expected} for c in recorded],
+                            "mut_ref_params": mut_ref_params,
                         }, sort_keys=True).encode("utf-8")).hexdigest()[:24]
                         blood_key = bh
                         cached_blood = _read_json_cache(eval_cache_dir / "blood" / f"{blood_key}.json", blood_key)
@@ -1358,7 +1385,8 @@ def evaluate_cargo_root(
                             diag = str(cached_blood.get("diag", ""))
                     if ok_blood is None:
                         ok_blood, diag = _verify_blood_package(
-                            pkg_dir, sub_entry["symbol"], sub_entry["params"], sub_entry["result"], recorded, image=image,
+                            pkg_dir, sub_entry["symbol"], sub_entry["params"], sub_entry["result"], recorded,
+                            image=image, mut_ref_params=mut_ref_params,
                         )
                         if use_cache and eval_cache_dir is not None and blood_key:
                             _write_json_cache(

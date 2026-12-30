@@ -997,6 +997,7 @@ def _verify_blood_package(
     *,
     image: str = DEFAULT_SANDBOX_IMAGE,
     moved_params: list[bool] | None = None,
+    mut_ref_params: list[bool] | None = None,
 ) -> tuple[bool, str]:
     """Run blood check + blood test inside --network=none container."""
     require(cases, "at least one test case is required")
@@ -1184,11 +1185,34 @@ def _verify_blood_package(
             assertions: list[str] = []
             for case in chunk:
                 call_lits = [_blood_literal(v, t) for v, t in zip(case.args, param_types)]
-                call = _format_blood_call(symbol, call_lits, case.args, moved_params=moved_params)
-                if result_type == "()":
-                    assertions.append(f"    {call}")
+                if mut_ref_params and any(mut_ref_params):
+                    arg_vars = [_next_tmp("ma") for _ in call_lits]
+                    for av, alit in zip(arg_vars, call_lits):
+                        assertions.append(f"    let {av} = {alit}")
+                    call_args = [
+                        (f"mut {av}" if i < len(mut_ref_params) and mut_ref_params[i] else (f"move {av}" if moved_params and i < len(moved_params) and moved_params[i] else av))
+                        for i, av in enumerate(arg_vars)
+                    ]
+                    if "." in symbol and case.args and isinstance(case.args[0], dict) and ("__enum__" in case.args[0] or "__struct__" in case.args[0]) and not (moved_params and moved_params[0]):
+                        _, meth = symbol.split(".", 1)
+                        call = f"{arg_vars[0]}.{meth}({', '.join(call_args[1:])})"
+                    else:
+                        call = f"{symbol}({', '.join(call_args)})"
+                    exp = case.expected
+                    ret_exp = exp["__ret__"] if isinstance(exp, dict) and "__ret__" in exp else exp
+                    if result_type == "()":
+                        assertions.append(f"    {call}")
+                    else:
+                        assertions.extend(_emit_blood_asserts(call, ret_exp, result_type))
+                    if isinstance(exp, dict) and "__mut__" in exp:
+                        for mi, mval in sorted(exp["__mut__"].items()):
+                            assertions.extend(_emit_blood_asserts(arg_vars[int(mi)], mval, param_types[int(mi)]))
                 else:
-                    assertions.extend(_emit_blood_asserts(call, case.expected, result_type))
+                    call = _format_blood_call(symbol, call_lits, case.args, moved_params=moved_params)
+                    if result_type == "()":
+                        assertions.append(f"    {call}")
+                    else:
+                        assertions.extend(_emit_blood_asserts(call, case.expected, result_type))
             tname = "rust_oracle_cases" if len(cases) <= chunk_size else f"rust_oracle_cases_{ci // chunk_size}"
             test_blocks.append(f'test "{tname}" {{\n' + "\n".join(assertions) + "\n}")
 
