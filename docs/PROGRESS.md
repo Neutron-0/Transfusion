@@ -1,5 +1,14 @@
 # Rust-to-Blood Converter Progress
 
+## Round 17 (Phase 6: Evidence and Docs)
+- **Primary crates:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
+- **Evidence & Docs:**
+  - Ran Rust (`rustc -O`) vs. Blood (`blood build --release`) benchmarks on verified functions in `--network=none` Docker (`scripts/rust_vs_blood_bench.py`, `docs/reports/benchmarks_rust_vs_blood.json`), reporting both faster (`0.70×`, `0.31×`) and slower (`45.02×`, `4.62×`) results.
+  - Updated [README.md](file:///C:/vault/Blood%20Anything/base/README.md) with `analyze`/`port` quick start, what works, limits, report-backed coverage tables, benchmark table, `blood-anything` (`nazeeh111`) credit, and license notices.
+  - Updated [docs/how-it-works.md](file:///C:/vault/Blood%20Anything/base/docs/how-it-works.md) in plain language.
+  - Added 60-second live demo script (`scripts/demo_60s.py`, runs in 6.2s: analyze, convert, verify, and one blocked function).
+- **Report:** [round17.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round17.json)
+
 ## Round 16 (Phase 5: Usable Tool)
 - **Primary crates:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
 - **CLI & Packaging:**

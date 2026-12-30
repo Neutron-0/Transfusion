@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Benchmark verified Rust vs Blood functions inside --network=none Docker (including slower results)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import statistics
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from transfusion.port import DEFAULT_SANDBOX_IMAGE
+from transfusion.rust_ir import extract_rust_ir, lower_rust_ir_to_blood
+
+BENCH_RS = r"""
+pub fn is_binary_content(bytes: &[u8]) -> bool {
+    let mut i: usize = 0;
+    let limit = if bytes.len() < 8192 { bytes.len() } else { 8192 };
+    while i < limit {
+        if bytes[i] == 0 {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+pub fn from_u8_algo(b: u8) -> u8 {
+    match b {
+        1 => 1,
+        2 => 2,
+        _ => 0,
+    }
+}
+
+pub fn sum_range(n: u64) -> u64 {
+    let mut acc: u64 = 0;
+    for i in 0..n {
+        acc += i;
+    }
+    acc
+}
+
+pub fn slice_prefix(xs: &[u8], pre: &[u8]) -> bool {
+    xs.starts_with(pre)
+}
+"""
+
+RUST_MAIN = r"""
+use std::hint::black_box;
+fn main() {
+    let case = std::env::args().nth(1).unwrap_or_default();
+    let mut data = vec![65u8; 4096];
+    data[4095] = 0;
+    let pre = vec![65u8; 64];
+    let mut sink: u64 = 0;
+    match case.as_str() {
+        "is_binary_content_4k" => {
+            for _ in 0..50_000 { if is_binary_content(black_box(&data)) { sink += 1; } }
+        }
+        "from_u8_algo" => {
+            for _ in 0..5_000_000 { sink += from_u8_algo(black_box(2)) as u64; }
+        }
+        "sum_range_1000" => {
+            for _ in 0..200_000 { sink += sum_range(black_box(1000)); }
+        }
+        "slice_prefix_64" => {
+            for _ in 0..500_000 { if slice_prefix(black_box(&data), black_box(&pre)) { sink += 1; } }
+        }
+        _ => {}
+    }
+    println!("{}", sink);
+}
+"""
+
+BLOOD_MAIN_TMPL = r"""
+fn make_vec_4k() -> Vec<u8> {
+    let v = Vec.new<u8>()
+    let i: u64 = 0u64
+    while i < 4096u64 {
+        if i == 4095u64 { v.push(0u8) } else { v.push(65u8) }
+        i = i + 1u64
+    }
+    v
+}
+fn make_vec_64() -> Vec<u8> {
+    let v = Vec.new<u8>()
+    let i: u64 = 0u64
+    while i < 64u64 {
+        v.push(65u8)
+        i = i + 1u64
+    }
+    v
+}
+pub fn main() -> u8 {
+    let data = make_vec_4k()
+    let pre = make_vec_64()
+    let s1 = data.view_of()
+    let s2 = pre.view_of()
+    let sink: u64 = 0u64
+    __BODY__
+    if sink == 0u64 { return 1u8 }
+    0u8
+}
+"""
+
+CASES = {
+    "is_binary_content_4k": (
+        50_000,
+        "let k: u64 = 0u64\n    while k < 50000u64 {\n        if port_is_binary_content(s1) { sink = sink + 1u64 }\n        k = k + 1u64\n    }",
+    ),
+    "from_u8_algo": (
+        5_000_000,
+        "let k: u64 = 0u64\n    while k < 5000000u64 {\n        sink = sink + port_from_u8_algo(2u8).to_u64()\n        k = k + 1u64\n    }",
+    ),
+    "sum_range_1000": (
+        200_000,
+        "let k: u64 = 0u64\n    while k < 200000u64 {\n        sink = sink + port_sum_range(1000u64)\n        k = k + 1u64\n    }",
+    ),
+    "slice_prefix_64": (
+        500_000,
+        "let k: u64 = 0u64\n    while k < 500000u64 {\n        if port_slice_prefix(s1, s2) { sink = sink + 1u64 }\n        k = k + 1u64\n    }",
+    ),
+}
+
+
+def main() -> int:
+    with TemporaryDirectory(prefix="tf-rvb-bench-") as tmp:
+        work = Path(tmp)
+        src = work / "lib.rs"
+        src.write_text(BENCH_RS, encoding="utf-8")
+        ir = extract_rust_ir(src, image=DEFAULT_SANDBOX_IMAGE)
+        low = lower_rust_ir_to_blood(ir, allow_enums=True)
+
+        rust_main = work / "bench_rust.rs"
+        rust_main.write_text(BENCH_RS + "\n" + RUST_MAIN, encoding="utf-8")
+
+        for cname, (_iters, body) in CASES.items():
+            pkg = work / f"blood_{cname}"
+            pkg.mkdir()
+            (pkg / "package.blood").write_text('Package {\n    name: "bench"\n    version: "0.1.0"\n}\n', encoding="utf-8")
+            (pkg / "bench.blood").write_text(low["blood_code"] + "\n" + BLOOD_MAIN_TMPL.replace("__BODY__", body), encoding="utf-8")
+
+        runner = work / "run_bench.py"
+        runner.write_text(
+            """
+import json, statistics, subprocess, time
+cases = ["is_binary_content_4k", "from_u8_algo", "sum_range_1000", "slice_prefix_64"]
+iters = {"is_binary_content_4k": 50000, "from_u8_algo": 5000000, "sum_range_1000": 200000, "slice_prefix_64": 500000}
+results = []
+for c in cases:
+    r_times, b_times = [], []
+    b_bin = f"/work/blood_{c}/bench_bin"
+    for _ in range(7):
+        t0 = time.perf_counter_ns()
+        p1 = subprocess.run(["/tmp/bench_rust", c], check=True, capture_output=True, text=True)
+        r_times.append((time.perf_counter_ns() - t0) / 1e6)
+        t1 = time.perf_counter_ns()
+        p2 = subprocess.run([b_bin], check=True, capture_output=True, text=True)
+        b_times.append((time.perf_counter_ns() - t1) / 1e6)
+        assert int(p1.stdout.strip()) > 0, (c, p1.stdout)
+    rm = statistics.median(r_times)
+    bm = statistics.median(b_times)
+    results.append({
+        "case": c,
+        "iterations": iters[c],
+        "rust_median_ms": round(rm, 3),
+        "blood_median_ms": round(bm, 3),
+        "ratio_blood_over_rust": round(bm / rm, 2) if rm > 0 else None,
+    })
+print(json.dumps(results, indent=2))
+""",
+            encoding="utf-8",
+        )
+
+        build_cmds = ["rustc -O bench_rust.rs -o /tmp/bench_rust"]
+        for cname in CASES:
+            build_cmds.append(f"(cd /work/blood_{cname} && blood build main --release -o /work/blood_{cname}/bench_bin)")
+        build_cmds.append("python3 /work/run_bench.py")
+        cmd = " && ".join(build_cmds)
+        proc = subprocess.run(
+            ["docker", "run", "--rm", "--network=none", "-v", f"{work.resolve()}:/work", "-w", "/work", DEFAULT_SANDBOX_IMAGE, "sh", "-c", cmd],
+            capture_output=True, text=True, timeout=240,
+        )
+        if proc.returncode != 0:
+            print("STDERR:", proc.stderr, file=sys.stderr)
+            print("STDOUT:", proc.stdout, file=sys.stderr)
+            return proc.returncode
+        out_path = ROOT / "docs" / "reports" / "benchmarks_rust_vs_blood.json"
+        for line in proc.stdout.splitlines():
+            pass
+        # Extract JSON array from stdout
+        idx = proc.stdout.rfind("[")
+        data = json.loads(proc.stdout[idx:])
+        out_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(data, indent=2))
+        return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

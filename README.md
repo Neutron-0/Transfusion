@@ -211,25 +211,43 @@ Handwritten [Blood edit-distance library](examples/distance/port/edit.blood) (**
 
 ---
 
-## Rust-to-Blood (`transfusion port`, `--network=none` Sandbox)
+## Rust-to-Blood (`transfusion analyze` & `transfusion port`, `--network=none` Sandbox)
 
-For Rust projects, `transfusion port` pairs deterministic `rustc_driver` HIR/typeck extraction ([rustc_ir.rs](src/transfusion/rustc_ir.rs)) with sandboxed `rustc` oracle recording and `blood check && blood test` verification inside `--network=none` Docker ([how it works](docs/how-it-works.md)). No AI is used.
+For Rust Cargo crates, Transfusion pairs deterministic `rustc_driver` HIR/typeck extraction ([rustc_ir.rs](src/transfusion/rustc_ir.rs)) with sandboxed `rustc` oracle recording and `blood check && blood test` verification inside `--network=none` Docker ([how it works](docs/how-it-works.md)). No AI is used, and the source crate is never modified.
 
-- **What works**: fixed-width scalars, named and tuple `struct`s, `enum`s and exhaustive `match`, inherent `impl` methods (`&self` borrows), `&[u8]` slices (`.len()`, `.min()`, `[..n]`, `[i]`, `.contains(&u8)`), loops (`while`/`loop`/`break`/`continue`), `String` struct fields (`str`), plain-projection `&str` returns (`.clone()`, noting extra allocation), integer casts (`as`), `wrapping_*`, and `saturating_sub`.
-- **What's blocked**: `&mut` returns, interior mutability, pointer comparisons, string indexing/slicing/mutation, `Vec`/`HashMap`/`Option`/`Result` lowering, generics, traits, `async`/`unsafe`/`extern`, and OS/DB/FFI calls.
+```bash
+transfusion analyze path/to/crate
+transfusion port path/to/crate --out ./ported-blood
+# 60-second live demo (analyze, convert, verify, and one blocked function):
+python scripts/demo_60s.py
+```
+
+- **What works**: fixed-width scalars, tuples, named and tuple `struct`s, `enum`s, exhaustive `match`, inherent `impl` methods, private helpers and constants, `for`/`while`/`loop`/`if let`/`let else`/ranges, closures and iterators (`map`, `filter`, `fold`, `any`, `all`, `find`, `sum`, `count`, `collect`), `Option`/`Result` combinators and `?`, Unicode-identical `str` ops (`starts_with`, `ends_with`, `contains`, `strip_prefix`, `strip_suffix`, `trim_ascii`, `as_bytes`), `Vec`/slice ops, `HashMap`/`HashSet` order-independent ops, and `impl Into<String>` / `From` widening.
+- **Limits (blocked with reason)**: `str::trim()` (Blood's `.trim()` is ASCII-only on `\u{00A0}`), `BTreeMap`/`BTreeSet` (Blood `Map` is not sorted), `&mut` returns, interior mutability, pointer comparisons, `async`/`unsafe`/`extern`, unsupported trait bounds (`AsRef`, `Default`, `Display`, `Iterator`), and OS/filesystem/network/DB/FFI calls.
 
 ### Pinned Crate Verification Coverage (Production Functions, `#[test]` Excluded)
 
-Totals are counted by `rustc_parse` AST analysis (`scripts/crate_coverage.py`), and every discovered function is passed through `transfusion port` against the original `.rs` file in `--network=none` Docker:
+Totals are counted by `rustc_parse` AST analysis (`scripts/crate_coverage.py`), and every discovered function is verified against the original crate in `--network=none` Docker:
 
-| Crate | Pinned SHA | Verified / Total |
-| --- | --- | ---: |
-| `Neutron-0/rewind` | `81bc546` | `9 / 274` |
-| `Neutron-0/Rustrict` | `6cf518e` | `0 / 1330` |
-| `Spine` | `92efabd` | `33 / 2301` |
-| `Dex (src-tauri)` | `81d3ed9` | `0 / 1425` |
+| Crate | Pinned SHA | Verified / Total | Exhaustive |
+| --- | --- | ---: | ---: |
+| `Neutron-0/rewind` | `81bc546` | `10 / 274` | `7` |
+| `Neutron-0/Rustrict` | `6cf518e` | `0 / 1330` | `0` |
+| `Spine` | `92efabd` | `38 / 2301` | `14` |
+| `Dex (src-tauri)` | `81d3ed9` | `0 / 1425` | `0` |
 
-*(Numbers from [docs/reports/round11.json](docs/reports/round11.json): `rewind` 9/274 (7 exhaustive), `Spine` 33/2301 (13 exhaustive), `Rustrict` 0/1330, `Dex` 0/1425 — **42 verified total**, **20 exhaustive**, **0 limited**. Non-finite domains now generate ≥64 cases with boundary values, constant±1 sizes, and seeded random inputs including inside structs/enums; finite domains are tested exhaustively; and `scripts/crate_coverage.py` enforces a lost-function check against the prior report. See [docs/reports/scope.md](docs/reports/scope.md) and [docs/reports/round5-notes.md](docs/reports/round5-notes.md) for the blocker analysis and audits.)*
+*(Numbers from [docs/reports/round16.json](docs/reports/round16.json): **48 verified total**, **21 exhaustive**, **0 tested-limited**, **0 lost**. Finite domains are tested exhaustively; non-finite domains require ≥64 valid cases. Separate second test set from [docs/reports/round15_second_set.json](docs/reports/round15_second_set.json): `adler2 2.0.1` `0/16`, `fnv 1.0.7` `0/4`, `strsim 0.11.1` `0/39`, `hex 0.4.3` `0/25`, `semver 1.0.28` `0/111`, blocked on `&mut self`, `Default`, `chars()`, `AsRef`, `NonZero`, and private-field structs without public getters.)*
+
+### Verified Code Benchmarks: Rust vs. Blood `0.0.25` (`--network=none`, 7 paired runs)
+
+Measured by `scripts/rust_vs_blood_bench.py` ([docs/reports/benchmarks_rust_vs_blood.json](docs/reports/benchmarks_rust_vs_blood.json)) comparing `rustc -O` vs. `blood build --release` inside `--network=none` Docker (including cases where Blood is slower):
+
+| Benchmark | Iterations | Rust median | Blood median | Blood / Rust |
+| --- | ---: | ---: | ---: | ---: |
+| `is_binary_content_4k` | 50,000 | 41.49 ms | 29.08 ms | `0.70×` (Blood faster) |
+| `from_u8_algo` | 5,000,000 | 7.60 ms | 2.32 ms | `0.31×` (Blood faster) |
+| `sum_range_1000` | 200,000 | 0.89 ms | 39.92 ms | `45.02×` (Blood slower) |
+| `slice_prefix_64` | 500,000 | 1.47 ms | 6.79 ms | `4.62×` (Blood slower) |
 
 ### Rust vs. Blood `0.0.25` Microbenchmarks (`--network=none`, `2 × 20` runs)
 

@@ -1,0 +1,30 @@
+[
+  {
+    "case": "is_binary_content_4k",
+    "iterations": 50000,
+    "rust_median_ms": 41.486,
+    "blood_median_ms": 29.082,
+    "ratio_blood_over_rust": 0.7
+  },
+  {
+    "case": "from_u8_algo",
+    "iterations": 5000000,
+    "rust_median_ms": 7.602,
+    "blood_median_ms": 2.323,
+    "ratio_blood_over_rust": 0.31
+  },
+  {
+    "case": "sum_range_1000",
+    "iterations": 200000,
+    "rust_median_ms": 0.887,
+    "blood_median_ms": 39.92,
+    "ratio_blood_over_rust": 45.02
+  },
+  {
+    "case": "slice_prefix_64",
+    "iterations": 500000,
+    "rust_median_ms": 1.47,
+    "blood_median_ms": 6.791,
+    "ratio_blood_over_rust": 4.62
+  }
+]
