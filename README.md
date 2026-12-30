@@ -229,7 +229,7 @@ Totals are counted by `rustc_parse` AST analysis (`scripts/crate_coverage.py`), 
 | `Spine` | `92efabd` | `30 / 2301` |
 | `Dex (src-tauri)` | `81d3ed9` | `0 / 1425` |
 
-*(Numbers from [docs/reports/round6.json](docs/reports/round6.json); see [docs/reports/round5-notes.md](docs/reports/round5-notes.md) for the Cargo.lock, E0603, sqlx E0277, and blocker co-occurrence audit.)*
+*(Numbers from [docs/reports/round8.json](docs/reports/round8.json): `rewind` 8/274, `Spine` 30/2301, `Rustrict` 0/1330, `Dex` 0/1425; `Vec<T>`/`&[T]` and order-independent `HashMap`/`HashSet` lowering added with synthetic oracle tests passing, while newly lowered crate items hit automatic case-generation/oracle-serialization blockers for `PktLine`, `Map<str, str>`, and `Commit`. See [docs/reports/scope.md](docs/reports/scope.md) and [docs/reports/round5-notes.md](docs/reports/round5-notes.md) for the blocker analysis and audits.)*
 
 ### Rust vs. Blood `0.0.25` Microbenchmarks (`--network=none`, `2 × 20` runs)
 
