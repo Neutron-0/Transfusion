@@ -1074,6 +1074,8 @@ def _lower_expr(
                 return _lower_expr(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         if callee_node.get("kind") == "path" and not node["args"]:
             cp = callee_node.get("path", "")
+            if cp in ("std::string::String::new", "alloc::string::String::new", "String::new"):
+                return '""'
             if cp in ("std::vec::Vec::new", "alloc::vec::Vec::new", "Vec::new"):
                 return "Vec.new()"
             if cp in ("std::collections::HashMap::new", "std::collections::hash_map::HashMap::new", "HashMap::new"):
@@ -1187,14 +1189,44 @@ def _lower_expr(
         recv = _lower_expr(node["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params) for a in node["args"]]
         recv_ty = node["recv"].get("ty", "")
+        is_str = recv_ty in ("str", "String", "std::string::String", "alloc::string::String", "&str")
         is_vec = parse_vec_type(recv_ty) is not None
         is_slice = parse_slice_type(recv_ty) is not None
         is_map = parse_map_type(recv_ty) is not None
         is_set = parse_set_type(recv_ty) is not None
         if meth == "len" and not args:
             return f"{recv}.len()"
-        if meth == "is_empty" and not args and (recv_ty in ("str", "String", "&[u8]", "[u8]") or is_vec or is_slice or is_map or is_set):
+        if meth == "is_empty" and not args and (is_str or recv_ty in ("&[u8]", "[u8]") or is_vec or is_slice or is_map or is_set):
             return f"({recv}.len() == 0u64)"
+        if is_str:
+            arg0_ty = node["args"][0].get("ty", "") if node["args"] else ""
+            arg0_is_str = arg0_ty in ("str", "String", "std::string::String", "alloc::string::String", "&str")
+            if meth in ("starts_with", "ends_with", "contains") and len(args) == 1 and arg0_is_str:
+                return f"{recv}.{meth}({args[0]})"
+            if meth == "strip_prefix" and len(args) == 1 and arg0_is_str:
+                return (
+                    "{\n"
+                    f"    let _s = {recv}\n"
+                    f"    let _p = {args[0]}\n"
+                    "    let _r: Option<str> = if _s.starts_with(_p) { .Some(_s[_p.len().._s.len()].clone()) } else { .None }\n"
+                    "    _r\n"
+                    "}"
+                )
+            if meth == "strip_suffix" and len(args) == 1 and arg0_is_str:
+                return (
+                    "{\n"
+                    f"    let _s = {recv}\n"
+                    f"    let _p = {args[0]}\n"
+                    "    let _r: Option<str> = if _s.ends_with(_p) { .Some(_s[0u64..(_s.len() - _p.len())].clone()) } else { .None }\n"
+                    "    _r\n"
+                    "}"
+                )
+            if meth == "trim_ascii" and not args:
+                return f"{recv}.trim().clone()"
+            if meth in ("as_str", "to_string") and not args:
+                return recv
+            if meth == "as_bytes" and not args:
+                return f"std.bytes.of_str({recv}).view_of()"
         if meth == "contains_key" and len(args) == 1 and is_map:
             return f"{recv}.contains({args[0]})"
         if meth == "get" and len(args) == 1 and is_map:

@@ -536,6 +536,42 @@ pub fn bad_opt_unwrap(a: Option<i32>) -> i32 {
             self.assertEqual(by_name["bad_opt_unwrap"]["category"], "unsupported_feature")
 
     @unittest.skipUnless(READY, "Docker sandbox image unavailable")
+    def test_unicode_string_ops_and_trim_block_verify(self):
+        with TemporaryDirectory(prefix="tf-str-3e-") as tmp:
+            root = Path(tmp) / "crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "str_3e"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text(
+                """
+pub fn check_prefix_suffix(s: &str, pre: &str, suf: &str) -> bool {
+    s.starts_with(pre) && s.ends_with(suf) && s.contains(pre)
+}
+pub fn strip_both(s: &str) -> Option<String> {
+    let a = s.strip_prefix("ref:")?;
+    let b = a.strip_suffix(".git")?;
+    Some(b.to_string())
+}
+pub fn ascii_trim_and_bytes(s: &str) -> usize {
+    s.trim_ascii().as_bytes().len()
+}
+pub fn bad_unicode_trim(s: &str) -> usize {
+    s.trim().len()
+}
+""",
+                encoding="utf-8",
+            )
+            res = evaluate_cargo_root("str_3e", root)
+            by_name = {it["name"]: it for it in res["items"]}
+            self.assertEqual(by_name["check_prefix_suffix"]["status"], "verified", by_name.get("check_prefix_suffix"))
+            self.assertEqual(by_name["strip_both"]["status"], "verified", by_name.get("strip_both"))
+            self.assertEqual(by_name["ascii_trim_and_bytes"]["status"], "verified", by_name.get("ascii_trim_and_bytes"))
+            self.assertEqual(by_name["bad_unicode_trim"]["status"], "blocked")
+            self.assertEqual(by_name["bad_unicode_trim"]["category"], "unsupported_feature")
+
+    @unittest.skipUnless(READY, "Docker sandbox image unavailable")
     def test_private_field_struct_without_public_ctor_is_harness_blocker(self):
         with TemporaryDirectory(prefix="tf-priv-struct-") as tmp:
             root = Path(tmp) / "crate"
