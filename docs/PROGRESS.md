@@ -1,5 +1,18 @@
 # Rust-to-Blood Converter Progress
 
+## Round 14 (Phase 3: Pure Logic)
+- **State:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
+- **Unlocked:** `Neutron-0/rewind::rewind::Manifest.total_size` and 1 additional `Spine` function (+2 verified).
+- **Changes (3a-3g):**
+  - **3a:** Local `const` / `assoc const` inline lowering, private associated helper calls, `std::hint::must_use`.
+  - **3b:** `for` loops (`Range`, overflow-safe `RangeInclusive`, `Vec`/`&[T]`/`[T; N]`), `while`, `if let`, `let ... else`, `let _ = ...`.
+  - **3c:** Closures (`PatKind::Ref` chains) and iterator pipelines (`map`, `filter`, `fold`, `any`, `all`, `find`, `sum`, `count`, `collect`).
+  - **3d:** `Option` and `Result` combinators (`is_some`, `is_none`, `unwrap_or`, `unwrap_or_else`, `map`, `and_then`, `filter`, `or`, `or_else`, `ok_or`, `ok_or_else`, `is_ok`, `is_err`, `ok`, `err`, `map_err`) and `?` (`TryDesugar`), plus shared-ref `*`.
+  - **3e:** Unicode-identical string ops (`starts_with`, `ends_with`, `contains`, `strip_prefix`, `strip_suffix`, `trim_ascii`, `as_bytes`, `as_str`, `to_string`, `String::new`). Blood's `.trim()` was proven ASCII-only (`\u{00A0}` differs from Rust), so `str::trim()` remains blocked.
+  - **3f:** `Vec::with_capacity`, `pop`, `last`, `extend_from_slice`, `clone`, slice `starts_with`/`ends_with`. Blood's `Map.keys()` was proven insertion/hash-ordered rather than sorted, so `BTreeMap`/`BTreeSet` remain blocked.
+  - **3g:** `impl Into<String>` / `T: Into<String>`, `From::from` / `.into()` on strings and widening integers, `MetaSized` skip.
+- **Report:** [round14.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round14.json)
+
 ## Round 13 (Phase 2: Test Harness)
 - **State:** 46 verified (`Neutron-0/rewind` 9/274, `Spine` 37/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 20 exhaustive, 0 tested-limited, 0 lost.
 - **Unlocked:** `Spine/git-alternative::spine_core::{ObjectId.from_bytes, Commit.primary_parent, Commit.merge_parent}` and `spine_migration::GitOid.from_bytes` (+4 verified).
