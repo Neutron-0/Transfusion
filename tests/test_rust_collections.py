@@ -38,12 +38,15 @@ class RustVecSliceLoweringTests(unittest.TestCase):
         self.assertIsNone(parse_slice_type("[u8; 32]"))
 
     def test_ordered_maps_and_sets_blocked_for_unordered(self) -> None:
-        from transfusion.rust_ir import _check_ty
+        from transfusion.rust_ir import _check_ty, parse_map_type, parse_set_type
         from transfusion.core import Problem
+        self.assertEqual(parse_map_type("std::collections::HashMap<String, i64>"), ("String", "i64"))
+        self.assertEqual(parse_set_type("std::collections::HashSet<i64>"), "i64")
+        # BTreeMap/BTreeSet remain blocked because Blood Map/Set are insertion-ordered, not sorted.
         with self.assertRaises(Problem):
-            _check_ty("std::collections::HashMap<String, i64>", set())
+            _check_ty("std::collections::BTreeMap<String, i64>", set())
         with self.assertRaises(Problem):
-            _check_ty("std::collections::HashSet<i64>", set())
+            _check_ty("std::collections::BTreeSet<i64>", set())
 
     @unittest.skipUnless(_docker_ok(), "Docker sandbox unavailable")
     def test_vec_and_slice_end_to_end_edge_cases(self) -> None:
@@ -169,6 +172,63 @@ pub fn vec_get_i64(xs: Vec<i64>, idx: usize) -> Option<i64> {
                     pkg, entry["symbol"], entry["params"], "Option<i64>", rec, image=IMAGE,
                 )
                 self.assertTrue(ok, f"vec_get_i64 failed: {diag}")
+
+
+            # Verify order-dependent map/set methods are blocked while order-independent ops lower.
+            map_rs = """
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+pub struct Table {
+    pub items: HashMap<String, i64>,
+}
+
+impl Table {
+    pub fn count(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    pub fn lookup(&self, key: &str) -> Option<i64> {
+        self.items.get(key).copied()
+    }
+
+    pub fn ordered_keys(&self) -> Vec<String> {
+        self.items.keys().cloned().collect()
+    }
+}
+
+pub struct TagSet {
+    pub tags: HashSet<i64>,
+}
+
+impl TagSet {
+    pub fn count(&self) -> usize {
+        self.tags.len()
+    }
+
+    pub fn has(&self, x: i64) -> bool {
+        self.tags.contains(&x)
+    }
+}
+
+pub fn sorted_map_len(m: BTreeMap<String, i64>) -> usize {
+    m.len()
+}
+"""
+            map_src = work / "maps.rs"
+            map_src.write_text(map_rs, encoding="utf-8")
+            map_ir = extract_rust_ir(map_src, image=IMAGE)
+            map_low = lower_rust_ir_to_blood(map_ir, allow_enums=True)
+            self.assertIn("Table.count", map_low["methods"])
+            self.assertIn("Table.is_empty", map_low["methods"])
+            self.assertIn("Table.lookup", map_low["methods"])
+            self.assertIn("TagSet.count", map_low["methods"])
+            self.assertIn("TagSet.has", map_low["methods"])
+            self.assertNotIn("Table.ordered_keys", map_low["methods"])
+            self.assertNotIn("sorted_map_len", map_low["functions"])
 
 
 if __name__ == "__main__":

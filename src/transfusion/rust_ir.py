@@ -184,6 +184,27 @@ def parse_slice_type(ty: str) -> str | None:
     return None
 
 
+def parse_map_type(ty: str) -> tuple[str, str] | None:
+    """Return (key_ty, val_ty) for HashMap<K, V> (order-independent ops only)."""
+    for prefix in ("std::collections::HashMap<", "std::collections::hash_map::HashMap<", "HashMap<"):
+        if ty.startswith(prefix) and ty.endswith(">"):
+            inner = ty[len(prefix):-1].strip()
+            parts = _split_top_level_type_args(inner)
+            if len(parts) == 2 and parts[0] and parts[1]:
+                return parts[0], parts[1]
+    return None
+
+
+def parse_set_type(ty: str) -> str | None:
+    """Return element type for HashSet<T> (order-independent ops only)."""
+    for prefix in ("std::collections::HashSet<", "std::collections::hash_set::HashSet<", "HashSet<"):
+        if ty.startswith(prefix) and ty.endswith(">"):
+            inner = ty[len(prefix):-1].strip()
+            if inner:
+                return inner
+    return None
+
+
 _BUILTIN_OPT_RES_CTORS = {
     "std::option::Option::Some": ".Some",
     "core::option::Option::Some": ".Some",
@@ -279,6 +300,12 @@ def _mentions_any_type_param(ty: str, tparams: set[str]) -> bool:
     slice_inner = parse_slice_type(ty)
     if slice_inner is not None:
         return _mentions_any_type_param(slice_inner, tparams)
+    map_pair = parse_map_type(ty)
+    if map_pair is not None:
+        return _mentions_any_type_param(map_pair[0], tparams) or _mentions_any_type_param(map_pair[1], tparams)
+    set_inner = parse_set_type(ty)
+    if set_inner is not None:
+        return _mentions_any_type_param(set_inner, tparams)
     gen = _parse_generic_app(ty)
     if gen is not None:
         return any(_mentions_any_type_param(a, tparams) for a in gen[1])
@@ -381,7 +408,7 @@ def _collect_moved_locals(node: dict[str, Any] | None, *, in_move_pos: bool) -> 
         return moved
     if kind == "method_call":
         meth = node.get("method", "")
-        if meth in ("len", "is_empty", "contains", "first", "last", "get"):
+        if meth in ("len", "is_empty", "contains", "contains_key", "first", "last", "get"):
             moved |= _collect_moved_locals(node.get("recv"), in_move_pos=False)
             for a in node.get("args", []):
                 moved |= _collect_moved_locals(a, in_move_pos=False)
@@ -442,6 +469,15 @@ def _check_ty(
     if slice_inner is not None:
         inner_checked = _check_ty(_normalize_inner_ty(slice_inner), known_types, allow_string=allow_string, type_params=type_params)
         return f"[{inner_checked}]"
+    map_pair = parse_map_type(ty)
+    if map_pair is not None:
+        k_ty = _check_ty(_normalize_inner_ty(map_pair[0]), known_types, allow_string=allow_string, type_params=type_params)
+        v_ty = _check_ty(_normalize_inner_ty(map_pair[1]), known_types, allow_string=allow_string, type_params=type_params)
+        return f"Map<{k_ty}, {v_ty}>"
+    set_inner = parse_set_type(ty)
+    if set_inner is not None:
+        inner_checked = _check_ty(_normalize_inner_ty(set_inner), known_types, allow_string=allow_string, type_params=type_params)
+        return f"Set<{inner_checked}>"
     gen = _parse_generic_app(ty)
     if gen is not None:
         base, args = gen
@@ -651,10 +687,14 @@ def _lower_expr(
         return f"{base}.{fname}"
     if kind == "call":
         callee_node = node["callee"]
-        if callee_node.get("kind") == "path" and callee_node.get("path") in (
-            "std::vec::Vec::new", "alloc::vec::Vec::new", "Vec::new",
-        ) and not node["args"]:
-            return "Vec.new()"
+        if callee_node.get("kind") == "path" and not node["args"]:
+            cp = callee_node.get("path", "")
+            if cp in ("std::vec::Vec::new", "alloc::vec::Vec::new", "Vec::new"):
+                return "Vec.new()"
+            if cp in ("std::collections::HashMap::new", "std::collections::hash_map::HashMap::new", "HashMap::new"):
+                return "Map.new()"
+            if cp in ("std::collections::HashSet::new", "std::collections::hash_set::HashSet::new", "HashSet::new"):
+                return "Set.new()"
         if callee_node.get("kind") == "ctor":
             cpath = node["callee"]["path"].replace("::", ".")
             cname = cpath.split(".")[-1]
@@ -745,10 +785,26 @@ def _lower_expr(
         recv_ty = node["recv"].get("ty", "")
         is_vec = parse_vec_type(recv_ty) is not None
         is_slice = parse_slice_type(recv_ty) is not None
+        is_map = parse_map_type(recv_ty) is not None
+        is_set = parse_set_type(recv_ty) is not None
         if meth == "len" and not args:
             return f"{recv}.len()"
-        if meth == "is_empty" and not args and (recv_ty in ("str", "String", "&[u8]", "[u8]") or is_vec or is_slice):
+        if meth == "is_empty" and not args and (recv_ty in ("str", "String", "&[u8]", "[u8]") or is_vec or is_slice or is_map or is_set):
             return f"({recv}.len() == 0u64)"
+        if meth == "contains_key" and len(args) == 1 and is_map:
+            return f"{recv}.contains({args[0]})"
+        if meth == "get" and len(args) == 1 and is_map:
+            return f"{recv}.lookup({args[0]})"
+        if meth == "insert" and len(args) == 2 and is_map:
+            return f"{recv}.replace(move {args[0]}, move {args[1]})"
+        if meth == "remove" and len(args) == 1 and (is_map or is_set):
+            return f"{recv}.remove({args[0]})"
+        if meth == "insert" and len(args) == 1 and is_set:
+            return f"{recv}.insert(move {args[0]})"
+        if meth == "contains" and len(args) == 1 and (is_vec or is_set):
+            return f"{recv}.contains({args[0]})"
+        if meth == "clear" and not args and (is_vec or is_map or is_set):
+            return f"{recv}.clear()"
         if meth == "first" and not args and (is_vec or is_slice):
             if is_vec:
                 return f"{recv}.get_cloned(0u64)"
@@ -759,10 +815,6 @@ def _lower_expr(
             return f"_slice_get({recv}, {args[0]})"
         if meth == "push" and len(args) == 1 and is_vec:
             return f"{recv}.push(move {args[0]})"
-        if meth == "clear" and not args and is_vec:
-            return f"{recv}.clear()"
-        if meth == "contains" and len(args) == 1 and is_vec:
-            return f"{recv}.contains({args[0]})"
         if meth == "as_slice" and not args and is_vec:
             return recv
         if meth in ("copied", "cloned") and not args and parse_option_type(recv_ty) is not None:
@@ -825,9 +877,15 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 has_collection = False
                 for f in st["fields"]:
                     fty = _check_ty(f["ty"], known_structs, type_params=st_tp_names)
-                    if fty == "str" or fty in non_copy_structs or parse_vec_type(fty) is not None or parse_slice_type(fty) is not None:
+                    is_col = (
+                        parse_vec_type(fty) is not None
+                        or parse_slice_type(fty) is not None
+                        or parse_map_type(fty) is not None
+                        or parse_set_type(fty) is not None
+                    )
+                    if fty == "str" or fty in non_copy_structs or is_col:
                         is_copy = False
-                    if parse_vec_type(fty) is not None or parse_slice_type(fty) is not None:
+                    if is_col:
                         has_collection = True
                     vis = "pub " if f.get("public") else ""
                     fields_src.append(f"    {vis}{f['name']}: {fty}")
