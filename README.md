@@ -233,10 +233,10 @@ Totals are counted by `rustc_parse` AST analysis (`scripts/crate_coverage.py`), 
 | --- | --- | ---: | ---: |
 | `Neutron-0/rewind` | `81bc546` | `10 / 274` | `7` |
 | `Neutron-0/Rustrict` | `6cf518e` | `0 / 1330` | `0` |
-| `Spine` | `92efabd` | `38 / 2301` | `14` |
-| `Dex (src-tauri)` | `81d3ed9` | `0 / 1425` | `0` |
+| `Spine` | `92efabd` | `43 / 2301` | `16` |
+| `Dex (src-tauri)` | `81d3ed9` | `0 / 1443` | `0` |
 
-*(Numbers from [docs/reports/round16.json](docs/reports/round16.json): **48 verified total**, **21 exhaustive**, **0 tested-limited**, **0 lost**. Finite domains are tested exhaustively; non-finite domains require ≥64 valid cases. Separate second test set from [docs/reports/round15_second_set.json](docs/reports/round15_second_set.json): `adler2 2.0.1` `0/16`, `fnv 1.0.7` `0/4`, `strsim 0.11.1` `0/39`, `hex 0.4.3` `0/25`, `semver 1.0.28` `0/111`, blocked on `&mut self`, `Default`, `chars()`, `AsRef`, `NonZero`, and private-field structs without public getters.)*
+*(Numbers from [docs/reports/round19.json](docs/reports/round19.json): **53 verified total**, **23 exhaustive**, **0 tested-limited**, **0 lost**. Finite domains are tested exhaustively; non-finite domains require ≥64 valid cases. Separate second test set from [docs/reports/round19_second_set.json](docs/reports/round19_second_set.json): `adler2 2.0.1` `0/16`, `fnv 1.0.7` `0/4`, `strsim 0.11.1` `0/39`, `hex 0.4.3` `0/25`, `semver 1.0.28` `0/111`, blocked on `&mut self` private-field structs without public getters, `Default` generic impls, `str::trim()` Unicode, `FromIterator`/`BufRead`/`Iterator`/`Hash` trait bounds, and `NonZero`/`*mut u8`.)*
 
 ### Verified Code Benchmarks: Rust vs. Blood `0.0.25` (`--network=none`, 7 paired runs)
 

@@ -1,5 +1,14 @@
 # Rust-to-Blood Converter Progress
 
+## Round 19 (Priorities 1–3: `&mut`, `Default`, `Array`/`Repeat`, `char`/Byte Literals, `chars()`, `AsRef<[u8]>`, Endian Bytes)
+- **Primary crates:** 53 verified (`Neutron-0/rewind` 10/274, `Spine` 43/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1443), 23 exhaustive, 0 tested-limited, 0 lost.
+- **Unlocked:** `Spine/git-alternative::spine_artifact::{LfsPointer.is_lfs_pointer_bytes, LfsTrackingRules.new}`, `spine_migration::{GitOid.zero, GitOid.is_zero}`, and 1 more `Spine` function (+5 verified).
+- **Changes:**
+  - **Priority 1:** `&mut self` and `&mut T` parameter lowering (`mut` params + oracle mutated-state comparison), `Default::default()` lowering, `ExprKind::Array` and `ExprKind::Repeat`.
+  - **Priority 2:** Byte (`b'A'`), byte-string (`b"..."`), and `char` literals, `str::chars()` UTF-8 decoder (`_str_chars`), `str::is_ascii()`, `str::eq_ignore_ascii_case()`, `char::is_ascii_*`.
+  - **Priority 3:** `T: AsRef<[u8]>` monomorphization, `to_le_bytes`/`to_be_bytes`, `Vec::<T>::new`, `PatKind::Ref`, and `@overflow(wrap)` `wrapping_*` across all integer types.
+- **Reports:** [round19.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round19.json), [round19_second_set.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round19_second_set.json)
+
 ## Round 18 (Phase 7: Future Scope Assessment)
 - **Primary crates:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
 - **Assessment:** Wrote [docs/reports/next.md](file:///C:/vault/Blood%20Anything/base/docs/reports/next.md) covering requirements and realistic boundaries for Windows-only crates, `async`, filesystem, network, and external crates (assessment only, no code built).
