@@ -3,15 +3,20 @@ from __future__ import annotations
 
 from pathlib import Path
 import subprocess
-from tempfile import TemporaryDirectory
+from unittest.mock import patch
 import unittest
 
+from tempfile import TemporaryDirectory
 from transfusion.core import atomic, mkdir
 from transfusion.crate_port import (
     _crate_rust_literal,
     _find_public_tuple_ctors,
+    _is_vendor_cache_complete,
+    _vendor_cache_key,
+    default_vendor_cache_dir,
     evaluate_cargo_root,
     group_blocked_errors,
+    vendor_cargo_deps,
 )
 from transfusion.port import DEFAULT_SANDBOX_IMAGE, PortCase, _verify_blood_package
 
@@ -168,3 +173,43 @@ class MultiFileCrateTests(unittest.TestCase):
             self.assertEqual(by_name["Tag.first_byte"]["status"], "verified", by_name.get("Tag.first_byte"))
             self.assertEqual(by_name["Tag.as_bytes"]["status"], "verified", by_name.get("Tag.as_bytes"))
             self.assertEqual(by_name["Tag.from_bytes"]["status"], "verified", by_name.get("Tag.from_bytes"))
+
+    def test_broken_vendor_cache_triggers_rebuild(self):
+        with TemporaryDirectory(prefix="tf-broken-cache-") as tmp:
+            root = Path(tmp) / "crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "mini"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text("pub fn f() -> i32 { 1 }\n", encoding="utf-8")
+
+            cache_dir = Path(tmp) / "cache"
+            key_dir = cache_dir / _vendor_cache_key(root)
+            fake_dep = key_dir / "vendor" / "ahash"
+            mkdir(fake_dep)
+            (fake_dep / ".cargo-checksum.json").write_text("{}", encoding="utf-8")
+            cfg_file = key_dir / "vendor_config.toml"
+            cfg_file.write_text('[source.crates-io]\nreplace-with = "vendored-sources"\n', encoding="utf-8")
+
+            self.assertFalse(_is_vendor_cache_complete(key_dir / "vendor", cfg_file))
+            self.assertNotIn("temp", str(default_vendor_cache_dir()).lower())
+
+            def fake_run(cmd, **kwargs):
+                rebuilt_dep = key_dir / "vendor" / "ahash"
+                rebuilt_dep.mkdir(parents=True, exist_ok=True)
+                (rebuilt_dep / "Cargo.toml").write_text('[package]\nname = "ahash"\n', encoding="utf-8")
+                return subprocess.CompletedProcess(
+                    cmd, 0,
+                    stdout='[source.crates-io]\nreplace-with = "vendored-sources"\n',
+                    stderr="",
+                )
+
+            with patch("transfusion.crate_port.subprocess.run", side_effect=fake_run) as mock_run:
+                ok, out = vendor_cargo_deps(root, Path(tmp) / "unused_vendor", vendor_cache_dir=cache_dir)
+
+            self.assertTrue(ok, out)
+            self.assertEqual(mock_run.call_count, 1)
+            self.assertTrue(_is_vendor_cache_complete(key_dir / "vendor", cfg_file))
+            self.assertFalse((fake_dep / ".cargo-checksum.json").exists())
+            self.assertTrue((fake_dep / "Cargo.toml").is_file())

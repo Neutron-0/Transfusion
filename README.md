@@ -226,10 +226,10 @@ Totals are counted by `rustc_parse` AST analysis (`scripts/crate_coverage.py`), 
 | --- | --- | ---: |
 | `Neutron-0/rewind` | `81bc546` | `8 / 274` |
 | `Neutron-0/Rustrict` | `6cf518e` | `0 / 1330` |
-| `Spine` | `92efabd` | `28 / 2301` |
+| `Spine` | `92efabd` | `30 / 2301` |
 | `Dex (src-tauri)` | `81d3ed9` | `0 / 1425` |
 
-*(Numbers from the last clean offline run, [docs/reports/round4.json](docs/reports/round4.json); see [docs/reports/round5-notes.md](docs/reports/round5-notes.md) for the Cargo.lock, E0603, sqlx E0277, and blocker co-occurrence audit.)*
+*(Numbers from [docs/reports/round6.json](docs/reports/round6.json); see [docs/reports/round5-notes.md](docs/reports/round5-notes.md) for the Cargo.lock, E0603, sqlx E0277, and blocker co-occurrence audit.)*
 
 ### Rust vs. Blood `0.0.25` Microbenchmarks (`--network=none`, `2 × 20` runs)
 

@@ -113,6 +113,11 @@ def _detect_toolchain_note(manifest_dir: Path) -> str | None:
     return None
 
 
+def default_vendor_cache_dir() -> Path:
+    """Return a persistent vendor cache path outside OS temp directories."""
+    return Path.home() / ".cache" / "transfusion" / "vendor-cache"
+
+
 def _vendor_cache_key(manifest_dir: Path) -> str:
     h = hashlib.sha256()
     h.update(str(manifest_dir.resolve()).encode("utf-8"))
@@ -121,6 +126,16 @@ def _vendor_cache_key(manifest_dir: Path) -> str:
         if p.is_file():
             h.update(p.read_bytes())
     return h.hexdigest()[:16]
+
+
+def _is_vendor_cache_complete(vendor_dir: Path, cfg_file: Path) -> bool:
+    if not cfg_file.is_file() or not vendor_dir.is_dir():
+        return False
+    cfg_text = cfg_file.read_text(encoding="utf-8")
+    subdirs = [p for p in vendor_dir.iterdir() if p.is_dir() and not p.name.startswith(".")]
+    if "[source." in cfg_text and not subdirs:
+        return False
+    return all((sub / "Cargo.toml").is_file() for sub in subdirs)
 
 
 def vendor_cargo_deps(
@@ -136,8 +151,10 @@ def vendor_cargo_deps(
         key_dir = vendor_cache_dir.resolve() / _vendor_cache_key(manifest_dir)
         cfg_file = key_dir / "vendor_config.toml"
         cached_vendor = key_dir / "vendor"
-        if cfg_file.is_file() and cached_vendor.is_dir():
+        if _is_vendor_cache_complete(cached_vendor, cfg_file):
             return True, cfg_file.read_text(encoding="utf-8")
+        if key_dir.exists():
+            shutil.rmtree(key_dir, ignore_errors=True)
         target_vendor_parent = key_dir
         target_vendor = cached_vendor
     else:

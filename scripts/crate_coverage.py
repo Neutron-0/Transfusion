@@ -11,7 +11,12 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from transfusion.crate_port import evaluate_cargo_root, find_cargo_roots, group_blocked_errors
+from transfusion.crate_port import (
+    default_vendor_cache_dir,
+    evaluate_cargo_root,
+    find_cargo_roots,
+    group_blocked_errors,
+)
 from transfusion.port import DEFAULT_SANDBOX_IMAGE
 
 
@@ -75,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rustrict", type=Path, default=ROOT.parent.parent / "Rustrict")
     parser.add_argument("--spine", type=Path, default=ROOT.parent.parent / "Spine")
     parser.add_argument("--dex", type=Path, default=ROOT.parent.parent / "Dex" / "src-tauri")
-    parser.add_argument("--vendor-cache", type=Path, default=None)
+    parser.add_argument("--vendor-cache", type=Path, default=default_vendor_cache_dir())
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
 
