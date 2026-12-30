@@ -503,6 +503,10 @@ def _check_ty(
         return "str"
     if ty == "char":
         return "u32"
+    if ty == "usize":
+        return "u64"
+    if ty == "isize":
+        return "i64"
     if ty in type_params:
         return ty
     if ty in _SCALARS or ty in known_types or ty == "()" or _is_fixed_array(ty) is not None:
@@ -562,12 +566,15 @@ def _check_ty(
     raise Problem(f"unsupported Rust type {ty}")
 
 
-def _lower_pat(pat: dict[str, Any], known_enums: dict[str, dict[str, Any]]) -> str:
+def _lower_pat(pat: dict[str, Any], known_enums: dict[str, dict[str, Any]], known_structs: set[str] | None = None) -> str:
     kind = pat["kind"]
     if kind == "bind":
         return pat["name"]
     if kind == "wild":
         return "_"
+    if kind == "tuple":
+        inner = ", ".join(_lower_pat(p, known_enums, known_structs) for p in pat.get("pats", []))
+        return f"({inner},)" if len(pat.get("pats", [])) == 1 else f"({inner})"
     if kind == "lit":
         ty = pat["ty"]
         val = pat["value"]
@@ -591,25 +598,33 @@ def _lower_pat(pat: dict[str, Any], known_enums: dict[str, dict[str, Any]]) -> s
             return p
         raise Problem(f"unsupported pattern path {p}")
     if kind == "tuple_struct":
-        # Path is like `Shape::Circle` -> `Shape.Circle`, or `Option::Some` -> `.Some`
+        # Path is like `mod::Shape::Circle` -> `Shape.Circle`, `Option::Some` -> `.Some`, or tuple struct `FnvHasher(x)` -> `FnvHasher { f0: x }`
         raw_p = pat["path"]
         builtin = _builtin_opt_res_ctor(raw_p)
         if builtin is not None:
-            inner = ", ".join(_lower_pat(p, known_enums) for p in pat["pats"])
+            inner = ", ".join(_lower_pat(p, known_enums, known_structs) for p in pat["pats"])
             return f"{builtin}({inner})"
-        path = raw_p.replace("::", ".")
-        enum_name = path.split(".")[0]
+        parts = raw_p.replace("::", ".").split(".")
+        short_last = parts[-1]
+        if known_structs is not None and short_last in known_structs and short_last not in known_enums:
+            fs = ", ".join(f"f{i}: {_lower_pat(p, known_enums, known_structs)}" for i, p in enumerate(pat["pats"]))
+            return f"{short_last} {{ {fs} }}"
+        enum_name = parts[-2] if len(parts) >= 2 else parts[0]
         if enum_name not in known_enums:
             raise Problem(f"unsupported pattern enum {enum_name}")
-        inner = ", ".join(_lower_pat(p, known_enums) for p in pat["pats"])
-        return f"{path}({inner})"
+        inner = ", ".join(_lower_pat(p, known_enums, known_structs) for p in pat["pats"])
+        return f"{enum_name}.{parts[-1]}({inner})"
     if kind == "struct":
-        path = pat["path"].replace("::", ".")
-        enum_name = path.split(".")[0]
+        parts = pat["path"].replace("::", ".").split(".")
+        short_last = parts[-1]
+        if known_structs is not None and short_last in known_structs and short_last not in known_enums:
+            fs = ", ".join(f"{f['name']}: {_lower_pat(f['pat'], known_enums, known_structs)}" for f in pat["fields"])
+            return f"{short_last} {{ {fs} }}"
+        enum_name = parts[-2] if len(parts) >= 2 else parts[0]
         if enum_name not in known_enums:
             raise Problem(f"unsupported pattern struct/enum {enum_name}")
-        fs = ", ".join(f"{f['name']}: {_lower_pat(f['pat'], known_enums)}" for f in pat["fields"])
-        return f"{path} {{ {fs} }}"
+        fs = ", ".join(f"{f['name']}: {_lower_pat(f['pat'], known_enums, known_structs)}" for f in pat["fields"])
+        return f"{enum_name}.{parts[-1]} {{ {fs} }}"
     raise Problem(pat.get("reason") or f"unsupported pattern {kind}")
 
 
@@ -964,6 +979,9 @@ def _default_value_expr(
     if short in struct_defs and short in known_types:
         custom_defaults = getattr(_THREAD_CTX, "custom_default_types", frozenset())
         if short in custom_defaults:
+            fn_map_ctx = getattr(_THREAD_CTX, "fn_map", {})
+            if f"{short}.default" in fn_map_ctx:
+                return f"{fn_map_ctx[f'{short}.default']}()"
             raise Problem(f"unsupported custom impl Default for {short}")
         st = struct_defs[short]
         fs = ", ".join(
@@ -1037,6 +1055,8 @@ def _lower_expr(
                 return fn_map[short]
         if allow_enums and "." in p and parts[-2] in known_enums:
             return f"{parts[-2]}.{parts[-1]}"
+        if node["path"] in ("core::char::MAX", "std::char::MAX", "char::MAX"):
+            return "1114111u32"
         raise Problem(f"unsupported path {node['path']}")
     if kind == "unary":
         op = node["op"]
@@ -1089,13 +1109,24 @@ def _lower_expr(
     if kind == "for_loop":
         pat = node["pat"]
         pkind = pat.get("kind")
+        is_enum_tuple = False
+        idx_var = "_"
         if pkind in ("bind", "binding"):
             var_name = pat["name"]
         elif pkind == "wild":
             var_name = "_"
+        elif pkind == "tuple" and len(pat.get("pats", [])) == 2:
+            p0, p1 = pat["pats"]
+            idx_var = p0["name"] if p0.get("kind") in ("bind", "binding") else "_"
+            var_name = p1["name"] if p1.get("kind") in ("bind", "binding") else "_"
+            is_enum_tuple = True
         else:
             raise Problem(f"unsupported for-loop pattern {pkind}")
         it = node["iter"]
+        if it.get("kind") == "method_call" and it.get("method") == "enumerate" and not it.get("args"):
+            it = it["recv"]
+        elif is_enum_tuple:
+            raise Problem("tuple pattern in for-loop requires .enumerate()")
         is_chars_it = (
             it.get("kind") == "method_call"
             and it.get("method") == "chars"
@@ -1105,6 +1136,7 @@ def _lower_expr(
         if it.get("kind") == "method_call" and it.get("method") == "iter" and not it.get("args"):
             it = it["recv"]
         body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        bind_idx = f"let {idx_var} = _idx\n        " if is_enum_tuple and idx_var != "_" else ""
         if is_chars_it:
             recv_s = _lower_expr(it["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             return (
@@ -1113,7 +1145,7 @@ def _lower_expr(
                 "    let _len = _col.len()\n"
                 "    let _idx = 0u64\n"
                 "    while _idx < _len {\n"
-                f"        let {var_name} = _col[_idx]\n"
+                f"        {bind_idx}let {var_name} = _col[_idx]\n"
                 "        _idx = _idx + 1u64\n"
                 f"        {body_s}\n"
                 "    }\n"
@@ -1124,6 +1156,20 @@ def _lower_expr(
             if "start" in fmap and "end" in fmap:
                 start_s = _lower_expr(fmap["start"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
                 end_s = _lower_expr(fmap["end"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                if is_enum_tuple:
+                    return (
+                        "{\n"
+                        f"    let _cur = {start_s}\n"
+                        f"    let _end = {end_s}\n"
+                        "    let _idx = 0u64\n"
+                        "    while _cur < _end {\n"
+                        f"        {bind_idx}let {var_name} = _cur\n"
+                        "        _cur = _cur + 1u64\n"
+                        "        _idx = _idx + 1u64\n"
+                        f"        {body_s}\n"
+                        "    }\n"
+                        "}"
+                    )
                 return f"for {var_name} in {start_s}..{end_s} {{\n    {body_s}\n}}"
         if it.get("kind") == "call" and "RangeInclusive" in it.get("callee", {}).get("path", "") and len(it.get("args", [])) == 2:
             a0, a1 = it["args"]
@@ -1135,9 +1181,11 @@ def _lower_expr(
                 "{\n"
                 f"    let _cur = {start_s}\n"
                 f"    let _end = {end_s}\n"
+                "    let _idx = 0u64\n"
                 "    let _active = _cur <= _end\n"
                 "    while _active {\n"
-                f"        let {var_name} = _cur\n"
+                f"        {bind_idx}let {var_name} = _cur\n"
+                "        _idx = _idx + 1u64\n"
                 f"        if _cur == _end {{ _active = false }} else {{ _cur = _cur + {one_lit} }}\n"
                 f"        {body_s}\n"
                 "    }\n"
@@ -1152,7 +1200,7 @@ def _lower_expr(
                 "    let _len = _col.len()\n"
                 "    let _idx = 0u64\n"
                 "    while _idx < _len {\n"
-                f"        let {var_name} = _col[_idx]\n"
+                f"        {bind_idx}let {var_name} = _col[_idx]\n"
                 "        _idx = _idx + 1u64\n"
                 f"        {body_s}\n"
                 "    }\n"
@@ -1181,6 +1229,10 @@ def _lower_expr(
                 else:
                     tup = f"({', '.join(bindings)})"
                     lines.append(f"let {tup} = match {init} {{\n    {pat_s} => {tup},\n    _ => {else_s},\n}}")
+            elif st["kind"] == "let_pat":
+                pat_s = _lower_pat(st["pat"], known_enums, known_types)
+                init = _lower_expr(st["init"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                lines.append(f"let {pat_s} = {init}")
             elif st["kind"] == "expr_stmt":
                 lines.append(_lower_expr(st["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params))
             else:
@@ -1232,11 +1284,47 @@ def _lower_expr(
         return f"{base}.{fname}"
     if kind == "call":
         callee_node = node["callee"]
+        if callee_node.get("kind") == "path" and len(node["args"]) == 2:
+            cp_norm2 = callee_node.get("path", "").replace("::<T>", "")
+            if cp_norm2 in ("std::cmp::min", "core::cmp::min"):
+                a0_s = _lower_expr(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                a1_s = _lower_expr(node["args"][1], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                return f"std.num.min({a0_s}, {a1_s})"
+            if cp_norm2 in ("std::cmp::max", "core::cmp::max"):
+                a0_s = _lower_expr(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                a1_s = _lower_expr(node["args"][1], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                return f"std.num.max({a0_s}, {a1_s})"
+            if cp_norm2 in ("std::vec::from_elem", "alloc::vec::from_elem", "std::vec::from_elem_global", "alloc::vec::from_elem_global"):
+                elem_s = _lower_expr(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                cnt_s = _lower_expr(node["args"][1], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                res_ty = _check_ty(node["ty"], known_types, type_params=type_params)
+                inner_ty = parse_vec_type(res_ty) or "u64"
+                return (
+                    "{\n"
+                    f"    let _v = Vec.new<{inner_ty}>()\n"
+                    f"    let _n = {cnt_s}\n"
+                    "    let _i = 0u64\n"
+                    "    while _i < _n {\n"
+                    f"        _v.push({elem_s})\n"
+                    "        _i = _i + 1u64\n"
+                    "    }\n"
+                    "    _v\n"
+                    "}"
+                )
+            if cp_norm2 in ("std::mem::swap", "core::mem::swap"):
+                a0 = node["args"][0]
+                a1 = node["args"][1]
+                lhs_s = _lower_expr(a0["expr"] if a0.get("kind") == "addr_of" else a0, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                rhs_s = _lower_expr(a1["expr"] if a1.get("kind") == "addr_of" else a1, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                return f"{{\n    let _tmp = {lhs_s}\n    {lhs_s} = {rhs_s}\n    {rhs_s} = _tmp\n}}"
         if callee_node.get("kind") == "path" and len(node["args"]) == 1:
             cp = callee_node.get("path", "")
             cp_norm = cp.replace("::<T>", "").replace("::<K, V>", "")
             if cp_norm == "std::hint::must_use":
                 return _lower_expr(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if cp_norm in ("std::char::methods::<impl char>::is_whitespace", "core::char::methods::<impl char>::is_whitespace"):
+                a0_s = _lower_expr(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                return f"_char_is_whitespace({a0_s})"
             if cp_norm in ("std::string::String::from", "alloc::string::String::from", "String::from", "std::convert::From::from", "core::convert::From::from"):
                 a0 = node["args"][0]
                 a0_ty = a0.get("ty", "")
@@ -1244,6 +1332,8 @@ def _lower_expr(
                 a0_s = _lower_expr(a0, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
                 if res_ty in ("str", "String", "std::string::String", "alloc::string::String") and a0_ty in ("str", "String", "std::string::String", "alloc::string::String", "&str"):
                     return a0_s
+                if res_ty in _INT_TYPES and a0_ty == "bool":
+                    return f"(if {a0_s} {{ 1{res_ty} }} else {{ 0{res_ty} }})"
                 if res_ty in _INT_TYPES and a0_ty in _INT_TYPES:
                     return a0_s if res_ty == a0_ty else f"({a0_s}).to_{res_ty}()"
             if cp_norm in ("std::vec::Vec::with_capacity", "alloc::vec::Vec::with_capacity", "Vec::with_capacity"):
@@ -1311,15 +1401,52 @@ def _lower_expr(
                 raise Problem("unsupported match guard")
             body = _lower_expr(arm["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             raw_pat = arm["pat"]
-            if raw_pat.get("kind") == "or":
+            guard_node = arm.get("guard")
+            guard_s = (
+                f" if {_lower_expr(guard_node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)}"
+                if guard_node is not None else ""
+            )
+            if raw_pat.get("kind") == "range":
+                conds = []
+                lo = raw_pat.get("lo")
+                hi = raw_pat.get("hi")
+                if lo is not None:
+                    lty = _check_ty(lo["ty"], known_types, type_params=type_params)
+                    conds.append(f"_rg >= {lo['value']}{lty}")
+                if hi is not None:
+                    hty = _check_ty(hi["ty"], known_types, type_params=type_params)
+                    op_hi = "<=" if raw_pat.get("inclusive") else "<"
+                    conds.append(f"_rg {op_hi} {hi['value']}{hty}")
+                if guard_node is not None:
+                    g_expr = _lower_expr(guard_node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                    conds.append(f"({g_expr})")
+                cond_full = " && ".join(conds) if conds else "true"
+                arms.append(f"        _rg if {cond_full} => {body},")
+            elif raw_pat.get("kind") == "or":
                 if _has_bind(raw_pat):
                     raise Problem("unsupported or-pattern with bindings")
                 for sub_pat in raw_pat.get("pats", []):
-                    pat = _lower_pat(sub_pat, known_enums)
-                    arms.append(f"        {pat} => {body},")
+                    if sub_pat.get("kind") == "range":
+                        conds = []
+                        lo = sub_pat.get("lo")
+                        hi = sub_pat.get("hi")
+                        if lo is not None:
+                            lty = _check_ty(lo["ty"], known_types, type_params=type_params)
+                            conds.append(f"_rg >= {lo['value']}{lty}")
+                        if hi is not None:
+                            hty = _check_ty(hi["ty"], known_types, type_params=type_params)
+                            op_hi = "<=" if sub_pat.get("inclusive") else "<"
+                            conds.append(f"_rg {op_hi} {hi['value']}{hty}")
+                        if guard_node is not None:
+                            g_expr = _lower_expr(guard_node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                            conds.append(f"({g_expr})")
+                        arms.append(f"        _rg if {' && '.join(conds) if conds else 'true'} => {body},")
+                    else:
+                        pat = _lower_pat(sub_pat, known_enums, known_types)
+                        arms.append(f"        {pat}{guard_s} => {body},")
             else:
-                pat = _lower_pat(raw_pat, known_enums)
-                arms.append(f"        {pat} => {body},")
+                pat = _lower_pat(raw_pat, known_enums, known_types)
+                arms.append(f"        {pat}{guard_s} => {body},")
         return "match " + scrut + " {\n" + "\n".join(arms) + "\n    }"
     if kind == "loop":
         body = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
@@ -1395,6 +1522,17 @@ def _lower_expr(
         is_map = parse_map_type(recv_ty) is not None
         is_set = parse_set_type(recv_ty) is not None
         args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params) for a in node["args"]]
+        if meth == "count" and not args and recv_node.get("kind") == "method_call" and recv_node.get("method") == "chars" and not recv_node.get("args"):
+            inner_s = _lower_expr(recv_node["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params)
+            return f"_str_chars({inner_s}).len()"
+        if meth == "split_at" and len(args) == 1 and (is_slice or is_vec or recv_ty in ("&[u8]", "[u8]")):
+            return (
+                "{\n"
+                f"    let _sp = {recv}\n"
+                f"    let _mid = {args[0]}\n"
+                "    (_sp[0u64.._mid], _sp[_mid.._sp.len()])\n"
+                "}"
+            )
         if meth == "len" and not args:
             return f"{recv}.len()"
         if meth == "is_empty" and not args and (is_str or recv_ty in ("&[u8]", "[u8]") or is_vec or is_slice or is_map or is_set):
@@ -1433,6 +1571,8 @@ def _lower_expr(
             if meth == "eq_ignore_ascii_case" and len(args) == 1 and arg0_is_str:
                 return f"_str_eq_ignore_ascii_case({recv}, {args[0]})"
         if recv_ty == "char" and not args:
+            if meth == "is_whitespace":
+                return f"_char_is_whitespace({recv})"
             if meth == "is_ascii":
                 return f"({recv} <= 127u32)"
             if meth == "is_ascii_digit":
@@ -1724,6 +1864,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
     mut_fn_params: dict[str, list[bool]] = {}
     _THREAD_CTX.struct_defs = struct_defs
     _THREAD_CTX.mut_fn_params = mut_fn_params
+    _THREAD_CTX.fn_map = fn_map
     _THREAD_CTX.custom_default_types = frozenset(
         {m["type"] for m in ir.get("methods", []) if m.get("name") == "default"}
         | set(ir.get("custom_default_types") or [])
@@ -2035,6 +2176,16 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             "        i = i + 1u64\n"
             "    }\n"
             "    false\n"
+            "}\n\n"
+        )
+        blood_code = helper + blood_code
+    if "_char_is_whitespace(" in blood_code:
+        # Exact 25 Unicode White_Space code points dumped from rustc char::is_whitespace.
+        helper = (
+            "priv fn _char_is_whitespace(c: u32) -> bool {\n"
+            "    (c >= 9u32 && c <= 13u32) || c == 32u32 || c == 133u32 || c == 160u32 "
+            "|| c == 5760u32 || (c >= 8192u32 && c <= 8202u32) || c == 8232u32 "
+            "|| c == 8233u32 || c == 8239u32 || c == 8287u32 || c == 12288u32\n"
             "}\n\n"
         )
         blood_code = helper + blood_code

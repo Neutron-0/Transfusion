@@ -1,5 +1,18 @@
 # Rust-to-Blood Converter Progress
 
+## Round 22 (Stage 3: Unlock the Second Set)
+- **Primary crates:** **57 verified** (`Neutron-0/rewind` 10/274, `Spine` **47**/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1443), **26 exhaustive**, 0 tested-limited, **0 lost**.
+  - Unlocked (+3): `Spine/git-alternative::spine_config::RepositoryConfig.default`, `spine_migration::AttributionPolicy.default`, `spine_migration::ExtractionLimits.default`.
+- **Second test set:** **11/195 verified** (`fnv 1.0.7` **4/4 = 100%**, `adler2 2.0.1` **5/16**, `strsim 0.11.1` **2/39**, `hex 0.4.3` 0/25, `semver 1.0.28` 0/111), **4 exhaustive**, 0 tested-limited, **0 `harness_blocker`s**.
+  - Unlocked (+8): `fnv::{FnvHasher.default, FnvHasher.finish, FnvHasher.write}`, `adler2::{Adler32.new, Adler32.default, Adler32.finish}`, `strsim::{osa_distance, RowId.default}`.
+- **Changes:**
+  - `src/transfusion/rustc_ir.rs`: extract manual `impl Default` and `impl Hasher` trait impl methods (with `"trait"` tag for trait-qualified oracle calls); extract `PatKind::Range` (byte/char/int), `PatKind::Tuple`, `let` destructuring (`let_pat`), match guards, and skip local `const` item statements.
+  - `src/transfusion/rust_ir.py`: normalize `usize`/`isize` in `_check_ty`; fix enum check in `_lower_pat` to use `parts[-2]` and support tuple/tuple-struct destructuring; lower `PatKind::Range` to Blood `if` guards and emit match guards; lower `Default::default()` to `T.default()` when custom `impl Default` exists; lower `for (i, x) in iter.enumerate()`, `chars().count()`, `slice.split_at()`, `std::cmp::min`/`max`, `int::from(bool)`, `std::vec::from_elem_global` (`vec![x; n]`), `std::mem::swap`, `char::MAX`, and exact 25-codepoint `char::is_whitespace` (dumped from `rustc`).
+  - `src/transfusion/crate_port.py`: trait-qualified oracle calls (`<crate::T as Trait>::method(...)`); exclude trait methods from `_find_public_field_getters` so in-crate observation handles `FnvHasher`; pull `T.default` into `_slice_ir_for_target` when `Default::default()` is called.
+  - Added `tests/test_rust_stage3_traits.py` (custom `Default`+`Hasher` in-crate verification, byte range patterns, match guards, `char::is_whitespace` positive + negative NBSP test, `split_at`).
+  - Remaining raw pointers / `NonNull` / `unsafe` in `semver` stay blocked.
+- **Reports:** [round22_stage3.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round22_stage3.json), [round22_stage3c_second_set.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round22_stage3c_second_set.json)
+
 ## Round 21 (Stage 2: Private-Field Types)
 - **Primary crates:** 54 verified (`Neutron-0/rewind` 10/274, `Spine` 44/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1443), 23 exhaustive, 0 tested-limited, 0 lost.
   - Unlocked: `Spine/git-alternative::spine_cluster::BoundedVecWriter.new` (+1 primary verified).

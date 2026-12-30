@@ -300,6 +300,40 @@ fn pat_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, pat: &hir::Pa
             let items: Vec<String> = pats.iter().map(|p| pat_json(tcx, typeck, p)).collect();
             format!("{{\"kind\":\"or\",\"pats\":[{}]}}", items.join(","))
         }
+        hir::PatKind::Tuple(pats, dd) => {
+            if dd.as_opt_usize().is_some() {
+                return "{\"kind\":\"unsupported\",\"reason\":\".. in tuple pattern\"}".to_string();
+            }
+            let items: Vec<String> = pats.iter().map(|p| pat_json(tcx, typeck, p)).collect();
+            format!("{{\"kind\":\"tuple\",\"pats\":[{}]}}", items.join(","))
+        }
+        hir::PatKind::Range(lo_opt, hi_opt, end) => {
+            let pat_expr_lit = |pe: &hir::PatExpr<'tcx>| -> Option<(String, String)> {
+                if let hir::PatExprKind::Lit { lit, negated } = pe.kind {
+                    let val = match lit.node {
+                        ast::LitKind::Int(v, _) => format!("{}{}", if negated { "-" } else { "" }, v.get()),
+                        ast::LitKind::Byte(b) if !negated => b.to_string(),
+                        ast::LitKind::Char(c) if !negated => (c as u32).to_string(),
+                        _ => return None,
+                    };
+                    let l_ty = ty_str(tcx, typeck.pat_ty(pat));
+                    return Some((l_ty, val));
+                }
+                None
+            };
+            let lo_json = match lo_opt.and_then(pat_expr_lit) {
+                Some((t, v)) => format!("{{\"ty\":{},\"value\":{}}}", esc(&t), esc(&v)),
+                None if lo_opt.is_none() => "null".to_string(),
+                None => return "{\"kind\":\"unsupported\",\"reason\":\"unsupported range pattern start\"}".to_string(),
+            };
+            let hi_json = match hi_opt.and_then(pat_expr_lit) {
+                Some((t, v)) => format!("{{\"ty\":{},\"value\":{}}}", esc(&t), esc(&v)),
+                None if hi_opt.is_none() => "null".to_string(),
+                None => return "{\"kind\":\"unsupported\",\"reason\":\"unsupported range pattern end\"}".to_string(),
+            };
+            let incl = matches!(end, hir::RangeEnd::Included);
+            format!("{{\"kind\":\"range\",\"lo\":{},\"hi\":{},\"inclusive\":{}}}", lo_json, hi_json, incl)
+        }
         hir::PatKind::Expr(pat_expr) => {
             match pat_expr.kind {
                 hir::PatExprKind::Lit { lit, negated } => {
@@ -460,11 +494,23 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
                             hir::PatKind::Wild => {
                                 stmts.push(format!("{{\"kind\":\"expr_stmt\",\"expr\":{}}}", init));
                             }
+                            hir::PatKind::Tuple(..) | hir::PatKind::TupleStruct(..) | hir::PatKind::Struct(..) => {
+                                stmts.push(format!(
+                                    "{{\"kind\":\"let_pat\",\"pat\":{},\"init\":{}}}",
+                                    pat_json(tcx, typeck, loc.pat), init
+                                ));
+                            }
                             _ => return "{\"kind\":\"unsupported\",\"reason\":\"unsupported let pattern\"}".to_string(),
                         }
                     }
                     hir::StmtKind::Expr(e) | hir::StmtKind::Semi(e) => {
                         stmts.push(format!("{{\"kind\":\"expr_stmt\",\"expr\":{}}}", expr_json(tcx, typeck, e)));
+                    }
+                    hir::StmtKind::Item(item_id) => {
+                        // Local `const` items are inlined at their use sites via `const_ref`.
+                        if !matches!(tcx.hir_item(item_id).kind, hir::ItemKind::Const(..)) {
+                            return "{\"kind\":\"unsupported\",\"reason\":\"unsupported local item statement\"}".to_string();
+                        }
                     }
                     _ => return "{\"kind\":\"unsupported\",\"reason\":\"unsupported statement\"}".to_string(),
                 }
@@ -546,10 +592,11 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
                 }
             }
             let arms_json: Vec<String> = arms.iter().map(|arm| {
-                if arm.guard.is_some() {
-                    return "{\"pat\":{\"kind\":\"unsupported\",\"reason\":\"match guard\"},\"body\":null}".to_string();
-                }
-                format!("{{\"pat\":{},\"body\":{}}}", pat_json(tcx, typeck, arm.pat), expr_json(tcx, typeck, arm.body))
+                let guard_json = match arm.guard {
+                    Some(g) => expr_json(tcx, typeck, g),
+                    None => "null".to_string(),
+                };
+                format!("{{\"pat\":{},\"guard\":{},\"body\":{}}}", pat_json(tcx, typeck, arm.pat), guard_json, expr_json(tcx, typeck, arm.body))
             }).collect();
             format!("{{\"kind\":\"match\",\"ty\":{},\"scrut\":{},\"arms\":[{}]}}",
                     esc(&ty), expr_json(tcx, typeck, scrut), arms_json.join(","))
@@ -868,12 +915,57 @@ impl rustc_driver::Callbacks for Extract {
                 hir::ItemKind::Impl(imp) if imp.of_trait.is_some() => {
                     let tref = tcx.impl_trait_ref(def_id).skip_binder();
                     let tpath = tcx.def_path_str(tref.def_id);
-                    if matches!(tpath.as_str(), "core::default::Default" | "std::default::Default")
-                        && !tcx.is_automatically_derived(def_id.to_def_id())
-                    {
-                        let raw_self_ty = tcx.type_of(def_id).skip_binder();
+                    let raw_self_ty = tcx.type_of(def_id).skip_binder();
+                    let self_ty = ty_str(tcx, raw_self_ty);
+                    let is_auto = tcx.is_automatically_derived(def_id.to_def_id());
+                    let is_default_trait = matches!(tpath.as_str(), "core::default::Default" | "std::default::Default");
+                    let is_hasher_trait = matches!(tpath.as_str(), "core::hash::Hasher" | "std::hash::Hasher");
+                    if is_default_trait && !is_auto {
                         if let Some(name) = adt_base_name(tcx, raw_self_ty) {
                             custom_default_types.push(esc(&name));
+                        }
+                    }
+                    if (is_default_trait && !is_auto) || is_hasher_trait {
+                        let base_ty = adt_base_name(tcx, raw_self_ty).unwrap_or_else(|| self_ty.clone());
+                        let (impl_tp, impl_lt) = match classify_generics(tcx, def_id.to_def_id(), false, "impl", true) {
+                            Ok(res) => res,
+                            Err(_) => continue,
+                        };
+                        if impl_lt || !impl_tp.is_empty() {
+                            continue;
+                        }
+                        for item_ref in imp.items {
+                            let m_def = item_ref.owner_id.def_id;
+                            if !matches!(tcx.def_kind(m_def), hir::def::DefKind::AssocFn) {
+                                continue;
+                            }
+                            let m_name = tcx.item_name(m_def.to_def_id()).to_string();
+                            let is_async = tcx.asyncness(m_def.to_def_id()).is_async();
+                            if classify_generics(tcx, m_def.to_def_id(), is_async, "method", true).is_err() {
+                                continue;
+                            }
+                            let fn_sig = tcx.fn_sig(m_def).skip_binder().skip_binder();
+                            let typeck = tcx.typeck(m_def);
+                            let body = tcx.hir_body_owned_by(m_def);
+                            let params: Vec<String> = body.params.iter().zip(fn_sig.inputs().iter()).map(|(p, t)| {
+                                let (pname, is_mut) = match p.pat.kind {
+                                    hir::PatKind::Binding(bm, _, ident, None) => (
+                                        ident.name.as_str().to_string(),
+                                        matches!(bm.1, ast::Mutability::Mut),
+                                    ),
+                                    _ => ("_".to_string(), false),
+                                };
+                                format!("{{\"name\":{},\"ty\":{},\"orig_ty\":{},\"mut_param\":{},\"is_ref\":{}}}",
+                                        esc(&pname), esc(&ty_str(tcx, *t)), esc(&orig_ty_str(tcx, *t)), is_mut, is_non_str_ref(*t))
+                            }).collect();
+                            let ret = ty_str(tcx, fn_sig.output());
+                            let ret_is_ref = is_non_str_ref(fn_sig.output());
+                            let body_json = expr_json(tcx, typeck, body.value);
+                            let mpath = tcx.def_path_str(m_def.to_def_id());
+                            methods.push(format!(
+                                "{{\"type\":{},\"self_ty\":{},\"name\":{},\"path\":{},\"trait\":{},\"public\":true,\"type_params\":[],\"params\":[{}],\"result\":{},\"result_is_ref\":{},\"body\":{},\"blocked_reason\":null}}",
+                                esc(&base_ty), esc(&self_ty), esc(&m_name), esc(&mpath), esc(&tpath), params.join(","), esc(&ret), ret_is_ref, body_json
+                            ));
                         }
                     }
                 }

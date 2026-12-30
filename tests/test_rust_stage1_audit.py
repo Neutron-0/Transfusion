@@ -115,10 +115,11 @@ class Stage1AuditTests(unittest.TestCase):
             )
             ir = extract_rust_ir(rs, image=DEFAULT_SANDBOX_IMAGE)
             low = lower_rust_ir_to_blood(ir)
-            self.assertNotIn("make_def", low["functions"])
-            reasons = {b["name"]: b["reason"] for b in low["blocked"]}
-            self.assertIn("make_def", reasons)
-            self.assertIn("custom impl Default", reasons["make_def"])
+            # Must call NonZeroDef.default() (returning a: 1u16), NEVER zero-init a: 0u16!
+            self.assertIn("make_def", low["functions"])
+            self.assertIn("NonZeroDef.default()", low["blood_code"])
+            self.assertIn("1u16", low["blood_code"])
+            self.assertNotIn("NonZeroDef { a: 0u16 }", low["blood_code"])
 
             # Positive: #[derive(Default)] IS allowed and lowers to default field values
             rs2 = Path(tmp) / "d2.rs"

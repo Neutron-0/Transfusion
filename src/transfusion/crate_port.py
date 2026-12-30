@@ -347,7 +347,7 @@ def _find_public_tuple_ctors(
         return {}
     ctors: dict[str, str] = {}
     for m in ir_methods:
-        if not m.get("public") or m.get("blocked_reason"):
+        if not m.get("public") or m.get("blocked_reason") or m.get("trait"):
             continue
         mtype = m.get("type", "")
         if mtype not in private_tuples or mtype in ctors:
@@ -386,7 +386,7 @@ def _find_public_field_getters(
         return {}
     getters: dict[tuple[str, str], str] = {}
     for m in ir_methods:
-        if not m.get("public") or m.get("blocked_reason"):
+        if not m.get("public") or m.get("blocked_reason") or m.get("trait"):
             continue
         mtype = m.get("type", "")
         st = ir_structs.get(mtype)
@@ -1064,7 +1064,24 @@ def _record_crate_oracle_cases(
         ]
         if "." in fn_path:
             ty_name, meth = fn_path.split(".", 1)
-            if param_types and row and isinstance(row[0], dict):
+            m_info = next((m for m in (ir_methods or []) if m.get("type") == ty_name and m.get("name") == meth), None)
+            m_trait = m_info.get("trait") if m_info else None
+            if m_trait:
+                ty_info = ir_structs.get(ty_name) or ir_enums.get(ty_name) or {}
+                ty_path = ty_info.get("path") or ty_name
+                call_args = []
+                for ai, (aname, pa) in enumerate(zip(arg_names, pass_args)):
+                    if ai == 0 and m_info and m_info.get("params") and m_info["params"][0].get("name") == "self":
+                        if mut_ref_params and mut_ref_params[0]:
+                            call_args.append(f"&mut {aname}")
+                        elif m_info["params"][0].get("is_ref"):
+                            call_args.append(f"&{aname}")
+                        else:
+                            call_args.append(aname)
+                    else:
+                        call_args.append(pa)
+                call = f"<{root_prefix}::{ty_path} as {m_trait}>::{meth}({', '.join(call_args)})"
+            elif param_types and row and isinstance(row[0], dict):
                 call = f"({arg_names[0]}).{meth}({', '.join(pass_args[1:])})"
             else:
                 ty_info = ir_structs.get(ty_name) or ir_enums.get(ty_name) or {}
@@ -1289,6 +1306,15 @@ def _slice_ir_for_target(
         if k == "struct_lit":
             sn = node.get("path", "").split("::")[-1]
             _note_ty(sn)
+        if k == "call" and isinstance(node.get("callee"), dict) and node["callee"].get("kind") == "path":
+            cp = node["callee"].get("path", "")
+            if cp in ("std::default::Default::default", "core::default::Default::default", "Default::default"):
+                rty = node.get("ty", "")
+                rshort = rty.split("::")[-1] if "::" in rty else rty
+                dm = f"{rshort}.default"
+                if dm in by_m and dm not in used_ms:
+                    used_ms.add(dm)
+                    queue.append(("m", dm))
         if k == "method_call" and isinstance(node.get("recv"), dict):
             rty = node["recv"].get("ty", "")
             mk = f"{rty}.{node.get('method', '')}"

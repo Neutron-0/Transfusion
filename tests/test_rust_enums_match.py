@@ -65,7 +65,7 @@ class RustEnumMatchTests(unittest.TestCase):
             self.assertIn("Shape", res["enums"])
 
     @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
-    def test_match_guard_is_blocked_with_reason(self):
+    def test_match_guard_verifies_against_rust(self):
         with TemporaryDirectory(prefix="tf-enum-guard-") as tmp:
             root = Path(tmp)
             src = root / "guard.rs"
@@ -80,6 +80,6 @@ class RustEnumMatchTests(unittest.TestCase):
                 "}\n",
                 encoding="utf-8",
             )
-            res = port_single_function(src, root / "out", "check_guard", count=8)
-            self.assertEqual(res["status"], "blocked", res)
-            self.assertIn("guard", res["reason"])
+            res = port_single_function(src, root / "out", "check_guard", count=64)
+            self.assertEqual(res["status"], "verified", res)
+            self.assertEqual(res["cases_passed"], 64)
