@@ -1,5 +1,14 @@
 # Rust-to-Blood Converter Progress
 
+## Round 24 (Stage 5: Whole Package)
+- **Primary crates:** 57 verified (`Neutron-0/rewind` 10/274, `Spine` 47/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1468), 26 exhaustive, 0 tested-limited, 0 lost (converter source unchanged from Round 23).
+- **Second test set:** 11/195 verified (`fnv 1.0.7` 4/4, `adler2 2.0.1` 5/16, `strsim 0.11.1` 2/39, `hex 0.4.3` 0/25, `semver 1.0.28` 0/111), 4 exhaustive, 0 tested-limited.
+- **Whole-package verification:**
+  - `port_crate` emits single `blood check`-clean, byte-for-byte deterministic Blood packages across all 4 tested real crates: `fnv` (`4/4`, 774 B), `adler2` (`5/16`, 736 B), `rewind` (`10/274`, 5997 B), `Spine/git-alternative` (`47/955`, 12223 B).
+  - Added `tests/test_stage5_whole_package.py` (2/2 passed in `3.17s`): exercises `fnv` (`default` + `write` + `finish` + `with_key` against FNV-1a vectors) and `adler2` (`new` + `default` + `from_checksum` + `checksum` + `finish`) together as single compiled Blood packages, checks determinism, `--resume`, and SHA-256 source-tree immutability.
+  - Clean-clone install test passed in an isolated venv (`transfusion 0.1.0`, `transfusion port fnv-1.0.7` -> `4/4, blood check: ok`); `docker build --check -f docker/Dockerfile.sandbox .` passed with 0 warnings.
+- **Reports:** [round23_stage4.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round23_stage4.json), [round23_stage4_second_set.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round23_stage4_second_set.json)
+
 ## Round 23 (Stage 4: General Rust Coverage)
 - **Primary crates:** **57 verified** (`Neutron-0/rewind` 10/274, `Spine` 47/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1468 at `a337167-dirty`), **26 exhaustive**, 0 tested-limited, **0 lost**.
 - **Second test set:** **11/195 verified** (`fnv 1.0.7` 4/4, `adler2 2.0.1` 5/16, `strsim 0.11.1` 2/39, `hex 0.4.3` 0/25, `semver 1.0.28` 0/111), 4 exhaustive, 0 tested-limited.
