@@ -1,5 +1,13 @@
 # Rust-to-Blood Converter Progress
 
+## Round 16 (Phase 5: Usable Tool)
+- **Primary crates:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
+- **CLI & Packaging:**
+  - Added `transfusion analyze <crate>` (`--no-cache`, `--partial-dir`, `--resume`, `--json`, `--agent`) reporting verified/convertible functions and blocked functions grouped by `project_loading`, `harness_blocker`, and `unsupported_feature`.
+  - Extended `transfusion port <crate> --out DIR` (`--resume`, `--partial-dir`, `--no-cache`) to emit one `blood check`-verified Blood package (`package.blood`, `<crate>.blood`) plus `report.json` without ever touching the source crate.
+  - Verified clean-clone install in an isolated temporary venv (`git clone`, `pip install --no-deps`, `transfusion --version`, `transfusion analyze`, `transfusion port`).
+- **Report:** [round16.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round16.json)
+
 ## Round 15 (Phase 4: Second Test Set)
 - **Primary crates:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
 - **Second test set (reported separately):** `adler2 2.0.1` (0/16), `fnv 1.0.7` (0/4), `strsim 0.11.1` (0/39), `hex 0.4.3` (0/25), `semver 1.0.28` (0/111).
