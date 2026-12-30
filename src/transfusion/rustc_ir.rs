@@ -317,6 +317,29 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
                     let path = ty_str(tcx, tcx.type_of(impl_did).skip_binder());
                     format!("{{\"kind\":\"ctor\",\"path\":{},\"ty\":{}}}", esc(&path), esc(&ty))
                 }
+                hir::def::Res::Def(hir::def::DefKind::Const | hir::def::DefKind::AssocConst, did) => {
+                    let path = tcx.def_path_str(did);
+                    if let Some(local_did) = did.as_local() {
+                        let body_id_opt = match tcx.hir_node_by_def_id(local_did) {
+                            hir::Node::Item(item) => match item.kind {
+                                hir::ItemKind::Const(_, _, _, hir::ConstItemRhs::Body(body_id)) => Some(body_id),
+                                _ => None,
+                            },
+                            hir::Node::ImplItem(impl_item) => match impl_item.kind {
+                                hir::ImplItemKind::Const(_, hir::ConstItemRhs::Body(body_id)) => Some(body_id),
+                                _ => None,
+                            },
+                            _ => None,
+                        };
+                        if let Some(body_id) = body_id_opt {
+                            let c_typeck = tcx.typeck(local_did);
+                            let c_expr = expr_json(tcx, c_typeck, tcx.hir_body(body_id).value);
+                            return format!("{{\"kind\":\"const_ref\",\"path\":{},\"ty\":{},\"expr\":{}}}",
+                                           esc(&path), esc(&ty), c_expr);
+                        }
+                    }
+                    format!("{{\"kind\":\"path\",\"path\":{},\"ty\":{}}}", esc(&path), esc(&ty))
+                }
                 hir::def::Res::Def(_, did) => {
                     let path = tcx.def_path_str(did);
                     format!("{{\"kind\":\"path\",\"path\":{},\"ty\":{}}}", esc(&path), esc(&ty))

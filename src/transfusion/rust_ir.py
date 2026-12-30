@@ -633,6 +633,9 @@ def _lower_expr(
         return "()"
     if kind == "local":
         return "me" if node["name"] == "self" else node["name"]
+    if kind == "const_ref":
+        _check_ty(node["ty"], known_types, type_params=type_params)
+        return _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
     if kind == "ctor":
         builtin = _builtin_opt_res_ctor(node["path"])
         if builtin is not None:
@@ -712,6 +715,9 @@ def _lower_expr(
         return f"{base}.{fname}"
     if kind == "call":
         callee_node = node["callee"]
+        if callee_node.get("kind") == "path" and len(node["args"]) == 1:
+            if callee_node.get("path", "") == "std::hint::must_use":
+                return _lower_expr(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         if callee_node.get("kind") == "path" and not node["args"]:
             cp = callee_node.get("path", "")
             if cp in ("std::vec::Vec::new", "alloc::vec::Vec::new", "Vec::new"):
@@ -988,6 +994,12 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             sym = f"port_{fpath.replace('::', '__')}"
             fn_map[fpath.replace("::", ".")] = sym
             fn_map.setdefault(fn["name"], sym)
+    for m in ir.get("methods", []):
+        if not m.get("blocked_reason"):
+            mfull = f"{m['type']}.{m['name']}"
+            fn_map.setdefault(mfull, mfull)
+            if m.get("path"):
+                fn_map.setdefault(m["path"].replace("::", "."), mfull)
     for m in ir.get("methods", []):
         if not m.get("blocked_reason"):
             fn_map[f"{m['type']}.{m['name']}"] = f"{m['type']}.{m['name']}"
