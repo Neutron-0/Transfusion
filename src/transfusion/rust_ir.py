@@ -115,10 +115,18 @@ def extract_rust_ir(source_path: Path, *, image: str = DEFAULT_SANDBOX_IMAGE, ed
         raise Problem("rustc_ir produced no JSON output")
 
 
+def _is_fixed_array(ty: str) -> tuple[str, int] | None:
+    import re
+    m = re.fullmatch(r"\[(i8|u8|i16|u16|i32|u32|i64|u64); (\d+)\]", ty)
+    if m:
+        return m.group(1), int(m.group(2))
+    return None
+
+
 def _check_ty(ty: str, known_types: set[str], *, allow_string: bool = True) -> str:
     if ty == "String" and allow_string:
         return "str"
-    if ty in _SCALARS or ty in known_types or ty == "()":
+    if ty in _SCALARS or ty in known_types or ty == "()" or _is_fixed_array(ty) is not None:
         return ty
     raise Problem(f"unsupported Rust type {ty}")
 
@@ -420,27 +428,44 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
     decls: list[str] = []
 
     non_copy_structs: set[str] = set()
+    pending_structs = []
     for st in ir.get("structs", []):
         if st.get("blocked_reason"):
             blocked_items.append({"kind": "struct", "name": st["name"], "reason": st["blocked_reason"]})
-            continue
-        try:
-            fields_src = []
-            is_copy = True
-            for f in st["fields"]:
-                fty = _check_ty(f["ty"], known_structs)
-                if fty == "str" or fty in non_copy_structs:
-                    is_copy = False
-                vis = "pub " if f.get("public") else ""
-                fields_src.append(f"    {vis}{f['name']}: {fty}")
-            known_structs.add(st["name"])
-            if not is_copy:
-                non_copy_structs.add(st["name"])
-            vis = "pub " if st.get("public") else ""
-            derive = "@derive(Copy, std.Eq, std.Show)" if is_copy else "@derive(std.Eq, std.Show)"
-            decls.append(f"{derive}\n{vis}struct {st['name']} {{\n" + "\n".join(fields_src) + "\n}")
-        except Problem as exc:
-            blocked_items.append({"kind": "struct", "name": st["name"], "reason": str(exc)})
+        else:
+            pending_structs.append(st)
+
+    while pending_structs:
+        next_pending = []
+        progressed = False
+        for st in pending_structs:
+            try:
+                fields_src = []
+                is_copy = True
+                for f in st["fields"]:
+                    fty = _check_ty(f["ty"], known_structs)
+                    if fty == "str" or fty in non_copy_structs:
+                        is_copy = False
+                    vis = "pub " if f.get("public") else ""
+                    fields_src.append(f"    {vis}{f['name']}: {fty}")
+                known_structs.add(st["name"])
+                if not is_copy:
+                    non_copy_structs.add(st["name"])
+                vis = "pub " if st.get("public") else ""
+                derive = "@derive(Copy, std.Eq, std.Show)" if is_copy else "@derive(std.Eq, std.Show)"
+                decls.append(f"{derive}\n{vis}struct {st['name']} {{\n" + "\n".join(fields_src) + "\n}")
+                progressed = True
+            except Problem:
+                next_pending.append(st)
+        if not progressed:
+            for st in next_pending:
+                try:
+                    for f in st["fields"]:
+                        _check_ty(f["ty"], known_structs)
+                except Problem as exc:
+                    blocked_items.append({"kind": "struct", "name": st["name"], "reason": str(exc)})
+            break
+        pending_structs = next_pending
 
     if allow_enums:
         for en in ir.get("enums", []):

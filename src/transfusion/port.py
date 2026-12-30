@@ -46,6 +46,11 @@ def _blood_literal(value: Any, kind: str) -> str:
     if kind == "&[u8]":
         items = ", ".join(f"{int(b)}u8" for b in value)
         return f"[{items}]"
+    fm = re.fullmatch(r"\[(i8|u8|i16|u16|i32|u32|i64|u64); (\d+)\]", kind)
+    if fm:
+        elem = fm.group(1)
+        items = ", ".join(f"{int(x)}{elem}" for x in value)
+        return f"[{items}]"
     if kind == "()":
         return "()"
     raise Problem(f"unsupported Blood literal type: {kind}")
@@ -70,6 +75,11 @@ def _rust_literal(value: Any, kind: str) -> str:
     if kind == "&[u8]":
         items = ", ".join(f"{int(b)}_u8" for b in value)
         return f"&[{items}]"
+    fm = re.fullmatch(r"\[(i8|u8|i16|u16|i32|u32|i64|u64); (\d+)\]", kind)
+    if fm:
+        elem = fm.group(1)
+        items = ", ".join(f"{int(x)}_{elem}" for x in value)
+        return f"[{items}]"
     if kind == "()":
         return "()"
     raise Problem(f"unsupported Rust literal type: {kind}")
@@ -135,7 +145,9 @@ def _generate_inputs_for_ir(
         batch, = generate_cases({"fn": {"params": param_types}}, count, seed, low, high)
         return batch["inputs"]
 
-    def _pool(ty: str) -> list[Any]:
+    def _pool(ty: str, depth: int = 0) -> list[Any]:
+        if depth > 3:
+            raise Problem(f"recursive type depth exceeded for case generation: {ty}")
         if ty == "bool":
             return [False, True]
         if ty in ("u8", "u16", "u32", "u64", "usize"):
@@ -148,6 +160,10 @@ def _generate_inputs_for_ir(
             return ["", "a", "hello", "café", "🦀"]
         if ty == "&[u8]":
             return [[], [0], [65, 66, 67], [65, 0, 67], [255, 0, 128], [1, 2, 3, 4, 5]]
+        fm = re.fullmatch(r"\[(i8|u8|i16|u16|i32|u32|i64|u64); (\d+)\]", ty)
+        if fm and int(fm.group(2)) <= 64:
+            n = int(fm.group(2))
+            return [[0] * n, [1] * n, [i % 127 for i in range(n)]]
         if ty in enums:
             e = enums[ty]
             variants = e.get("variants", [])
@@ -156,8 +172,8 @@ def _generate_inputs_for_ir(
         if ty in structs:
             s = structs[ty]
             fields = s.get("fields", [])
-            if fields and all(f["ty"] in scalar_types or f["ty"] in ("str", "String") for f in fields):
-                f_pools = [_pool(f["ty"])[:3] for f in fields]
+            if fields:
+                f_pools = [_pool(f["ty"], depth + 1)[:3] for f in fields]
                 out = []
                 for idx in range(min(4, max(len(p) for p in f_pools))):
                     fmap = {f["name"]: (p[idx % len(p)], f["ty"]) for f, p in zip(fields, f_pools)}
