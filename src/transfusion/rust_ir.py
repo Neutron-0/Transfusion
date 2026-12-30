@@ -420,6 +420,15 @@ def _collect_moved_locals(node: dict[str, Any] | None, *, in_move_pos: bool) -> 
             moved |= (arm_moved - binds)
         moved |= _collect_moved_locals(scrut, in_move_pos=scrut_moved)
         return moved
+    if kind == "try_op":
+        inner = node["expr"]
+        inner_ty = inner.get("ty", "")
+        inner_s = _lower_expr(inner, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        if parse_option_type(inner_ty) is not None:
+            return f"(match {inner_s} {{ .Some(_v) => _v, .None => return .None, }})"
+        if parse_result_type(inner_ty) is not None:
+            return f"(match {inner_s} {{ .Ok(_v) => _v, .Err(_e) => return .Err(_e), }})"
+        raise Problem(f"unsupported ? operator on type {inner_ty}")
     if kind == "closure":
         params = ", ".join(node.get("params", []))
         body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
@@ -428,6 +437,9 @@ def _collect_moved_locals(node: dict[str, Any] | None, *, in_move_pos: bool) -> 
         iter_res = _try_lower_iter_pipeline(node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         if iter_res is not None:
             return iter_res
+        opt_res = _try_lower_opt_res_combinator(node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        if opt_res is not None:
+            return opt_res
         meth = node.get("method", "")
         if meth in ("len", "is_empty", "contains", "contains_key", "first", "last", "get"):
             moved |= _collect_moved_locals(node.get("recv"), in_move_pos=False)
@@ -649,6 +661,91 @@ def _lower_closure_inline(
     return "{\n    " + "\n    ".join(bindings) + f"\n    {body_s}\n}}"
 
 
+def _try_lower_opt_res_combinator(
+    node: dict[str, Any],
+    known_types: set[str],
+    known_enums: dict[str, dict[str, Any]],
+    fn_map: dict[str, str],
+    allow_enums: bool,
+    type_params: set[str],
+    moved_fn_params: dict[str, list[bool]] | None,
+) -> str | None:
+    meth = node.get("method", "")
+    args = node.get("args", [])
+    recv_node = node.get("recv", {})
+    recv_ty = recv_node.get("ty", "")
+    opt_in = parse_option_type(recv_ty)
+    res_p = parse_result_type(recv_ty)
+    if opt_in is None and res_p is None:
+        return None
+
+    recv = _lower_expr(recv_node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+    res_ty = _check_ty(node["ty"], known_types, type_params=type_params)
+
+    def _typed_match(body: str) -> str:
+        return f"{{\n    let _mr: {res_ty} = {body}\n    _mr\n}}"
+
+    if opt_in is not None:
+        if meth == "is_some" and not args:
+            return f"(match {recv} {{ .Some(_) => true, .None => false, }})"
+        if meth == "is_none" and not args:
+            return f"(match {recv} {{ .Some(_) => false, .None => true, }})"
+        if meth == "unwrap_or" and len(args) == 1:
+            d = _lower_expr(args[0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return f"(match {recv} {{ .Some(_v) => _v, .None => {d}, }})"
+        if meth == "unwrap_or_else" and len(args) == 1 and args[0].get("kind") == "closure":
+            d = _lower_closure_inline(args[0], [], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return f"(match {recv} {{ .Some(_v) => _v, .None => {d}, }})"
+        if meth == "or" and len(args) == 1:
+            o = _lower_expr(args[0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return _typed_match(f"match {recv} {{ .Some(_v) => .Some(_v), .None => {o}, }}")
+        if meth == "or_else" and len(args) == 1 and args[0].get("kind") == "closure":
+            o = _lower_closure_inline(args[0], [], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return _typed_match(f"match {recv} {{ .Some(_v) => .Some(_v), .None => {o}, }}")
+        if meth == "ok_or" and len(args) == 1:
+            e = _lower_expr(args[0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return _typed_match(f"match {recv} {{ .Some(_v) => .Ok(_v), .None => .Err({e}), }}")
+        if meth == "ok_or_else" and len(args) == 1 and args[0].get("kind") == "closure":
+            e = _lower_closure_inline(args[0], [], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return _typed_match(f"match {recv} {{ .Some(_v) => .Ok(_v), .None => .Err({e}), }}")
+        if meth == "map" and len(args) == 1 and args[0].get("kind") == "closure":
+            body = _lower_closure_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return _typed_match(f"match {recv} {{ .Some(_v) => .Some({body}), .None => .None, }}")
+        if meth == "and_then" and len(args) == 1 and args[0].get("kind") == "closure":
+            body = _lower_closure_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return _typed_match(f"match {recv} {{ .Some(_v) => {body}, .None => .None, }}")
+        if meth == "filter" and len(args) == 1 and args[0].get("kind") == "closure":
+            pred = _lower_closure_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return _typed_match(f"match {recv} {{ .Some(_v) => if {pred} {{ .Some(_v) }} else {{ .None }}, .None => .None, }}")
+        return None
+
+    # Result<T, E>
+    if meth == "is_ok" and not args:
+        return f"(match {recv} {{ .Ok(_) => true, .Err(_) => false, }})"
+    if meth == "is_err" and not args:
+        return f"(match {recv} {{ .Ok(_) => false, .Err(_) => true, }})"
+    if meth == "ok" and not args:
+        return _typed_match(f"match {recv} {{ .Ok(_v) => .Some(_v), .Err(_) => .None, }}")
+    if meth == "err" and not args:
+        return _typed_match(f"match {recv} {{ .Ok(_) => .None, .Err(_e) => .Some(_e), }}")
+    if meth == "unwrap_or" and len(args) == 1:
+        d = _lower_expr(args[0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        return f"(match {recv} {{ .Ok(_v) => _v, .Err(_) => {d}, }})"
+    if meth == "unwrap_or_else" and len(args) == 1 and args[0].get("kind") == "closure":
+        d = _lower_closure_inline(args[0], ["_e"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        return f"(match {recv} {{ .Ok(_v) => _v, .Err(_e) => {d}, }})"
+    if meth == "map" and len(args) == 1 and args[0].get("kind") == "closure":
+        body = _lower_closure_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        return _typed_match(f"match {recv} {{ .Ok(_v) => .Ok({body}), .Err(_e) => .Err(_e), }}")
+    if meth == "map_err" and len(args) == 1 and args[0].get("kind") == "closure":
+        body = _lower_closure_inline(args[0], ["_e"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        return _typed_match(f"match {recv} {{ .Ok(_v) => .Ok(_v), .Err(_e) => .Err({body}), }}")
+    if meth == "and_then" and len(args) == 1 and args[0].get("kind") == "closure":
+        body = _lower_closure_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        return _typed_match(f"match {recv} {{ .Ok(_v) => {body}, .Err(_e) => .Err(_e), }}")
+    return None
+
+
 def _try_lower_iter_pipeline(
     node: dict[str, Any],
     known_types: set[str],
@@ -840,6 +937,8 @@ def _lower_expr(
         raise Problem(f"unsupported path {node['path']}")
     if kind == "unary":
         op = node["op"]
+        if op == "*":
+            return _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         if op not in ("-", "!"):
             raise Problem(f"unsupported unary op {op}")
         inner = _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
@@ -1064,6 +1163,15 @@ def _lower_expr(
             return f"{base}[0u64..{end}]"
         idx = _lower_expr(idx_node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         return f"{base}[{idx}]"
+    if kind == "try_op":
+        inner = node["expr"]
+        inner_ty = inner.get("ty", "")
+        inner_s = _lower_expr(inner, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        if parse_option_type(inner_ty) is not None:
+            return f"(match {inner_s} {{ .Some(_v) => _v, .None => return .None, }})"
+        if parse_result_type(inner_ty) is not None:
+            return f"(match {inner_s} {{ .Ok(_v) => _v, .Err(_e) => return .Err(_e), }})"
+        raise Problem(f"unsupported ? operator on type {inner_ty}")
     if kind == "closure":
         params = ", ".join(node.get("params", []))
         body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
@@ -1072,6 +1180,9 @@ def _lower_expr(
         iter_res = _try_lower_iter_pipeline(node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         if iter_res is not None:
             return iter_res
+        opt_res = _try_lower_opt_res_combinator(node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        if opt_res is not None:
+            return opt_res
         meth = node["method"]
         recv = _lower_expr(node["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params) for a in node["args"]]

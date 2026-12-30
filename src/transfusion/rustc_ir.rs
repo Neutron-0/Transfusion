@@ -455,6 +455,15 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
                     expr_json(tcx, typeck, callee), esc(&ty), a_json.join(","))
         }
         hir::ExprKind::Match(scrut, arms, source) => {
+            if matches!(source, hir::MatchSource::TryDesugar(_)) {
+                if let hir::ExprKind::Call(_, [inner_arg]) = scrut.kind {
+                    return format!(
+                        "{{\"kind\":\"try_op\",\"ty\":{},\"expr\":{}}}",
+                        esc(&ty),
+                        expr_json(tcx, typeck, inner_arg),
+                    );
+                }
+            }
             if matches!(source, hir::MatchSource::ForLoopDesugar) && arms.len() == 1 {
                 if let hir::ExprKind::Call(_, [iter_arg]) = scrut.kind {
                     if let hir::ExprKind::Loop(loop_blk, _, _, _) = arms[0].body.kind {

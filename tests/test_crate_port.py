@@ -492,6 +492,50 @@ pub fn bad_iter_zip(xs: &[i32], ys: &[i32]) -> usize {
             self.assertEqual(by_name["bad_iter_zip"]["category"], "unsupported_feature")
 
     @unittest.skipUnless(READY, "Docker sandbox image unavailable")
+    def test_option_result_combinators_and_try_verify(self):
+        with TemporaryDirectory(prefix="tf-optres-3d-") as tmp:
+            root = Path(tmp) / "crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "optres_3d"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text(
+                """
+pub fn opt_combinators(a: Option<i32>, b: Option<i32>) -> i32 {
+    let x = a.map(|v| v + 1).filter(|v| *v > 0).unwrap_or(10);
+    let y = b.and_then(|v| if v > 0 { Some(v * 2) } else { None }).or(Some(5)).unwrap_or(0);
+    x + y
+}
+pub fn opt_try(a: Option<i32>, b: Option<i32>) -> Option<i32> {
+    let x = a?;
+    let y = b?;
+    Some(x + y)
+}
+pub fn res_combinators_and_try(a: Result<i32, i32>, b: Result<i32, i32>) -> Result<i32, i32> {
+    let x = a.map(|v| v + 1)?;
+    let y = b.map_err(|e| e - 1)?;
+    Ok(x + y)
+}
+pub fn res_ok_err(a: Result<i32, i32>) -> i32 {
+    a.ok().unwrap_or(0) + a.err().unwrap_or(0)
+}
+pub fn bad_opt_unwrap(a: Option<i32>) -> i32 {
+    a.unwrap()
+}
+""",
+                encoding="utf-8",
+            )
+            res = evaluate_cargo_root("optres_3d", root)
+            by_name = {it["name"]: it for it in res["items"]}
+            self.assertEqual(by_name["opt_combinators"]["status"], "verified", by_name.get("opt_combinators"))
+            self.assertEqual(by_name["opt_try"]["status"], "verified", by_name.get("opt_try"))
+            self.assertEqual(by_name["res_combinators_and_try"]["status"], "verified", by_name.get("res_combinators_and_try"))
+            self.assertEqual(by_name["res_ok_err"]["status"], "verified", by_name.get("res_ok_err"))
+            self.assertEqual(by_name["bad_opt_unwrap"]["status"], "blocked")
+            self.assertEqual(by_name["bad_opt_unwrap"]["category"], "unsupported_feature")
+
+    @unittest.skipUnless(READY, "Docker sandbox image unavailable")
     def test_private_field_struct_without_public_ctor_is_harness_blocker(self):
         with TemporaryDirectory(prefix="tf-priv-struct-") as tmp:
             root = Path(tmp) / "crate"
