@@ -471,6 +471,18 @@ def _collect_moved_locals(node: dict[str, Any] | None, *, in_move_pos: bool) -> 
     return moved
 
 
+def _extract_into_str_params(raw_tps: Any) -> tuple[set[str], list[Any]]:
+    """Split type params into (into_str_names, remaining_type_params)."""
+    into_str: set[str] = set()
+    rem: list[Any] = []
+    for tp in raw_tps or []:
+        if isinstance(tp, dict) and tp.get("bounds") == ["Into:str"]:
+            into_str.add(tp["name"])
+        else:
+            rem.append(tp)
+    return into_str, rem
+
+
 def _check_ty(
     ty: str,
     known_types: set[str],
@@ -1074,6 +1086,15 @@ def _lower_expr(
             cp_norm = cp.replace("::<T>", "").replace("::<K, V>", "")
             if cp_norm == "std::hint::must_use":
                 return _lower_expr(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if cp_norm in ("std::string::String::from", "alloc::string::String::from", "String::from", "std::convert::From::from", "core::convert::From::from"):
+                a0 = node["args"][0]
+                a0_ty = a0.get("ty", "")
+                res_ty = node.get("ty", "")
+                a0_s = _lower_expr(a0, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                if res_ty in ("str", "String", "std::string::String", "alloc::string::String") and a0_ty in ("str", "String", "std::string::String", "alloc::string::String", "&str"):
+                    return a0_s
+                if res_ty in _INT_TYPES and a0_ty in _INT_TYPES:
+                    return a0_s if res_ty == a0_ty else f"({a0_s}).to_{res_ty}()"
             if cp_norm in ("std::vec::Vec::with_capacity", "alloc::vec::Vec::with_capacity", "Vec::with_capacity"):
                 return "Vec.new()"
             if cp_norm in ("std::collections::HashMap::with_capacity", "std::collections::hash_map::HashMap::with_capacity", "HashMap::with_capacity"):
@@ -1327,6 +1348,14 @@ def _lower_expr(
                 "    }\n"
                 "}"
             )
+        if meth == "into" and not args:
+            res_ty = node.get("ty", "")
+            if res_ty in ("str", "String", "std::string::String", "alloc::string::String") and (
+                recv_ty in ("str", "String", "std::string::String", "alloc::string::String", "&str") or recv_ty in type_params
+            ):
+                return f"{recv}.clone()"
+            if res_ty in _INT_TYPES and recv_ty in _INT_TYPES:
+                return recv if res_ty == recv_ty else f"({recv}).to_{res_ty}()"
         if meth == "clone" and not args and (is_vec or is_str):
             return f"{recv}.clone()"
         if meth == "get" and len(args) == 1 and (is_vec or is_slice):
@@ -1501,17 +1530,21 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
         if fn.get("blocked_reason"):
             blocked_items.append({"kind": "fn", "name": fpath, "reason": fn["blocked_reason"]})
             continue
-        tps = fn.get("type_params") or []
+        into_str_tps, tps = _extract_into_str_params(fn.get("type_params"))
         tp_names = frozenset(tp["name"] for tp in tps)
+        lower_tp_names = tp_names | into_str_tps
         non_copy_tps = {tp["name"] for tp in tps if "Copy" not in (tp.get("bounds") or [])}
         try:
             if tps and fn.get("result_is_ref"):
                 raise Problem("generic reference return unsupported")
             params = []
+            orig_params = []
             mut_shadows = []
             for p in fn["params"]:
-                pty = _check_ty(p["ty"], known_types, type_params=tp_names)
+                raw_pty = "str" if p["ty"] in into_str_tps else p["ty"]
+                pty = _check_ty(raw_pty, known_types, type_params=tp_names)
                 params.append((p["name"], pty, bool(p.get("is_ref"))))
+                orig_params.append("&str" if p["ty"] in into_str_tps else p.get("orig_ty", p["ty"]))
                 if p.get("mut_param"):
                     mut_shadows.append(f"let {p['name']}: {pty} = {p['name']}")
             ret = _check_ty(fn["result"], known_types, type_params=tp_names)
@@ -1522,7 +1555,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             ]
             if any(is_ref and mv for (_, _, is_ref), mv in zip(params, moved_flags)):
                 raise Problem("generic borrowed parameter cannot be moved in Blood without changing semantics")
-            body_src = _lower_expr(fn["body"], known_types, known_enums, fn_map, allow_enums, tp_names, moved_fn_params)
+            body_src = _lower_expr(fn["body"], known_types, known_enums, fn_map, allow_enums, lower_tp_names, moved_fn_params)
             if not body_src.startswith("{"):
                 body_src = "{\n    " + body_src + "\n}"
             if mut_shadows:
@@ -1541,7 +1574,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 "public": bool(fn.get("public", False)),
                 "symbol": symbol,
                 "params": [pt for _, pt, _ in params],
-                "orig_params": [p.get("orig_ty", p["ty"]) for p in fn["params"]],
+                "orig_params": orig_params,
                 "result": ret,
                 "type_params": tps,
                 "moved_params": moved_flags,
@@ -1575,18 +1608,22 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
         if mtype not in known_types:
             blocked_items.append({"kind": "method", "name": full, "reason": f"receiver type {mtype} is blocked"})
             continue
-        tps = m.get("type_params") or []
+        into_str_tps, tps = _extract_into_str_params(m.get("type_params"))
         tp_names = frozenset(tp["name"] for tp in tps)
+        lower_tp_names = tp_names | into_str_tps
         non_copy_tps = {tp["name"] for tp in tps if "Copy" not in (tp.get("bounds") or [])}
         try:
             if tps and m.get("result_is_ref"):
                 raise Problem("generic reference return unsupported")
             params = []
+            orig_params = []
             mut_shadows = []
             for p in m["params"]:
-                pty = _check_ty(p["ty"], known_types, type_params=tp_names)
+                raw_pty = "str" if p["ty"] in into_str_tps else p["ty"]
+                pty = _check_ty(raw_pty, known_types, type_params=tp_names)
                 pname = "me" if p["name"] == "self" else p["name"]
                 params.append((pname, pty, bool(p.get("is_ref"))))
+                orig_params.append("&str" if p["ty"] in into_str_tps else p.get("orig_ty", p["ty"]))
                 if p.get("mut_param"):
                     mut_shadows.append(f"let {pname}: {pty} = {pname}")
             ret = _check_ty(m["result"], known_types, type_params=tp_names)
@@ -1600,7 +1637,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             if ret == "str":
                 body_src = _lower_str_return(m["body"], known_types, known_enums, fn_map, allow_enums)
             else:
-                body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums, tp_names, moved_fn_params)
+                body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums, lower_tp_names, moved_fn_params)
             if not body_src.startswith("{"):
                 body_src = "{\n    " + body_src + "\n}"
             sig_params = ", ".join(
@@ -1618,7 +1655,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 "method": mname,
                 "symbol": full,
                 "params": [pt for _, pt, _ in params],
-                "orig_params": [p.get("orig_ty", p["ty"]) for p in m["params"]],
+                "orig_params": orig_params,
                 "result": ret,
                 "type_params": tps,
                 "moved_params": moved_flags,

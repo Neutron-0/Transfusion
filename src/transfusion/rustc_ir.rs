@@ -104,6 +104,9 @@ fn classify_generics<'tcx>(
                 }
                 let trait_name = tcx.item_name(trait_did).to_string();
                 let trait_path = tcx.def_path_str(trait_did);
+                if trait_name == "MetaSized" {
+                    continue;
+                }
                 if trait_path.contains("::ops::")
                     && matches!(trait_name.as_str(), "Fn" | "FnMut" | "FnOnce")
                 {
@@ -120,6 +123,23 @@ fn classify_generics<'tcx>(
                         "async generic {} unsupported (requires {})",
                         kind_label, trait_name
                     ));
+                }
+                if matches!(
+                    trait_path.as_str(),
+                    "core::convert::Into" | "std::convert::Into"
+                ) && tp.trait_ref.args.len() == 2 {
+                    let target_s = ty_str(tcx, tp.trait_ref.args.type_at(1));
+                    if target_s == "String" || target_s == "str" {
+                        if let ty::Param(p) = tp.trait_ref.self_ty().kind() {
+                            let pname = p.name.as_str();
+                            if let Some((_, bounds)) = type_params.iter_mut().find(|(n, _)| n == pname) {
+                                if !bounds.iter().any(|b| b == "Into:str") {
+                                    bounds.push("Into:str".to_string());
+                                }
+                                continue;
+                            }
+                        }
+                    }
                 }
                 let is_copy = tcx.lang_items().copy_trait() == Some(trait_did);
                 let is_eq = matches!(
@@ -164,7 +184,7 @@ fn classify_generics<'tcx>(
             }
         }
     }
-    if has_impl_trait {
+    if has_impl_trait && type_params.iter().any(|(n, bs)| n.starts_with("impl ") && bs.iter().all(|b| b != "Into:str")) {
         return Err(format!("trait-bounded generic {} unsupported (impl Trait)", kind_label));
     }
     Ok((type_params, has_lifetime))

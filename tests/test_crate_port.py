@@ -608,6 +608,44 @@ pub fn bad_btree(k: i32, v: i32) -> BTreeMap<i32, i32> {
             self.assertEqual(by_name["bad_btree"]["category"], "unsupported_feature")
 
     @unittest.skipUnless(READY, "Docker sandbox image unavailable")
+    def test_into_string_from_and_trait_bounds_verify(self):
+        with TemporaryDirectory(prefix="tf-into-3g-") as tmp:
+            root = Path(tmp) / "crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "into_3g"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text(
+                """
+pub struct Msg {
+    pub text: String,
+}
+impl Msg {
+    pub fn allow(reason: impl Into<String>) -> Self {
+        Self { text: reason.into() }
+    }
+}
+pub fn widen_from(x: u8, y: i16) -> i64 {
+    let a = u32::from(x) as i64;
+    let b: i64 = y.into();
+    a + b
+}
+pub fn bad_trait_display<T: std::fmt::Display>(x: T) -> usize {
+    let _ = x;
+    1
+}
+""",
+                encoding="utf-8",
+            )
+            res = evaluate_cargo_root("into_3g", root)
+            by_name = {it["name"]: it for it in res["items"]}
+            self.assertEqual(by_name["Msg.allow"]["status"], "verified", by_name.get("Msg.allow"))
+            self.assertEqual(by_name["widen_from"]["status"], "verified", by_name.get("widen_from"))
+            self.assertEqual(by_name["bad_trait_display"]["status"], "blocked")
+            self.assertEqual(by_name["bad_trait_display"]["category"], "unsupported_feature")
+
+    @unittest.skipUnless(READY, "Docker sandbox image unavailable")
     def test_private_field_struct_without_public_ctor_is_harness_blocker(self):
         with TemporaryDirectory(prefix="tf-priv-struct-") as tmp:
             root = Path(tmp) / "crate"
