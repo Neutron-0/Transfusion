@@ -1,0 +1,2075 @@
+{
+  "summary": [
+    {
+      "crate": "Neutron-0/rewind",
+      "sha": "81bc546",
+      "verified": 9,
+      "total": 274,
+      "test_fns": 220
+    },
+    {
+      "crate": "Neutron-0/Rustrict",
+      "sha": "6cf518e",
+      "verified": 0,
+      "total": 1330,
+      "test_fns": 492
+    },
+    {
+      "crate": "Spine",
+      "sha": "92efabd",
+      "verified": 33,
+      "total": 2301,
+      "test_fns": 542,
+      "toolchain_notes": [
+        "Spine/git-alternative: rust-toolchain.toml requested 'stable'; used pinned 'nightly-2026-12-20' for offline analysis"
+      ]
+    },
+    {
+      "crate": "Dex (src-tauri)",
+      "sha": "81d3ed9",
+      "verified": 0,
+      "total": 1425,
+      "test_fns": 367
+    }
+  ],
+  "verified_functions": [
+    "Neutron-0/rewind::rewind::snapshot::diff::is_binary_content (7 cases)",
+    "Neutron-0/rewind::rewind::HealthStatus.badge (4 cases)",
+    "Neutron-0/rewind::rewind::AgentKind.as_str (2 cases)",
+    "Neutron-0/rewind::rewind::Manifest.file_count (4 cases)",
+    "Neutron-0/rewind::rewind::TaskStatus.as_str (4 cases)",
+    "Neutron-0/rewind::rewind::TimelineEventType.as_str (19 cases)",
+    "Neutron-0/rewind::rewind::WorkspaceHealthStatus.as_str (9 cases)",
+    "Neutron-0/rewind::rewind::WorkspaceState.as_str (8 cases)",
+    "Neutron-0/rewind::rewind::ValidationStatus.as_str (7 cases)",
+    "Spine/git-alternative::spine_cluster::DurabilityPolicy.required_copies (3 cases)",
+    "Spine/git-alternative::spine_cluster::DurabilityPolicy.required_replicas (3 cases)",
+    "Spine/git-alternative::spine_cluster::DurabilityPolicy.is_satisfied (5 cases)",
+    "Spine/git-alternative::spine_cluster::OwnershipEpoch.new (16 cases)",
+    "Spine/git-alternative::spine_cluster::OwnershipEpoch.initial (1 cases)",
+    "Spine/git-alternative::spine_cluster::OwnershipEpoch.next (4 cases)",
+    "Spine/git-alternative::spine_cluster::OwnershipEpoch.value (4 cases)",
+    "Spine/git-alternative::spine_cluster::NodeStatus.is_write_eligible (7 cases)",
+    "Spine/git-alternative::spine_cluster::NodeStatus.is_read_eligible (7 cases)",
+    "Spine/git-alternative::spine_cluster::NodeCapacity.new (16 cases)",
+    "Spine/git-alternative::spine_cluster::NodeCapacity.can_reserve (5 cases)",
+    "Spine/git-alternative::spine_core::HashAlgorithm.from_u8 (16 cases)",
+    "Spine/git-alternative::spine_core::ObjectId.as_bytes (3 cases)",
+    "Spine/git-alternative::spine_core::ObjectType.from_u8 (16 cases)",
+    "Spine/git-alternative::spine_core::FileMode.from_u32 (16 cases)",
+    "Spine/git-alternative::spine_core::Commit.is_root (4 cases)",
+    "Spine/git-alternative::spine_core::Commit.is_merge (4 cases)",
+    "Spine/git-alternative::spine_diff::is_binary (7 cases)",
+    "Spine/git-alternative::spine_migration::GitObjectType.as_str (4 cases)",
+    "Spine/git-alternative::spine_migration::GitOid.as_bytes (3 cases)",
+    "Spine/git-alternative::spine_migration::GitTreeEntry.is_tree (4 cases)",
+    "Spine/git-alternative::spine_migration::GitTreeEntry.is_executable (4 cases)",
+    "Spine/git-alternative::spine_migration::GitTreeEntry.is_symlink (4 cases)",
+    "Spine/git-alternative::spine_migration::GitTreeEntry.is_submodule (4 cases)",
+    "Spine/git-alternative::spine_migration::PktLine.is_flush (7 cases)",
+    "Spine/git-alternative::spine_net::Role.can_read (3 cases)",
+    "Spine/git-alternative::spine_net::Role.can_push (3 cases)",
+    "Spine/git-alternative::spine_net::Role.can_force_push (3 cases)",
+    "Spine/git-alternative::spine_net::Role.can_modify_protected (3 cases)",
+    "Spine/git-alternative::spine_protocol::SessionState.is_frame_allowed (19 cases)",
+    "Spine/git-alternative::spine_protocol::FrameFlags.bits (4 cases)",
+    "Spine/git-alternative::spine_protocol::FrameFlags.from_bits_truncate (16 cases)",
+    "Spine/git-alternative::spine_protocol::FrameFlags.contains (4 cases)"
+  ],
+  "grouped_errors": {
+    "project_loading": [
+      {
+        "error": "error: failed to run custom build command for `gobject-sys v0.22.9`",
+        "count": 1425,
+        "examples": [
+          "Dex (src-tauri)::build.rs::main",
+          "Dex (src-tauri)::src/activity/bus.rs::ActivityBus.new",
+          "Dex (src-tauri)::src/activity/bus.rs::ActivityBus.publish"
+        ]
+      },
+      {
+        "error": "error[E0277]: the trait bound `!: sqlx_core::io::Decode<'_>` is not satisfied",
+        "count": 1346,
+        "examples": [
+          "Spine/github-alternative/backend::apps/spine-api/src/api/middleware.rs::AppState.acquire_upload_permit",
+          "Spine/github-alternative/backend::apps/spine-api/src/api/middleware.rs::AppState.storage_root",
+          "Spine/github-alternative/backend::apps/spine-api/src/api/middleware.rs::AppState.with_public_origin"
+        ]
+      },
+      {
+        "error": "error: failed to run custom build command for `openssl-sys v0.9.118`",
+        "count": 1330,
+        "examples": [
+          "Neutron-0/Rustrict::build.rs::main",
+          "Neutron-0/Rustrict::crates/rustrict-agent/src/dns_etw.rs::DnsEtwStatus.is_healthy",
+          "Neutron-0/Rustrict::crates/rustrict-agent/src/dns_etw.rs::DnsEtwMonitor.start"
+        ]
+      }
+    ],
+    "unsupported_feature": [
+      {
+        "error": "not compiled in Linux --lib/--bins target (cfg/bench/example)",
+        "count": 214,
+        "examples": [
+          "Neutron-0/rewind::src/config.rs::RewindConfig.default",
+          "Neutron-0/rewind::src/integrations/model.rs::AgentKind.fmt",
+          "Neutron-0/rewind::src/integrations/model.rs::HookProtectionPolicy.from_str"
+        ]
+      },
+      {
+        "error": "unsupported Rust type Path",
+        "count": 136,
+        "examples": [
+          "Neutron-0/rewind::rewind::rollback::cleanup_empty_parents",
+          "Neutron-0/rewind::rewind::snapshot::restore::ensure_writable",
+          "Neutron-0/rewind::rewind::snapshot::restore::validate_path_components"
+        ]
+      },
+      {
+        "error": "receiver type Database is blocked",
+        "count": 49,
+        "examples": [
+          "Neutron-0/rewind::rewind::Database.open",
+          "Neutron-0/rewind::rewind::Database.open_in_memory",
+          "Neutron-0/rewind::rewind::Database.open_read_only"
+        ]
+      },
+      {
+        "error": "trait-bounded generic method unsupported (requires AsRef)",
+        "count": 49,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::LfsTrackingRules.save_to_file",
+          "Spine/git-alternative::spine_artifact::LfsTrackingRules.load_from_file",
+          "Spine/git-alternative::spine_artifact::LocalArtifactStore.new"
+        ]
+      },
+      {
+        "error": "async function unsupported",
+        "count": 30,
+        "examples": [
+          "Spine/git-alternative::spine_cli::send_coordinator_rpc",
+          "Spine/git-alternative::spine_cli::http_request_bytes",
+          "Spine/git-alternative::spine_cli::http_request"
+        ]
+      },
+      {
+        "error": "trait-bounded generic function unsupported (requires AsRef)",
+        "count": 24,
+        "examples": [
+          "Spine/git-alternative::spine_migration::extract_zip_secure",
+          "Spine/git-alternative::spine_migration::extract_tar_secure",
+          "Spine/git-alternative::spine_migration::read_git_refs"
+        ]
+      },
+      {
+        "error": "lifetime-parameterized impl unsupported",
+        "count": 20,
+        "examples": [
+          "Neutron-0/rewind::rewind::GarbageCollector.new",
+          "Neutron-0/rewind::rewind::GarbageCollector.run",
+          "Neutron-0/rewind::rewind::RollbackEngine.new"
+        ]
+      },
+      {
+        "error": "trait-bounded generic function unsupported (requires ObjectStore)",
+        "count": 18,
+        "examples": [
+          "Spine/git-alternative::spine_cli::summarize_diff",
+          "Spine/git-alternative::spine_history::find_path_in_tree",
+          "Spine/git-alternative::spine_history::compute_blame"
+        ]
+      },
+      {
+        "error": "async method unsupported",
+        "count": 17,
+        "examples": [
+          "Spine/git-alternative::spine_cli::SyncClient.send",
+          "Spine/git-alternative::spine_cli::SyncClient.fetch_refs",
+          "Spine/git-alternative::spine_cli::SyncClient.check_objects"
+        ]
+      },
+      {
+        "error": "receiver type Journal is blocked",
+        "count": 17,
+        "examples": [
+          "Spine/git-alternative::spine_journal::Journal.head_file",
+          "Spine/git-alternative::spine_journal::Journal.record_path",
+          "Spine/git-alternative::spine_journal::Journal.next_sequence"
+        ]
+      },
+      {
+        "error": "receiver type Repository is blocked",
+        "count": 16,
+        "examples": [
+          "Neutron-0/rewind::rewind::Repository.discover_root",
+          "Neutron-0/rewind::rewind::Repository.init",
+          "Neutron-0/rewind::rewind::Repository.open"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut Repository",
+        "count": 16,
+        "examples": [
+          "Neutron-0/rewind::rewind::ClaudeHookHandler.handle_prompt_submit",
+          "Neutron-0/rewind::rewind::ClaudeHookHandler.establish_baseline_checkpoint",
+          "Neutron-0/rewind::rewind::ClaudeHookHandler.handle_stop"
+        ]
+      },
+      {
+        "error": "receiver type GitExporter is blocked",
+        "count": 13,
+        "examples": [
+          "Spine/git-alternative::spine_migration::GitExporter.spine_to_git_map",
+          "Spine/git-alternative::spine_migration::GitExporter.git_to_spine_map",
+          "Spine/git-alternative::spine_migration::GitExporter.export_blob_pub"
+        ]
+      },
+      {
+        "error": "&str return is not a plain field projection",
+        "count": 12,
+        "examples": [
+          "Neutron-0/rewind::rewind::VerificationProfile.compute_hash",
+          "Neutron-0/rewind::rewind::ValidationEngine.resolve_executable",
+          "Neutron-0/rewind::rewind::ValidationEngine.format_command_list"
+        ]
+      },
+      {
+        "error": "receiver type InFlightUploadRegistry is blocked",
+        "count": 12,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::InFlightUploadRegistry.new",
+          "Spine/git-alternative::spine_artifact::InFlightUploadRegistry.with_shared_dir",
+          "Spine/git-alternative::spine_artifact::InFlightUploadRegistry.shared_dir"
+        ]
+      },
+      {
+        "error": "unsupported Rust type CompositeObjectStore",
+        "count": 12,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_history::cmd_blame",
+          "Spine/git-alternative::spine_cli::ops_sync::ingest_sync_objects",
+          "Spine/git-alternative::spine_cli::peel_to_commit"
+        ]
+      },
+      {
+        "error": "unsupported Rust type Repository",
+        "count": 11,
+        "examples": [
+          "Neutron-0/rewind::rewind::TimelineBuilder.build",
+          "Neutron-0/rewind::rewind::PromotionEngine.plan",
+          "Neutron-0/rewind::rewind::PromotionEngine.apply"
+        ]
+      },
+      {
+        "error": "unsupported Rust type anyhow::Error",
+        "count": 11,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_forge::load_credentials",
+          "Spine/git-alternative::spine_cli::ops_forge::save_credentials",
+          "Spine/git-alternative::spine_cli::ops_forge::clear_credentials"
+        ]
+      },
+      {
+        "error": "receiver type BlobStorage is blocked",
+        "count": 10,
+        "examples": [
+          "Neutron-0/rewind::rewind::BlobStorage.new",
+          "Neutron-0/rewind::rewind::BlobStorage.ensure_dirs",
+          "Neutron-0/rewind::rewind::BlobStorage.root_dir"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &dyn spine_cluster::CoordinatorStore",
+        "count": 10,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_cluster::cmd_cluster_status",
+          "Spine/git-alternative::spine_cli::ops_cluster::cmd_node_list",
+          "Spine/git-alternative::spine_cli::ops_cluster::cmd_node_inspect"
+        ]
+      },
+      {
+        "error": "unsupported method call trim",
+        "count": 10,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::LfsTrackingRules.glob_matches",
+          "Spine/git-alternative::spine_cli::ops_credentials::normalize_host",
+          "Spine/git-alternative::spine_cli::ops_credentials::mask_token"
+        ]
+      },
+      {
+        "error": "receiver type Index is blocked",
+        "count": 9,
+        "examples": [
+          "Spine/git-alternative::spine_index::Index.new",
+          "Spine/git-alternative::spine_index::Index.add_or_update",
+          "Spine/git-alternative::spine_index::Index.remove"
+        ]
+      },
+      {
+        "error": "receiver type SpineIdentity is blocked",
+        "count": 9,
+        "examples": [
+          "Spine/git-alternative::spine_net::SpineIdentity.generate",
+          "Spine/git-alternative::spine_net::SpineIdentity.from_bytes",
+          "Spine/git-alternative::spine_net::SpineIdentity.to_bytes"
+        ]
+      },
+      {
+        "error": "receiver type CompositeObjectStore is blocked",
+        "count": 8,
+        "examples": [
+          "Spine/git-alternative::spine_object_store::CompositeObjectStore.pack_dir",
+          "Spine/git-alternative::spine_object_store::CompositeObjectStore.loose_store",
+          "Spine/git-alternative::spine_object_store::CompositeObjectStore.algorithm"
+        ]
+      },
+      {
+        "error": "receiver type GitImporter is blocked",
+        "count": 8,
+        "examples": [
+          "Spine/git-alternative::spine_migration::GitImporter.git_to_spine_map",
+          "Spine/git-alternative::spine_migration::GitImporter.spine_to_git_map",
+          "Spine/git-alternative::spine_migration::GitImporter.load_git_objects"
+        ]
+      },
+      {
+        "error": "receiver type ReplicationTransaction is blocked",
+        "count": 8,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::ReplicationTransaction.new",
+          "Spine/git-alternative::spine_cluster::ReplicationTransaction.start_preparing",
+          "Spine/git-alternative::spine_cluster::ReplicationTransaction.acknowledge_prepared"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &std::path::Path",
+        "count": 8,
+        "examples": [
+          "Neutron-0/rewind::rewind::ClaudeConfigManager.resolve_settings_path",
+          "Neutron-0/rewind::rewind::ClaudeConfigManager.status",
+          "Neutron-0/rewind::rewind::ClaudeConfigManager.install"
+        ]
+      },
+      {
+        "error": "unsupported path std::vec::Vec::<T>::new",
+        "count": 8,
+        "examples": [
+          "Neutron-0/rewind::rewind::ValidationEngine.probe_toolchain_info",
+          "Spine/git-alternative::spine_cluster::BoundedVecWriter.new",
+          "Spine/git-alternative::spine_merge::reconstruct_side"
+        ]
+      },
+      {
+        "error": "receiver type PackReader is blocked",
+        "count": 7,
+        "examples": [
+          "Spine/git-alternative::spine_object_store::PackReader.object_count",
+          "Spine/git-alternative::spine_object_store::PackReader.algorithm",
+          "Spine/git-alternative::spine_object_store::PackReader.path"
+        ]
+      },
+      {
+        "error": "receiver type SpineConfig is blocked",
+        "count": 7,
+        "examples": [
+          "Spine/git-alternative::spine_config::SpineConfig.add_remote",
+          "Spine/git-alternative::spine_config::SpineConfig.remove_remote",
+          "Spine/git-alternative::spine_config::SpineConfig.get_remote"
+        ]
+      },
+      {
+        "error": "receiver type FileSystemStorageBackend is blocked",
+        "count": 6,
+        "examples": [
+          "Spine/git-alternative::spine_storage_node::FileSystemStorageBackend.persist_fencing_generation",
+          "Spine/git-alternative::spine_storage_node::FileSystemStorageBackend.with_node_id",
+          "Spine/git-alternative::spine_storage_node::FileSystemStorageBackend.node_id"
+        ]
+      },
+      {
+        "error": "receiver type KeyRegistry is blocked",
+        "count": 6,
+        "examples": [
+          "Spine/git-alternative::spine_net::KeyRegistry.new",
+          "Spine/git-alternative::spine_net::KeyRegistry.register_key",
+          "Spine/git-alternative::spine_net::KeyRegistry.revoke_key"
+        ]
+      },
+      {
+        "error": "receiver type OsCredentialManager is blocked",
+        "count": 6,
+        "examples": [
+          "Spine/git-alternative::spine_cli::OsCredentialManager.default_manager",
+          "Spine/git-alternative::spine_cli::OsCredentialManager.new_with_fallback",
+          "Spine/git-alternative::spine_cli::OsCredentialManager.active_provider_name"
+        ]
+      },
+      {
+        "error": "receiver type TransferSession is blocked",
+        "count": 6,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::TransferSession.new",
+          "Spine/git-alternative::spine_artifact::TransferSession.is_expired",
+          "Spine/git-alternative::spine_artifact::TransferSession.record_chunk_uploaded"
+        ]
+      },
+      {
+        "error": "trait-bounded generic method unsupported (requires Into)",
+        "count": 6,
+        "examples": [
+          "Neutron-0/rewind::rewind::ClaudeHookOutcome.allow",
+          "Neutron-0/rewind::rewind::ClaudeHookOutcome.block_prompt",
+          "Neutron-0/rewind::rewind::ClaudeHookOutcome.warning"
+        ]
+      },
+      {
+        "error": "unsupported Rust type error::RewindError",
+        "count": 6,
+        "examples": [
+          "Neutron-0/rewind::rewind::ClaudeHookHandler.handle_payload_str",
+          "Neutron-0/rewind::rewind::ClaudeHookHandler.handle_payload",
+          "Neutron-0/rewind::rewind::CodexHookHandler.handle_payload_str"
+        ]
+      },
+      {
+        "error": "receiver type FileBackedCoordinatorStore is blocked",
+        "count": 5,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::FileBackedCoordinatorStore.new_in_memory",
+          "Spine/git-alternative::spine_cluster::FileBackedCoordinatorStore.persist_fencing_generation",
+          "Spine/git-alternative::spine_cluster::FileBackedCoordinatorStore.get_fencing_generation"
+        ]
+      },
+      {
+        "error": "receiver type PackIndexReader is blocked",
+        "count": 5,
+        "examples": [
+          "Spine/git-alternative::spine_object_store::PackIndexReader.object_count",
+          "Spine/git-alternative::spine_object_store::PackIndexReader.algorithm",
+          "Spine/git-alternative::spine_object_store::PackIndexReader.object_ids"
+        ]
+      },
+      {
+        "error": "receiver type PackWriter is blocked",
+        "count": 5,
+        "examples": [
+          "Spine/git-alternative::spine_object_store::PackWriter.append_object",
+          "Spine/git-alternative::spine_object_store::PackWriter.path",
+          "Spine/git-alternative::spine_object_store::PackWriter.algorithm"
+        ]
+      },
+      {
+        "error": "unsupported Rust type PathBuf",
+        "count": 5,
+        "examples": [
+          "Neutron-0/rewind::rewind::snapshot::scanner::native_relative_path",
+          "Neutron-0/rewind::rewind::ClaudeConfigManager.resolve_user_claude_dir",
+          "Neutron-0/rewind::rewind::CodexConfigManager.resolve_user_codex_dir"
+        ]
+      },
+      {
+        "error": "unsupported literal",
+        "count": 5,
+        "examples": [
+          "Neutron-0/rewind::rewind::snapshot::manifest::is_reserved_windows_name",
+          "Spine/git-alternative::spine_artifact::gc::is_safe_lease_id",
+          "Spine/git-alternative::spine_cli::ops_sync::validate_repo_slug"
+        ]
+      },
+      {
+        "error": "unsupported path std::ops::Try::branch",
+        "count": 5,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_sync::validate_sync_ref_name",
+          "Spine/git-alternative::spine_cluster::EnrollmentRequest.verify_signature",
+          "Spine/git-alternative::spine_migration::git_format::commit::parse_git_commit"
+        ]
+      },
+      {
+        "error": "async generic function unsupported",
+        "count": 4,
+        "examples": [
+          "Spine/git-alternative::spine_net::send_pack_file",
+          "Spine/git-alternative::spine_net::receive_and_ingest_pack",
+          "Spine/git-alternative::spine_net::read_frame_with_timeout"
+        ]
+      },
+      {
+        "error": "crate oracle failed: error[E0308]: mismatched types",
+        "count": 4,
+        "examples": [
+          "Neutron-0/rewind::rewind::VerificationReport.is_healthy",
+          "Spine/git-alternative::spine_cluster::BoundedVecWriter.into_inner",
+          "Spine/git-alternative::spine_cluster::BoundedVecWriter.len"
+        ]
+      },
+      {
+        "error": "error: 1 definition(s) refused",
+        "count": 4,
+        "examples": [
+          "Neutron-0/rewind::rewind::Manifest.new",
+          "Spine/git-alternative::spine_artifact::LfsPointer.new",
+          "Spine/git-alternative::spine_cluster::FencingToken.new"
+        ]
+      },
+      {
+        "error": "receiver type BoundedReplayCache is blocked",
+        "count": 4,
+        "examples": [
+          "Spine/git-alternative::spine_net::BoundedReplayCache.new",
+          "Spine/git-alternative::spine_net::BoundedReplayCache.check_and_register",
+          "Spine/git-alternative::spine_net::BoundedReplayCache.len"
+        ]
+      },
+      {
+        "error": "receiver type LocalArtifactStore is blocked",
+        "count": 4,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::LocalArtifactStore.lease_dir",
+          "Spine/git-alternative::spine_artifact::LocalArtifactStore.is_safe_artifact_id",
+          "Spine/git-alternative::spine_artifact::LocalArtifactStore.chunk_path"
+        ]
+      },
+      {
+        "error": "receiver type SecureFallbackStorage is blocked",
+        "count": 4,
+        "examples": [
+          "Spine/git-alternative::spine_cli::SecureFallbackStorage.new",
+          "Spine/git-alternative::spine_cli::SecureFallbackStorage.new_with_path",
+          "Spine/git-alternative::spine_cli::SecureFallbackStorage.load"
+        ]
+      },
+      {
+        "error": "receiver type StashList is blocked",
+        "count": 4,
+        "examples": [
+          "Spine/git-alternative::spine_worktree::StashList.push_entry",
+          "Spine/git-alternative::spine_worktree::StashList.remove_entry",
+          "Spine/git-alternative::spine_worktree::StashList.clear"
+        ]
+      },
+      {
+        "error": "receiver type StoreLock is blocked",
+        "count": 4,
+        "examples": [
+          "Neutron-0/rewind::rewind::StoreLock.try_acquire_exclusive",
+          "Neutron-0/rewind::rewind::StoreLock.acquire_exclusive",
+          "Neutron-0/rewind::rewind::StoreLock.try_acquire_shared"
+        ]
+      },
+      {
+        "error": "struct return type ObjectId has private field f0 and no public getter",
+        "count": 4,
+        "examples": [
+          "Spine/git-alternative::spine_core::ObjectId.from_bytes",
+          "Spine/git-alternative::spine_core::Commit.new",
+          "Spine/git-alternative::spine_core::Commit.primary_parent"
+        ]
+      },
+      {
+        "error": "trait-bounded generic method unsupported (requires MetaSized)",
+        "count": 4,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::ArtifactGcCollector.trace_reachable_chunks",
+          "Spine/git-alternative::spine_artifact::ArtifactGcCollector.collect_garbage",
+          "Spine/git-alternative::spine_artifact::ArtifactGcCollector.collect_garbage_with_grace"
+        ]
+      },
+      {
+        "error": "unsupported Rust type manifest::ManifestError",
+        "count": 4,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::ArtifactManifest.new",
+          "Spine/git-alternative::spine_artifact::ArtifactManifest.validate",
+          "Spine/git-alternative::spine_artifact::ArtifactManifest.to_json"
+        ]
+      },
+      {
+        "error": "unsupported path std::hint::must_use",
+        "count": 4,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_cluster::format_bytes",
+          "Spine/git-alternative::spine_cli::format_bytes",
+          "Spine/git-alternative::spine_migration::GitOid.compute_object"
+        ]
+      },
+      {
+        "error": "unsupported path std::iter::IntoIterator::into_iter",
+        "count": 4,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_format::pack_builder::compute_crc32",
+          "Spine/git-alternative::spine_object_store::lock::parse_lock_pid",
+          "Spine/git-alternative::spine_workflow::EventFilter.matches_branch"
+        ]
+      },
+      {
+        "error": "receiver type CapabilityTicket is blocked",
+        "count": 3,
+        "examples": [
+          "Spine/git-alternative::spine_net::CapabilityTicket.new",
+          "Spine/git-alternative::spine_net::CapabilityTicket.encode_and_sign",
+          "Spine/git-alternative::spine_net::CapabilityTicket.decode_and_verify"
+        ]
+      },
+      {
+        "error": "receiver type Frame is blocked",
+        "count": 3,
+        "examples": [
+          "Spine/git-alternative::spine_protocol::Frame.new",
+          "Spine/git-alternative::spine_protocol::Frame.with_flags",
+          "Spine/git-alternative::spine_protocol::Frame.serialize_to_vec"
+        ]
+      },
+      {
+        "error": "receiver type FrameHeader is blocked",
+        "count": 3,
+        "examples": [
+          "Spine/git-alternative::spine_protocol::FrameHeader.new",
+          "Spine/git-alternative::spine_protocol::FrameHeader.serialize",
+          "Spine/git-alternative::spine_protocol::FrameHeader.deserialize"
+        ]
+      },
+      {
+        "error": "receiver type FsckReport is blocked",
+        "count": 3,
+        "examples": [
+          "Spine/git-alternative::spine_integrity::FsckReport.is_healthy",
+          "Spine/git-alternative::spine_integrity::FsckReport.add_corrupt_object",
+          "Spine/git-alternative::spine_integrity::FsckReport.add_missing_object"
+        ]
+      },
+      {
+        "error": "receiver type LooseHeader is blocked",
+        "count": 3,
+        "examples": [
+          "Spine/git-alternative::spine_format::LooseHeader.new",
+          "Spine/git-alternative::spine_format::LooseHeader.serialize",
+          "Spine/git-alternative::spine_format::LooseHeader.deserialize"
+        ]
+      },
+      {
+        "error": "receiver type MergeState is blocked",
+        "count": 3,
+        "examples": [
+          "Spine/git-alternative::spine_merge::MergeState.mark_resolved",
+          "Spine/git-alternative::spine_merge::MergeState.is_fully_resolved",
+          "Spine/git-alternative::spine_merge::MergeState.unresolved_conflicts"
+        ]
+      },
+      {
+        "error": "receiver type RollbackPlan is blocked",
+        "count": 3,
+        "examples": [
+          "Neutron-0/rewind::rewind::RollbackPlan.is_empty",
+          "Neutron-0/rewind::rewind::RollbackPlan.has_conflicts",
+          "Neutron-0/rewind::rewind::RollbackPlan.summary"
+        ]
+      },
+      {
+        "error": "receiver type SpineClient is blocked",
+        "count": 3,
+        "examples": [
+          "Spine/git-alternative::spine_net::SpineClient.url",
+          "Spine/git-alternative::spine_net::SpineClient.repo_info",
+          "Spine/git-alternative::spine_net::SpineClient.advertised_refs"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut LfsTrackingRules",
+        "count": 3,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::LfsTrackingRules.track_pattern",
+          "Spine/git-alternative::spine_artifact::LfsTrackingRules.untrack_pattern",
+          "Spine/git-alternative::spine_artifact::LfsTrackingRules.set_threshold"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut PackCatalog",
+        "count": 3,
+        "examples": [
+          "Spine/git-alternative::spine_object_store::PackCatalog.add_pack",
+          "Spine/git-alternative::spine_object_store::PackCatalog.replace_packs",
+          "Spine/git-alternative::spine_object_store::PackCatalog.remove_pack"
+        ]
+      },
+      {
+        "error": "unsupported Rust type (std::string::String, std::string::String, i64)",
+        "count": 3,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_format::commit::parse_identity_line",
+          "Spine/git-alternative::spine_migration::GitCommit.parse_author",
+          "Spine/git-alternative::spine_migration::GitCommit.parse_committer"
+        ]
+      },
+      {
+        "error": "unsupported Rust type spine_core::Commit",
+        "count": 3,
+        "examples": [
+          "Spine/git-alternative::spine_format::deserialize_commit",
+          "Spine/git-alternative::spine_format::deserialize_commit_v2",
+          "Spine/git-alternative::spine_format::deserialize_commit_v1"
+        ]
+      },
+      {
+        "error": "unsupported method call iter",
+        "count": 3,
+        "examples": [
+          "Neutron-0/rewind::rewind::Manifest.total_size",
+          "Neutron-0/rewind::rewind::Manifest.find_entry",
+          "Spine/git-alternative::spine_cluster::PlacementPlan.contains_node"
+        ]
+      },
+      {
+        "error": "unsupported path std::string::String::new",
+        "count": 3,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_format::commit::serialize_git_commit",
+          "Spine/git-alternative::spine_migration::git_format::tag::serialize_git_tag",
+          "Spine/git-alternative::spine_workflow::WorkflowParser.parse_yaml"
+        ]
+      },
+      {
+        "error": "unsupported statement",
+        "count": 3,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_forge::encode_base64",
+          "Spine/git-alternative::spine_cluster::NodeStatus.can_transition_to",
+          "Spine/git-alternative::spine_diff::format_unified_diff"
+        ]
+      },
+      {
+        "error": "async generic method unsupported",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_protocol::Frame.write_to_async",
+          "Spine/git-alternative::spine_protocol::Frame.read_from_async"
+        ]
+      },
+      {
+        "error": "closure-bounded generic function unsupported (requires FnMut)",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_migration::parse_packfile_with_resolver",
+          "Spine/git-alternative::benchmark_runner::bench_repeated"
+        ]
+      },
+      {
+        "error": "private function (not pub)",
+        "count": 2,
+        "examples": [
+          "Neutron-0/rewind::rewind::workspace::validation::default_true",
+          "Spine/git-alternative::spine_migration::archive_security::is_windows_reserved_device_name"
+        ]
+      },
+      {
+        "error": "receiver type AuthoritativeRepositoryWriter is blocked",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::AuthoritativeRepositoryWriter.new",
+          "Spine/git-alternative::spine_cluster::AuthoritativeRepositoryWriter.add_rule"
+        ]
+      },
+      {
+        "error": "receiver type ClusterRpcRequest is blocked",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::ClusterRpcRequest.to_bytes",
+          "Spine/git-alternative::spine_cluster::ClusterRpcRequest.from_bytes"
+        ]
+      },
+      {
+        "error": "receiver type ClusterRpcResponse is blocked",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::ClusterRpcResponse.to_bytes",
+          "Spine/git-alternative::spine_cluster::ClusterRpcResponse.from_bytes"
+        ]
+      },
+      {
+        "error": "receiver type CoordinatorServer is blocked",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_coordinator::CoordinatorServer.new",
+          "Spine/git-alternative::spine_coordinator::CoordinatorServer.shutdown"
+        ]
+      },
+      {
+        "error": "receiver type DiffReport is blocked",
+        "count": 2,
+        "examples": [
+          "Neutron-0/rewind::rewind::DiffReport.is_empty",
+          "Neutron-0/rewind::rewind::DiffReport.summary"
+        ]
+      },
+      {
+        "error": "receiver type DoctorReport is blocked",
+        "count": 2,
+        "examples": [
+          "Neutron-0/rewind::rewind::DoctorReport.format_human",
+          "Neutron-0/rewind::rewind::DoctorReport.format_json"
+        ]
+      },
+      {
+        "error": "receiver type FileSystemObjectStore is blocked",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_object_store::FileSystemObjectStore.object_path",
+          "Spine/git-alternative::spine_object_store::FileSystemObjectStore.algorithm"
+        ]
+      },
+      {
+        "error": "receiver type LocalBackendStorageDispatcher is blocked",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::LocalBackendStorageDispatcher.new",
+          "Spine/git-alternative::spine_cluster::LocalBackendStorageDispatcher.register_node"
+        ]
+      },
+      {
+        "error": "receiver type PromotionJournal is blocked",
+        "count": 2,
+        "examples": [
+          "Neutron-0/rewind::rewind::PromotionJournal.save_to_file",
+          "Neutron-0/rewind::rewind::PromotionJournal.load_from_file"
+        ]
+      },
+      {
+        "error": "receiver type RollbackJournal is blocked",
+        "count": 2,
+        "examples": [
+          "Neutron-0/rewind::rewind::RollbackJournal.save_to_file",
+          "Neutron-0/rewind::rewind::RollbackJournal.load_from_file"
+        ]
+      },
+      {
+        "error": "receiver type SpineStream is blocked",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_net::SpineStream.is_tls",
+          "Spine/git-alternative::spine_net::SpineStream.peer_addr"
+        ]
+      },
+      {
+        "error": "receiver type StorageNodeInfo is blocked",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::StorageNodeInfo.new",
+          "Spine/git-alternative::spine_cluster::StorageNodeInfo.transition_to"
+        ]
+      },
+      {
+        "error": "receiver type StorageNodeServer is blocked",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_storage_node::StorageNodeServer.new",
+          "Spine/git-alternative::spine_storage_node::StorageNodeServer.shutdown"
+        ]
+      },
+      {
+        "error": "receiver type TombstoneRecord is blocked",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::TombstoneRecord.new",
+          "Spine/git-alternative::spine_cluster::TombstoneRecord.is_eligible_for_physical_deletion"
+        ]
+      },
+      {
+        "error": "recursive type depth exceeded for case generation: std::string::String",
+        "count": 2,
+        "examples": [
+          "Neutron-0/rewind::rewind::PromotionPlan.has_conflicts",
+          "Neutron-0/rewind::rewind::PromotionPlan.is_empty"
+        ]
+      },
+      {
+        "error": "trait-bounded generic method unsupported (requires Read)",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::StreamChunker.chunk_reader",
+          "Spine/git-alternative::spine_protocol::Frame.read_from_sync"
+        ]
+      },
+      {
+        "error": "trait-bounded generic method unsupported (requires Write)",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::ObjectReconstructor.reconstruct",
+          "Spine/git-alternative::spine_protocol::Frame.write_to_sync"
+        ]
+      },
+      {
+        "error": "unsupported Blood literal type: std::string::String",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_net::SpineUrl.requires_tls",
+          "Spine/git-alternative::spine_worktree::StatusReport.is_clean"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &'static reqwest::Client",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_forge::build_http_client",
+          "Spine/git-alternative::spine_cli::ops_sync::sync_http_client"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut std::vec::Vec<DiffOp>",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_diff::myers_diff_slice",
+          "Spine/git-alternative::spine_diff::myers_diff_slice_inner"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut std::vec::Vec<u8>",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_format::delta::write_leb128",
+          "Spine/git-alternative::spine_migration::git_format::delta::emit_copy_cmd"
+        ]
+      },
+      {
+        "error": "unsupported Rust type (git_format::loose::GitObjectType, std::vec::Vec<u8>)",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_transport::ingest_tree_recursive",
+          "Spine/git-alternative::spine_migration::git_transport::ingest_commit_recursive"
+        ]
+      },
+      {
+        "error": "unsupported Rust type BlobStorage",
+        "count": 2,
+        "examples": [
+          "Neutron-0/rewind::rewind::snapshot::diff::compare_manifests",
+          "Neutron-0/rewind::rewind::snapshot::diff::compare_manifest_with_workdir"
+        ]
+      },
+      {
+        "error": "unsupported Rust type Cli",
+        "count": 2,
+        "examples": [
+          "Neutron-0/rewind::rewind::main",
+          "Neutron-0/rewind::rewind::run_app"
+        ]
+      },
+      {
+        "error": "unsupported Rust type Commit",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_format::serialize_commit",
+          "Spine/git-alternative::spine_format::serialize_commit_v1"
+        ]
+      },
+      {
+        "error": "unsupported Rust type Database",
+        "count": 2,
+        "examples": [
+          "Neutron-0/rewind::rewind::verify::inspect_repository",
+          "Neutron-0/rewind::rewind::verify::verify_repository"
+        ]
+      },
+      {
+        "error": "unsupported Rust type FileSystemObjectStore",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_transport::collect_spine_commit_objects",
+          "Spine/git-alternative::spine_migration::git_transport::collect_spine_tree_objects"
+        ]
+      },
+      {
+        "error": "unsupported Rust type HashAlgorithm",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_sync::encode_sync_stream",
+          "Spine/git-alternative::spine_cli::ops_sync::store_algorithm"
+        ]
+      },
+      {
+        "error": "unsupported Rust type Hasher",
+        "count": 2,
+        "examples": [
+          "Neutron-0/rewind::rewind::snapshot::scanner::compute_entries_fingerprint",
+          "Spine/git-alternative::spine_net::AuthTranscript.compute_digest"
+        ]
+      },
+      {
+        "error": "unsupported Rust type TimelineEnvelope",
+        "count": 2,
+        "examples": [
+          "Neutron-0/rewind::rewind::timeline::formatter::format_timeline_terminal",
+          "Neutron-0/rewind::rewind::timeline::formatter::format_timeline_json"
+        ]
+      },
+      {
+        "error": "unsupported Rust type VerifyingKey",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_net::identity::fingerprint_from_verifying_key",
+          "Spine/git-alternative::spine_net::identity::verify_signature"
+        ]
+      },
+      {
+        "error": "unsupported Rust type frame::ProtocolError",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_protocol::SessionState.validate_frame",
+          "Spine/git-alternative::spine_protocol::FrameType.from_u16"
+        ]
+      },
+      {
+        "error": "unsupported Rust type node::StorageNodeInfo",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::FailoverCoordinator.evaluate_and_promote",
+          "Spine/git-alternative::spine_cluster::PlacementScheduler.schedule_placement"
+        ]
+      },
+      {
+        "error": "unsupported Rust type rewind::RewindError",
+        "count": 2,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_verify",
+          "Neutron-0/rewind::rewind::handle_tag"
+        ]
+      },
+      {
+        "error": "unsupported Rust type spine_core::TreeEntry",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_format::serialize_tree",
+          "Spine/git-alternative::spine_format::deserialize_tree"
+        ]
+      },
+      {
+        "error": "unsupported Rust type std::path::PathBuf",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_forge::active_host_file",
+          "Spine/git-alternative::spine_migration::archive_security::validate_and_sanitize_archive_path"
+        ]
+      },
+      {
+        "error": "unsupported Rust type write_pipeline::WritePipelineError",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::write_pipeline::validate_local_storage_segment",
+          "Spine/git-alternative::spine_cluster::write_pipeline::validate_pipeline_ref_name"
+        ]
+      },
+      {
+        "error": "unsupported let pattern",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_forge::is_safe_rel_path",
+          "Spine/git-alternative::spine_net::SpineUrl.parse"
+        ]
+      },
+      {
+        "error": "unsupported method call to_string",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_merge::merge_3way_text",
+          "Spine/git-alternative::spine_migration::pkt_line::encode_pkt_line_str"
+        ]
+      },
+      {
+        "error": "unsupported path std::collections::HashSet::<T>::new",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_workflow::JobDag.build",
+          "Spine/git-alternative::spine_workflow::JobDag.detect_cycles"
+        ]
+      },
+      {
+        "error": "unsupported path std::vec::Vec::<T>::with_capacity",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_core::ObjectId.compute",
+          "Spine/git-alternative::spine_net::auth::compute_auth_signature"
+        ]
+      },
+      {
+        "error": "unsupported unary op *",
+        "count": 2,
+        "examples": [
+          "Spine/git-alternative::spine_core::ObjectType.as_u8",
+          "Spine/git-alternative::spine_core::FileMode.as_u32"
+        ]
+      },
+      {
+        "error": "blood verification failed: [load] rejected unbound_name: durability.DurabilityError.InsufficientCopies (port.blood) at port.blood:31:10",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::DurabilityPolicy.verify_satisfaction"
+        ]
+      },
+      {
+        "error": "blood verification failed: [load] rejected unbound_name: enrollment.EnrollmentError.TokenRevoked (port.blood) at port.blood:24:17",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::EnrollmentToken.validate"
+        ]
+      },
+      {
+        "error": "blood verification failed: [load] rejected unbound_name: fencing.FencingError.StaleEpoch (port.blood) at port.blood:15:10",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::OwnershipEpoch.validate"
+        ]
+      },
+      {
+        "error": "closure expression unsupported",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::benchmark_runner::compute_stats"
+        ]
+      },
+      {
+        "error": "closure-bounded generic method unsupported (requires FnMut)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_journal::Journal.recover_with"
+        ]
+      },
+      {
+        "error": "lifetime-parameterized generic method unsupported",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_workflow::WorkflowParser.parse_job_block"
+        ]
+      },
+      {
+        "error": "receiver type AnnotatedTag is blocked",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_core::AnnotatedTag.new"
+        ]
+      },
+      {
+        "error": "receiver type BisectState is blocked",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_history::BisectState.new"
+        ]
+      },
+      {
+        "error": "receiver type CoordinatorConfig is blocked",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_coordinator::CoordinatorConfig.resolve"
+        ]
+      },
+      {
+        "error": "receiver type DistributedArtifactStore is blocked",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::DistributedArtifactStore.new"
+        ]
+      },
+      {
+        "error": "receiver type MemoryObjectStore is blocked",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_object_store::MemoryObjectStore.new"
+        ]
+      },
+      {
+        "error": "receiver type NodeHeartbeat is blocked",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::NodeHeartbeat.new"
+        ]
+      },
+      {
+        "error": "receiver type RepairJob is blocked",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::RepairJob.new"
+        ]
+      },
+      {
+        "error": "receiver type StorageNodeConfig is blocked",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_storage_node::StorageNodeConfig.resolve"
+        ]
+      },
+      {
+        "error": "receiver type TreeChange is blocked",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_diff::TreeChange.path"
+        ]
+      },
+      {
+        "error": "struct return type GitOid has private field f0 and no public getter",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::GitOid.from_bytes"
+        ]
+      },
+      {
+        "error": "trait-bounded generic function unsupported (requires BufRead)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::parse_fast_import_stream"
+        ]
+      },
+      {
+        "error": "trait-bounded generic function unsupported (requires Read)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_storage_node::safe_unpack_storage_archive"
+        ]
+      },
+      {
+        "error": "trait-bounded generic function unsupported (requires Write)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::write_fast_command"
+        ]
+      },
+      {
+        "error": "trait-bounded generic method unsupported (returns impl std::iter::Iterator<Item = &IndexEntry>)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_index::Index.iter"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut FrameFlags",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_protocol::FrameFlags.insert"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut MyersScratch",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_diff::find_middle_snake"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut NetworkStorageDispatcher",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::NetworkStorageDispatcher.set_node_addr"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut StepSpec",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_workflow::WorkflowParser.apply_step_kv"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut TombstoneRecord",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::DistributedGcCoordinator.authorize_tombstone"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut TriggerSpec",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_workflow::WorkflowParser.parse_inline_triggers"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut std::collections::HashSet<std::string::String>",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_workflow::JobDag.dfs_cycle"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut u64",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_format::delta::read_leb128"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &std::string::String",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::AntiEntropy.diff_packs"
+        ]
+      },
+      {
+        "error": "unsupported Rust type (&str, &str)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_workflow::WorkflowParser.split_kv"
+        ]
+      },
+      {
+        "error": "unsupported Rust type (bool, std::option::Option<std::string::String>)",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::snapshot::diff::generate_unified_diff"
+        ]
+      },
+      {
+        "error": "unsupported Rust type (git_format::loose::GitObjectType, std::vec::Vec<u8>, git_format::oid::GitOid)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_format::loose::parse_loose_object"
+        ]
+      },
+      {
+        "error": "unsupported Rust type (pkt_line::PktLine, usize)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::pkt_line::parse_pkt_line"
+        ]
+      },
+      {
+        "error": "unsupported Rust type (std::path::PathBuf, std::path::PathBuf)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cli::find_repo_root"
+        ]
+      },
+      {
+        "error": "unsupported Rust type (std::string::String, std::result::Result<(), std::string::String>)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_transport::format_receive_pack_response"
+        ]
+      },
+      {
+        "error": "unsupported Rust type (std::string::String, std::string::String, std::string::String)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_forge::parse_forge_remote"
+        ]
+      },
+      {
+        "error": "unsupported Rust type (std::vec::Vec<git_transport::RefUpdateCommand>, std::vec::Vec<std::string::String>, std::vec::Vec<u8>)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_transport::parse_receive_pack_request"
+        ]
+      },
+      {
+        "error": "unsupported Rust type (std::vec::Vec<pkt_line::PktLine>, usize)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::pkt_line::parse_pkt_lines"
+        ]
+      },
+      {
+        "error": "unsupported Rust type (std::vec::Vec<u8>, git_format::oid::GitOid)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_format::loose::serialize_loose_object"
+        ]
+      },
+      {
+        "error": "unsupported Rust type (std::vec::Vec<u8>, std::vec::Vec<u8>)",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_net::tls::generate_self_signed_cert_der"
+        ]
+      },
+      {
+        "error": "unsupported Rust type AnnotatedTag",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_format::serialize_annotated_tag"
+        ]
+      },
+      {
+        "error": "unsupported Rust type BoundedReplayCache",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_net::auth::verify_symmetric_auth_signature"
+        ]
+      },
+      {
+        "error": "unsupported Rust type CheckpointCommands",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_checkpoint"
+        ]
+      },
+      {
+        "error": "unsupported Rust type ClientError",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_net::client::timeout_io_err"
+        ]
+      },
+      {
+        "error": "unsupported Rust type CoreWrapper<CtVariableCoreWrapper<Sha256VarCore, UInt<UInt<UInt<UInt<UInt<UInt<UTerm, B1>, B0>, B0>, B0>, B0>, B0>, OidSha256>>",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::GitLfsPointer.from_data"
+        ]
+      },
+      {
+        "error": "unsupported Rust type CoreWrapper<Sha1Core>",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::GitOid.compute"
+        ]
+      },
+      {
+        "error": "unsupported Rust type DateTime<Utc>",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::platform::models::default_now"
+        ]
+      },
+      {
+        "error": "unsupported Rust type DiffArgs",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_diff"
+        ]
+      },
+      {
+        "error": "unsupported Rust type DiffSummary",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_diff::format_diff_stat"
+        ]
+      },
+      {
+        "error": "unsupported Rust type DoctorArgs",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_doctor"
+        ]
+      },
+      {
+        "error": "unsupported Rust type ExportAction",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_migration::handle_export"
+        ]
+      },
+      {
+        "error": "unsupported Rust type File",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_object_store::pack::read_exact_at_pos"
+        ]
+      },
+      {
+        "error": "unsupported Rust type FileMode",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_worktree::disk_mode_matches"
+        ]
+      },
+      {
+        "error": "unsupported Rust type GcArgs",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_gc"
+        ]
+      },
+      {
+        "error": "unsupported Rust type HistoryArgs",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_history"
+        ]
+      },
+      {
+        "error": "unsupported Rust type HookCommands",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_hook"
+        ]
+      },
+      {
+        "error": "unsupported Rust type ImportAction",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_migration::handle_import"
+        ]
+      },
+      {
+        "error": "unsupported Rust type IndexError",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_index::StageStatus.from_u8"
+        ]
+      },
+      {
+        "error": "unsupported Rust type InitArgs",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_init"
+        ]
+      },
+      {
+        "error": "unsupported Rust type IntegrationsCommands",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_integrations"
+        ]
+      },
+      {
+        "error": "unsupported Rust type KeyRegistry",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_net::auth::verify_asymmetric_auth"
+        ]
+      },
+      {
+        "error": "unsupported Rust type Metadata",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_worktree::metadata_to_stat"
+        ]
+      },
+      {
+        "error": "unsupported Rust type MigrateAction",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_migration::handle_migrate"
+        ]
+      },
+      {
+        "error": "unsupported Rust type Ordering",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_format::tree::compare_git_tree_entries"
+        ]
+      },
+      {
+        "error": "unsupported Rust type RepoContext",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cli::get_repo_context"
+        ]
+      },
+      {
+        "error": "unsupported Rust type RestoreArgs",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_restore"
+        ]
+      },
+      {
+        "error": "unsupported Rust type RollbackArgs",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_rollback"
+        ]
+      },
+      {
+        "error": "unsupported Rust type RunArgs",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_run"
+        ]
+      },
+      {
+        "error": "unsupported Rust type SocketAddr",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_net::tls::is_loopback_addr"
+        ]
+      },
+      {
+        "error": "unsupported Rust type TaskCommands",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_task"
+        ]
+      },
+      {
+        "error": "unsupported Rust type TaskDiffArgs",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_task_diff"
+        ]
+      },
+      {
+        "error": "unsupported Rust type TaskRecoverArgs",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_task_recover"
+        ]
+      },
+      {
+        "error": "unsupported Rust type TaskShowArgs",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_task_show"
+        ]
+      },
+      {
+        "error": "unsupported Rust type TasksArgs",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_tasks"
+        ]
+      },
+      {
+        "error": "unsupported Rust type TimelineArgs",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_timeline"
+        ]
+      },
+      {
+        "error": "unsupported Rust type TombstoneRecord",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::DistributedGcCoordinator.create_tombstone"
+        ]
+      },
+      {
+        "error": "unsupported Rust type WorkspaceCommands",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_workspace"
+        ]
+      },
+      {
+        "error": "unsupported Rust type WorkspaceProfileCommands",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_workspace_profile"
+        ]
+      },
+      {
+        "error": "unsupported Rust type WorkspaceRecord",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::WorkspaceManager.is_worktree_valid"
+        ]
+      },
+      {
+        "error": "unsupported Rust type WorkspaceValidateArgs",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_workspace_validate"
+        ]
+      },
+      {
+        "error": "unsupported Rust type WorkspaceValidationCommands",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::handle_workspace_validation"
+        ]
+      },
+      {
+        "error": "unsupported Rust type WorktreeError",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_worktree::multi::validate_worktree_branch_name"
+        ]
+      },
+      {
+        "error": "unsupported Rust type [&str; 7]",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::task::runner::redact_command"
+        ]
+      },
+      {
+        "error": "unsupported Rust type ed25519_dalek::VerifyingKey",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_net::identity::parse_verifying_key"
+        ]
+      },
+      {
+        "error": "unsupported Rust type git_format::loose::LooseObjectError",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::GitObjectType.parse"
+        ]
+      },
+      {
+        "error": "unsupported Rust type git_format::pack::ParsedPackObject",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_format::pack::parse_packfile"
+        ]
+      },
+      {
+        "error": "unsupported Rust type git_format::pack_builder::PackObjectToBuild",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_format::pack_builder::build_pack_and_index"
+        ]
+      },
+      {
+        "error": "unsupported Rust type lfs::LfsError",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::LfsPointer.parse"
+        ]
+      },
+      {
+        "error": "unsupported Rust type lfs_interop::LfsError",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::GitLfsPointer.parse"
+        ]
+      },
+      {
+        "error": "unsupported Rust type ops_sync::SyncStream",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_sync::decode_sync_stream"
+        ]
+      },
+      {
+        "error": "unsupported Rust type rustls::ClientConfig",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_net::tls::build_client_tls_config"
+        ]
+      },
+      {
+        "error": "unsupported Rust type rustls::ServerConfig",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_net::tls::build_server_tls_config"
+        ]
+      },
+      {
+        "error": "unsupported Rust type spine_cluster::FileBackedCoordinatorStore",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_cluster::open_local_or_default_store"
+        ]
+      },
+      {
+        "error": "unsupported Rust type spine_core::AnnotatedTag",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_format::deserialize_annotated_tag"
+        ]
+      },
+      {
+        "error": "unsupported Rust type spine_core::FileMode",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_worktree::effective_stage_mode"
+        ]
+      },
+      {
+        "error": "unsupported Rust type spine_core::ObjectId",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_sync::hex_oids"
+        ]
+      },
+      {
+        "error": "unsupported Rust type spine_diff::DiffOp",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_merge::diff_ops_to_hunks"
+        ]
+      },
+      {
+        "error": "unsupported Rust type std::boxed::Box<(dyn std::error::Error + 'static)>",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_daemon::main"
+        ]
+      },
+      {
+        "error": "unsupported Rust type std::collections::BTreeMap<std::string::String, &snapshot::manifest::ManifestEntry>",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::Manifest.as_map"
+        ]
+      },
+      {
+        "error": "unsupported Rust type std::collections::BTreeMap<std::string::String, (spine_core::FileMode, spine_core::ObjectId)>",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_diff::compare_trees"
+        ]
+      },
+      {
+        "error": "unsupported Rust type std::time::Duration",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cli::parse_duration"
+        ]
+      },
+      {
+        "error": "unsupported expr Let(LetExpr { span: apps/spine-cli/src/ops_forge.rs:27:8: 27:43 (#0), pat: Pat { hir_id: HirId(DefId(0:122 ~ spine_cli[900b]::ops_forge::save_active_host).6), kind: TupleStruct(Resolved(None, Path { span",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_forge::save_active_host"
+        ]
+      },
+      {
+        "error": "unsupported expr Let(LetExpr { span: apps/spine-cli/src/ops_forge.rs:44:8: 44:30 (#0), pat: Pat { hir_id: HirId(DefId(0:124 ~ spine_cli[900b]::ops_forge::resolve_forge_host).6), kind: TupleStruct(Resolved(None, Path { sp",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_forge::resolve_forge_host"
+        ]
+      },
+      {
+        "error": "unsupported expr Let(LetExpr { span: crates/spine-artifact/src/lfs.rs:159:12: 159:59 (#0), pat: Pat { hir_id: HirId(DefId(0:97 ~ spine_artifact[55f6]::lfs::{impl#1}::is_tracked).10), kind: TupleStruct(Resolved(None, Path",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::LfsTrackingRules.is_tracked"
+        ]
+      },
+      {
+        "error": "unsupported expr Let(LetExpr { span: crates/spine-migration/src/lfs_interop.rs:32:12: 32:52 (#0), pat: Pat { hir_id: HirId(DefId(0:553 ~ spine_migration[465d]::lfs_interop::{impl#0}::is_lfs_pointer).19), kind: TupleStruc",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::GitLfsPointer.is_lfs_pointer"
+        ]
+      },
+      {
+        "error": "unsupported expr Let(LetExpr { span: crates/spine-migration/src/platform/attribution.rs:36:12: 36:44 (#0), pat: Pat { hir_id: HirId(DefId(0:602 ~ spine_migration[465d]::platform::attribution::{impl#1}::resolve_user).8), ",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::AttributionPolicy.resolve_user"
+        ]
+      },
+      {
+        "error": "unsupported expr Let(LetExpr { span: crates/spine-object-store/src/lib.rs:42:8: 42:36 (#0), pat: Pat { hir_id: HirId(DefId(0:30 ~ spine_object_store[09ab]::zstd_decompress).8), kind: TupleStruct(Resolved(None, Path { spa",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_object_store::zstd_decompress"
+        ]
+      },
+      {
+        "error": "unsupported expr Let(LetExpr { span: src/crash_inject.rs:10:8: 10:59 (#0), pat: Pat { hir_id: HirId(DefId(0:32 ~ rewind[c75e]::crash_inject::maybe_crash).6), kind: TupleStruct(Resolved(None, Path { span: src/crash_inject",
+        "count": 1,
+        "examples": [
+          "Neutron-0/rewind::rewind::crash_inject::maybe_crash"
+        ]
+      },
+      {
+        "error": "unsupported expr Repeat(Expr { hir_id: HirId(DefId(0:205 ~ spine_migration[465d]::git_format::oid::{impl#0}::is_zero).9), kind: Lit(Spanned { node: Int(Pu128(0), Unsigned(u8)), span: crates/spine-migration/src/git_format",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::GitOid.is_zero"
+        ]
+      },
+      {
+        "error": "unsupported expr Repeat(Expr { hir_id: HirId(DefId(0:27 ~ spine_cluster[6741]::enrollment::{impl#0}::generate).10), kind: Lit(Spanned { node: Int(Pu128(0), Unsigned(u8)), span: crates/spine-cluster/src/enrollment.rs:37:2",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::EnrollmentToken.generate"
+        ]
+      },
+      {
+        "error": "unsupported expr Repeat(Expr { hir_id: HirId(DefId(0:52 ~ spine_protocol[498b]::frame::compute_checksum).12), kind: Lit(Spanned { node: Int(Pu128(0), Unsigned(u8)), span: crates/spine-protocol/src/frame.rs:300:17: 300:20",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_protocol::frame::compute_checksum"
+        ]
+      },
+      {
+        "error": "unsupported method call chars",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::platform::attribution::sanitize_username"
+        ]
+      },
+      {
+        "error": "unsupported method call clone",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_core::Commit.new_simple"
+        ]
+      },
+      {
+        "error": "unsupported method call eq_ignore_ascii_case",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_net::SpineUrl.is_loopback"
+        ]
+      },
+      {
+        "error": "unsupported method call is_ascii",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_core::ObjectId.from_hex"
+        ]
+      },
+      {
+        "error": "unsupported method call lines",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_diff::compute_line_diff"
+        ]
+      },
+      {
+        "error": "unsupported method call saturating_sub",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::heartbeat::evaluate_node_health"
+        ]
+      },
+      {
+        "error": "unsupported method call sort_by",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::git_format::tree::serialize_git_tree"
+        ]
+      },
+      {
+        "error": "unsupported method call starts_with",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_net::server::validate_ref_update_name"
+        ]
+      },
+      {
+        "error": "unsupported method call strip_prefix",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::BranchProtectionRule.matches"
+        ]
+      },
+      {
+        "error": "unsupported parameter type for automatic case generation: Map<str, str>",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::NetworkStorageDispatcher.new"
+        ]
+      },
+      {
+        "error": "unsupported path ZSTD_COMPRESSOR",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_object_store::zstd_compress"
+        ]
+      },
+      {
+        "error": "unsupported path frame::FrameFlags::EMPTY",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_protocol::FrameFlags.empty"
+        ]
+      },
+      {
+        "error": "unsupported path git_format::oid::GitOid::ZERO",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::GitOid.zero"
+        ]
+      },
+      {
+        "error": "unsupported path lfs::LfsPointer::HEADER",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::LfsPointer.is_lfs_pointer_bytes"
+        ]
+      },
+      {
+        "error": "unsupported path manifest::DEFAULT_CHUNK_SIZE",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::StreamChunker.new"
+        ]
+      },
+      {
+        "error": "unsupported path pkt_line::MAX_PKT_LINE_LEN",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::pkt_line::encode_pkt_line"
+        ]
+      },
+      {
+        "error": "unsupported path pkt_line::PKT_DELIM",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::pkt_line::encode_delim"
+        ]
+      },
+      {
+        "error": "unsupported path pkt_line::PKT_END",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::pkt_line::encode_end"
+        ]
+      },
+      {
+        "error": "unsupported path pkt_line::PKT_FLUSH",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::pkt_line::encode_flush"
+        ]
+      },
+      {
+        "error": "unsupported path std::boxed::box_assume_init_into_vec_unsafe",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cluster::PlacementPlan.all_nodes"
+        ]
+      },
+      {
+        "error": "unsupported path std::collections::HashMap::<K, V>::new",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_workflow::JobDag.topological_order"
+        ]
+      },
+      {
+        "error": "unsupported path std::default::Default::default",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_artifact::LfsTrackingRules.new"
+        ]
+      },
+      {
+        "error": "unsupported path std::env::var",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_cluster::default_coordinator_addr"
+        ]
+      },
+      {
+        "error": "unsupported path std::io::_print",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::benchmark_runner::main"
+        ]
+      },
+      {
+        "error": "unsupported path std::process::Command::new",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_object_store::lock::is_pid_alive"
+        ]
+      },
+      {
+        "error": "unsupported path std::string::String::with_capacity",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_cli::ops_forge::encode_query_component"
+        ]
+      },
+      {
+        "error": "unsupported path std::time::SystemTime::now",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_net::auth::verify_auth_signature"
+        ]
+      },
+      {
+        "error": "unsupported pattern enum pkt_line",
+        "count": 1,
+        "examples": [
+          "Spine/git-alternative::spine_migration::PktLine.as_bytes"
+        ]
+      }
+    ]
+  }
+}

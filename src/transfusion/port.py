@@ -364,7 +364,7 @@ def _generate_inputs_for_ir(
         if ty in ("str", "String", "&str", "std::string::String", "alloc::string::String"):
             return ["", "a", "hello", "café", "🦀"]
         if ty == "&[u8]":
-            return [[], [0], [65, 66, 67], [65, 0, 67], [255, 0, 128], [1, 2, 3, 4, 5]]
+            return [[], [0], [65, 65, 65], [65, 66, 67], [65, 0, 67], [255, 0, 128], [1, 2, 3, 4, 5]]
         fm = re.fullmatch(r"\[(i8|u8|i16|u16|i32|u32|i64|u64); (\d+)\]", ty)
         if fm and int(fm.group(2)) <= 64:
             n = int(fm.group(2))
@@ -398,7 +398,8 @@ def _generate_inputs_for_ir(
             return [
                 {"__map__": [], "kty": k_ty, "vty": v_ty},
                 {"__map__": [(kp[0], vp[0])], "kty": k_ty, "vty": v_ty},
-                {"__map__": [(kp[i % len(kp)], vp[i % len(vp)]) for i in range(min(3, len(kp)))], "kty": k_ty, "vty": v_ty},
+                {"__map__": [(kp[0], vp[0]), (kp[0], vp[1 % len(vp)])], "kty": k_ty, "vty": v_ty},
+                {"__map__": [(kp[i], vp[i % len(vp)]) for i in range(min(4, len(kp)))], "kty": k_ty, "vty": v_ty},
             ]
         set_inner = parse_set_type(ty)
         if set_inner is not None:
@@ -406,7 +407,8 @@ def _generate_inputs_for_ir(
             return [
                 {"__set__": [], "ty": set_inner},
                 {"__set__": [ep[0]], "ty": set_inner},
-                {"__set__": ep[:min(3, len(ep))], "ty": set_inner},
+                {"__set__": [ep[0], ep[0]], "ty": set_inner},
+                {"__set__": ep[:min(4, len(ep))], "ty": set_inner},
             ]
         if ty == "()":
             return [None]
@@ -422,16 +424,16 @@ def _generate_inputs_for_ir(
                     if not vfields:
                         out.append({"__enum__": ekey, "variant": v["name"]})
                     elif vkind == "tuple":
-                        f_pools = [_pool(f["ty"], depth + 1)[:2] for f in vfields]
-                        for idx in range(min(2, max(len(p) for p in f_pools))):
+                        f_pools = [_pool(f["ty"], depth + 1)[:4] for f in vfields]
+                        for idx in range(min(4, max(len(p) for p in f_pools))):
                             out.append({
                                 "__enum__": ekey,
                                 "variant": v["name"],
                                 "fields": [(p[idx % len(p)], f["ty"]) for f, p in zip(vfields, f_pools)],
                             })
                     elif vkind == "struct":
-                        f_pools = [_pool(f["ty"], depth + 1)[:2] for f in vfields]
-                        for idx in range(min(2, max(len(p) for p in f_pools))):
+                        f_pools = [_pool(f["ty"], depth + 1)[:4] for f in vfields]
+                        for idx in range(min(4, max(len(p) for p in f_pools))):
                             out.append({
                                 "__enum__": ekey,
                                 "variant": v["name"],
@@ -446,9 +448,9 @@ def _generate_inputs_for_ir(
             s = structs[skey]
             fields = s.get("fields", [])
             if fields:
-                f_pools = [_pool(f["ty"], depth + 1)[:3] for f in fields]
+                f_pools = [_pool(f["ty"], depth + 1)[:4] for f in fields]
                 out = []
-                for idx in range(min(4, max(len(p) for p in f_pools))):
+                for idx in range(min(6, max(len(p) for p in f_pools))):
                     fmap = {f["name"]: (p[idx % len(p)], f["ty"]) for f, p in zip(fields, f_pools)}
                     out.append({"__struct__": skey, "fields": fmap})
                 return out

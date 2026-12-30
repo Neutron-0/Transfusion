@@ -64,12 +64,30 @@ class OracleHarnessUnitTests(unittest.TestCase):
             enums,
             8, 42, -10, 10,
         )
-        self.assertTrue(len(rows) >= 3)
+        self.assertTrue(len(rows) >= 4)
         self.assertTrue(any(r[1]["variant"] == "Data" and r[1]["fields"] for r in rows))
         self.assertTrue(any(r[1]["variant"] == "Flush" for r in rows))
         self.assertTrue(any(r[1]["variant"] == "Meta" and "code" in r[1]["named_fields"] for r in rows))
         self.assertIn("__map__", rows[0][2])
         self.assertIn("__set__", rows[0][3])
+        # Struct with Vec field must cover empty, single, duplicate, and many
+        bag_lens = [len(r[0]["fields"]["items"][0]) for r in rows]
+        self.assertTrue(0 in bag_lens and 1 in bag_lens and 2 in bag_lens and any(n >= 4 for n in bag_lens), bag_lens)
+        # Enum tuple variant with Vec field must cover empty, single, duplicate, and many
+        pkt_data_lens = [len(r[1]["fields"][0][0]) for r in rows if r[1]["variant"] == "Data"]
+        self.assertTrue(0 in pkt_data_lens and 1 in pkt_data_lens and 2 in pkt_data_lens and any(n >= 4 for n in pkt_data_lens), pkt_data_lens)
+        # HashMap must cover empty, single, duplicate key, and many
+        map_entries = [r[2]["__map__"] for r in rows]
+        self.assertTrue(any(len(m) == 0 for m in map_entries))
+        self.assertTrue(any(len(m) == 1 for m in map_entries))
+        self.assertTrue(any(len(m) == 2 and m[0][0] == m[1][0] for m in map_entries))
+        self.assertTrue(any(len(m) >= 3 for m in map_entries))
+        # HashSet must cover empty, single, duplicate value, and many
+        set_entries = [r[3]["__set__"] for r in rows]
+        self.assertTrue(any(len(s) == 0 for s in set_entries))
+        self.assertTrue(any(len(s) == 1 for s in set_entries))
+        self.assertTrue(any(len(s) == 2 and s[0] == s[1] for s in set_entries))
+        self.assertTrue(any(len(s) >= 3 for s in set_entries))
 
         # Blocked types
         with self.assertRaises(Problem):

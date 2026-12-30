@@ -712,18 +712,23 @@ def _record_crate_oracle_cases(
     ]
     for row in inputs:
         lits = [_crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors) for v, t in zip(row, param_types)]
+        arg_names = [f"_a{i}" for i in range(len(lits))]
+        lines.append("    {")
+        for aname, lit in zip(arg_names, lits):
+            lines.append(f"        let {aname} = {lit};")
         if "." in fn_path:
             ty_name, meth = fn_path.split(".", 1)
             if param_types and row and isinstance(row[0], dict):
-                call = f"({lits[0]}).{meth}({', '.join(lits[1:])})"
+                call = f"({arg_names[0]}).{meth}({', '.join(arg_names[1:])})"
             else:
                 ty_info = ir_structs.get(ty_name) or ir_enums.get(ty_name) or {}
                 ty_path = ty_info.get("path") or ty_name
-                call = f"{crate_name}::{ty_path}::{meth}({', '.join(lits)})"
+                call = f"{crate_name}::{ty_path}::{meth}({', '.join(arg_names)})"
         else:
-            call = f"{crate_name}::{fn_path}({', '.join(lits)})"
-        lines.append(f"    let _r = {call};")
-        lines.extend("    " + s for s in _emit_print_val("_r", result_type))
+            call = f"{crate_name}::{fn_path}({', '.join(arg_names)})"
+        lines.append(f"        let _r = {call};")
+        lines.extend("        " + s for s in _emit_print_val("_r", result_type))
+        lines.append("    }")
     lines.append("}")
 
     pkg_dir = _find_pkg_dir(manifest_copy, crate_name)
