@@ -417,6 +417,103 @@ def _find_public_field_getters(
     return getters
 
 
+def _find_public_value_ctors(
+    ir_structs: dict[str, Any],
+    ir_methods: list[dict[str, Any]] | None,
+    lowered_methods: dict[str, Any] | None = None,
+) -> dict[str, list[dict[str, Any]]]:
+    """Find public unblocked constructors (`pub fn m(...) -> Self`) for private-field structs.
+
+    Values for private-field types are built ONLY through these constructors so type
+    invariants are preserved — never from arbitrary raw field values.
+    """
+    if not ir_methods:
+        return {}
+    private_structs = {
+        sn for sn, st in ir_structs.items()
+        if st.get("fields") and any(not f.get("public") for f in st.get("fields", []))
+    }
+    if not private_structs:
+        return {}
+    buildable_scalars = {
+        "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "usize", "isize",
+        "f64", "bool", "str", "String", "&str", "&[u8]",
+        "std::string::String", "alloc::string::String",
+    }
+
+    def _param_buildable(ty: str) -> bool:
+        t = ty.strip()
+        if t.startswith("&") and not t.startswith("&mut ") and not t.startswith("&[") and t != "&str":
+            t = t[1:].strip()
+        if t in buildable_scalars:
+            return True
+        if _is_fixed_array(t) is not None:
+            return True
+        vi = parse_vec_type(t) or parse_slice_type(t)
+        if vi is not None:
+            return _param_buildable(vi)
+        tup = parse_tuple_type(t)
+        if tup is not None:
+            return all(_param_buildable(et) for et in tup)
+        return False
+
+    ctors: dict[str, list[dict[str, Any]]] = {}
+    for m in ir_methods:
+        if not m.get("public") or m.get("blocked_reason") or m.get("type_params"):
+            continue
+        mtype = m.get("type", "")
+        if mtype not in private_structs:
+            continue
+        full = f"{mtype}.{m['name']}"
+        if lowered_methods is not None and full not in lowered_methods:
+            continue
+        res = m.get("result", "")
+        if res != mtype and res.split("::")[-1] != mtype:
+            continue
+        params = m.get("params", [])
+        if any(p.get("name") == "self" for p in params):
+            continue
+        if not all(_param_buildable(p.get("ty", "")) for p in params):
+            continue
+        ctors.setdefault(mtype, []).append({
+            "name": m["name"],
+            "params": [p.get("ty", "") for p in params],
+            "orig_params": [p.get("orig_ty") or p.get("ty", "") for p in params],
+        })
+    return ctors
+
+
+def _find_lib_rs_path(pkg_dir: Path) -> Path | None:
+    toml = pkg_dir / "Cargo.toml"
+    if toml.is_file():
+        txt = toml.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r'(?ms)^\[lib\].*?^\s*path\s*=\s*"([^"]+)"', txt)
+        if m:
+            cand = pkg_dir / m.group(1)
+            if cand.is_file():
+                return cand
+    for rel in ("src/lib.rs", "lib.rs"):
+        cand = pkg_dir / rel
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _find_mod_rs_path(pkg_dir: Path, lib_rs: Path, st_path: str) -> Path | None:
+    parts = [p for p in st_path.split("::") if p]
+    if len(parts) <= 1:
+        return lib_rs
+    mod_parts = parts[:-1]
+    base_dir = lib_rs.parent
+    cand1 = base_dir.joinpath(*mod_parts).with_suffix(".rs")
+    if cand1.is_file():
+        return cand1
+    cand2 = base_dir.joinpath(*mod_parts, "mod.rs")
+    if cand2.is_file():
+        return cand2
+    return None
+
+
 def _crate_rust_literal(
     value: Any,
     kind: str,
@@ -424,23 +521,34 @@ def _crate_rust_literal(
     ir_structs: dict[str, Any],
     ir_enums: dict[str, Any],
     public_ctors: dict[str, str] | None = None,
+    root_prefix: str | None = None,
 ) -> str:
+    prefix = root_prefix or crate_name
+    if isinstance(value, dict) and "__ctor__" in value:
+        sname = value["struct"]
+        st = ir_structs.get(sname, {})
+        spath = st.get("path") or sname
+        args = ", ".join(
+            _crate_rust_literal(a, t, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)
+            for a, t in zip(value.get("args", []), value.get("arg_types", []))
+        )
+        return f"{prefix}::{spath}::{value['__ctor__']}({args})"
     if isinstance(value, dict) and "__option__" in value:
         if value["__option__"] == "None":
             return "None"
-        return f"Some({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors)})"
+        return f"Some({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
     if isinstance(value, dict) and "__result__" in value:
         if value["__result__"] == "Ok":
-            return f"Ok({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors)})"
-        return f"Err({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors)})"
+            return f"Ok({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
+        return f"Err({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
     if isinstance(value, dict) and "__map__" in value:
         entries = value["__map__"]
         if not entries:
             return "std::collections::HashMap::new()"
         inserts = " ".join(
             f"__m.insert("
-            f"{_crate_rust_literal(k, value['kty'], crate_name, ir_structs, ir_enums, public_ctors)}, "
-            f"{_crate_rust_literal(v, value['vty'], crate_name, ir_structs, ir_enums, public_ctors)});"
+            f"{_crate_rust_literal(k, value['kty'], crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)}, "
+            f"{_crate_rust_literal(v, value['vty'], crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)});"
             for k, v in entries
         )
         return f"{{ let mut __m = std::collections::HashMap::new(); {inserts} __m }}"
@@ -449,7 +557,7 @@ def _crate_rust_literal(
         if not entries:
             return "std::collections::HashSet::new()"
         inserts = " ".join(
-            f"__s.insert({_crate_rust_literal(x, value['ty'], crate_name, ir_structs, ir_enums, public_ctors)});"
+            f"__s.insert({_crate_rust_literal(x, value['ty'], crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)});"
             for x in entries
         )
         return f"{{ let mut __s = std::collections::HashSet::new(); {inserts} __s }}"
@@ -463,21 +571,21 @@ def _crate_rust_literal(
         if named is not None:
             orig_map = {vf["name"]: (vf.get("orig_ty") or vf["ty"]) for vf in orig_vfields if "name" in vf and ("orig_ty" in vf or "ty" in vf)}
             args = ", ".join(
-                f"{k}: {_crate_rust_literal(v, orig_map.get(k, t), crate_name, ir_structs, ir_enums, public_ctors)}"
+                f"{k}: {_crate_rust_literal(v, orig_map.get(k, t), crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)}"
                 for k, (v, t) in named.items()
             )
-            return f"{crate_name}::{epath}::{value['variant']} {{ {args} }}"
+            return f"{prefix}::{epath}::{value['variant']} {{ {args} }}"
         if fields:
             args = ", ".join(
                 _crate_rust_literal(
                     v,
                     (orig_vfields[i].get("orig_ty") or orig_vfields[i]["ty"]) if i < len(orig_vfields) and ("orig_ty" in orig_vfields[i] or "ty" in orig_vfields[i]) else t,
-                    crate_name, ir_structs, ir_enums, public_ctors,
+                    crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix,
                 )
                 for i, (v, t) in enumerate(fields)
             )
-            return f"{crate_name}::{epath}::{value['variant']}({args})"
-        return f"{crate_name}::{epath}::{value['variant']}"
+            return f"{prefix}::{epath}::{value['variant']}({args})"
+        return f"{prefix}::{epath}::{value['variant']}"
     if isinstance(value, dict) and "__struct__" in value:
         sname = value["__struct__"]
         st = ir_structs.get(sname, {})
@@ -487,26 +595,26 @@ def _crate_rust_literal(
         if st.get("is_tuple"):
             ordered = sorted(value["fields"].items(), key=lambda kv: int(kv[0][1:]) if kv[0].startswith("f") and kv[0][1:].isdigit() else 0)
             args = ", ".join(
-                _crate_rust_literal(v, orig_fmap.get(fname, t), crate_name, ir_structs, ir_enums, public_ctors)
+                _crate_rust_literal(v, orig_fmap.get(fname, t), crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)
                 for fname, (v, t) in ordered
             )
             if sfields and any(not f.get("public") for f in sfields):
                 ctor_meth = (public_ctors or {}).get(sname)
                 if ctor_meth:
-                    return f"{crate_name}::{spath}::{ctor_meth}({args})"
+                    return f"{prefix}::{spath}::{ctor_meth}({args})"
                 raise Problem(f"tuple struct {sname} has private constructor and no public pass-through constructor")
-            return f"{crate_name}::{spath}({args})"
+            return f"{prefix}::{spath}({args})"
         priv = next((f["name"] for f in sfields if not f.get("public")), None)
         if priv is not None:
             raise Problem(f"struct {sname} has private field {priv} and no public constructor")
         fields = ", ".join(
-            f"{k}: {_crate_rust_literal(v, orig_fmap.get(k, t), crate_name, ir_structs, ir_enums, public_ctors)}"
+            f"{k}: {_crate_rust_literal(v, orig_fmap.get(k, t), crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)}"
             for k, (v, t) in value["fields"].items()
         )
-        return f"{crate_name}::{spath} {{ {fields} }}"
+        return f"{prefix}::{spath} {{ {fields} }}"
     if isinstance(value, dict) and "__tuple__" in value:
         elems = ", ".join(
-            _crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors)
+            _crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)
             for v, t in value["__tuple__"]
         )
         if len(value["__tuple__"]) == 1:
@@ -515,14 +623,14 @@ def _crate_rust_literal(
     vec_inner = parse_vec_type(kind)
     if vec_inner is not None:
         items = ", ".join(
-            _crate_rust_literal(x, vec_inner, crate_name, ir_structs, ir_enums, public_ctors)
+            _crate_rust_literal(x, vec_inner, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)
             for x in value
         )
         return f"vec![{items}]"
     slice_inner = parse_slice_type(kind)
     if slice_inner is not None:
         items = ", ".join(
-            _crate_rust_literal(x, slice_inner, crate_name, ir_structs, ir_enums, public_ctors)
+            _crate_rust_literal(x, slice_inner, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)
             for x in value
         )
         return f"&[{items}]"
@@ -534,8 +642,8 @@ def _crate_rust_literal(
             return "std::collections::HashMap::new()"
         inserts = " ".join(
             f"__m.insert("
-            f"{_crate_rust_literal(k, k_ty, crate_name, ir_structs, ir_enums, public_ctors)}, "
-            f"{_crate_rust_literal(v, v_ty, crate_name, ir_structs, ir_enums, public_ctors)});"
+            f"{_crate_rust_literal(k, k_ty, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)}, "
+            f"{_crate_rust_literal(v, v_ty, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)});"
             for k, v in entries
         )
         return f"{{ let mut __m = std::collections::HashMap::new(); {inserts} __m }}"
@@ -545,7 +653,7 @@ def _crate_rust_literal(
         if not entries:
             return "std::collections::HashSet::new()"
         inserts = " ".join(
-            f"__s.insert({_crate_rust_literal(x, set_inner, crate_name, ir_structs, ir_enums, public_ctors)});"
+            f"__s.insert({_crate_rust_literal(x, set_inner, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)});"
             for x in entries
         )
         return f"{{ let mut __s = std::collections::HashSet::new(); {inserts} __s }}"
@@ -632,6 +740,77 @@ def _record_crate_oracle_cases(
             return t.split("::")[-1]
         return t
 
+    def _needs_in_crate_structs(tys: list[str]) -> set[str]:
+        found: set[str] = set()
+        seen: set[str] = set()
+
+        def _scan(t: str) -> None:
+            t = _strip_shared_ref(t)
+            if t in seen:
+                return
+            seen.add(t)
+            for inner in (parse_option_type(t), parse_vec_type(t), parse_slice_type(t), parse_set_type(t)):
+                if inner is not None:
+                    _scan(inner)
+                    return
+            rp = parse_result_type(t) or parse_map_type(t)
+            if rp is not None:
+                _scan(rp[0])
+                _scan(rp[1])
+                return
+            tp = parse_tuple_type(t)
+            if tp is not None:
+                for et in tp:
+                    _scan(et)
+                return
+            sn = _resolve_struct_name(t)
+            if sn is not None:
+                st = ir_structs[sn]
+                for f in st.get("fields", []):
+                    if not f.get("public") and not public_getters.get((sn, f["name"])):
+                        found.add(sn)
+                    _scan(f["ty"])
+                return
+            en = _resolve_enum_name(t)
+            if en is not None:
+                for v in ir_enums[en].get("variants", []):
+                    for vf in v.get("fields", []):
+                        _scan(vf["ty"])
+
+        for t in tys:
+            _scan(t)
+        return found
+
+    obs_types = [result_type]
+    if mut_ref_params:
+        obs_types.extend(pt for pt, m in zip(param_types, mut_ref_params) if m)
+    priv_obs_structs = _needs_in_crate_structs(obs_types)
+    in_crate = bool(priv_obs_structs)
+    root_prefix = "crate" if in_crate else crate_name
+    submod_helpers: dict[str, tuple[str, list[str]]] = {}  # sname -> (mod_path, helper_code)
+    for sn in sorted(priv_obs_structs):
+        st = ir_structs[sn]
+        spath = st.get("path") or sn
+        if "::" in spath:
+            mod_path = spath.rsplit("::", 1)[0]
+            sfields = st.get("fields", [])
+            is_tup = bool(st.get("is_tuple"))
+            ret_tys = ", ".join(f"&{f.get('orig_ty') or f['ty']}" for f in sfields)
+            if len(sfields) == 1:
+                ret_tys = f"({ret_tys},)"
+            else:
+                ret_tys = f"({ret_tys})"
+            accs = ", ".join(f"&v.{fi}" if is_tup else f"&v.{f['name']}" for fi, f in enumerate(sfields))
+            if len(sfields) == 1:
+                accs = f"({accs},)"
+            else:
+                accs = f"({accs})"
+            hname = f"_tf_fields_{sn}"
+            submod_helpers[sn] = (
+                f"crate::{mod_path}::{hname}",
+                [f"#[cfg(test)]\npub(crate) fn {hname}(v: &{sn}) -> {ret_tys} {{ {accs} }}"],
+            )
+
     def _emit_print_val(expr: str, ty: str, depth: int = 0) -> list[str]:
         if depth > 4:
             raise Problem(f"unsupported nested return type for oracle comparison: {ty}")
@@ -681,9 +860,16 @@ def _record_crate_oracle_cases(
             if not sfields:
                 raise Problem(f"unsupported empty struct return type for oracle comparison: {ty}")
             is_tup = bool(st.get("is_tuple"))
-            stmts: list[str] = []
+            if sname in submod_helpers:
+                hcall, _ = submod_helpers[sname]
+                tv = f"_tfv{depth}"
+                stmts: list[str] = [f"let {tv} = {hcall}(&({expr}));"]
+                for fi, f in enumerate(sfields):
+                    stmts.extend(_emit_print_val(f"{tv}.{fi}", f["ty"], depth + 1))
+                return stmts
+            stmts = []
             for fi, f in enumerate(sfields):
-                if f.get("public"):
+                if f.get("public") or in_crate:
                     acc = f"({expr}).{fi}" if is_tup else f"({expr}).{f['name']}"
                 else:
                     gmeth = public_getters.get((sname, f["name"]))
@@ -701,14 +887,14 @@ def _record_crate_oracle_cases(
                 vk = v.get("kind", "unit")
                 vn = v["name"]
                 if vk == "unit":
-                    arms.append(f'{crate_name}::{epath}::{vn} => {{ println!("{ename}::{vn}"); }}')
+                    arms.append(f'{root_prefix}::{epath}::{vn} => {{ println!("{ename}::{vn}"); }}')
                 elif vk == "tuple":
                     vfs = v.get("fields", [])
                     binds = [f"_f{depth}_{fi}" for fi in range(len(vfs))]
                     sub: list[str] = [f'println!("{ename}::{vn}");']
                     for bname, vf in zip(binds, vfs):
                         sub.extend(_emit_print_val(bname, vf["ty"], depth + 1))
-                    arms.append(f'{crate_name}::{epath}::{vn}({", ".join("ref " + b for b in binds)}) => {{ {" ".join(sub)} }}')
+                    arms.append(f'{root_prefix}::{epath}::{vn}({", ".join("ref " + b for b in binds)}) => {{ {" ".join(sub)} }}')
                 elif vk == "struct":
                     vfs = v.get("fields", [])
                     binds = [f"_sf{depth}_{fi}" for fi in range(len(vfs))]
@@ -716,7 +902,7 @@ def _record_crate_oracle_cases(
                     sub = [f'println!("{ename}::{vn}");']
                     for bname, vf in zip(binds, vfs):
                         sub.extend(_emit_print_val(bname, vf["ty"], depth + 1))
-                    arms.append(f'{crate_name}::{epath}::{vn} {{ {pats} }} => {{ {" ".join(sub)} }}')
+                    arms.append(f'{root_prefix}::{epath}::{vn} {{ {pats} }} => {{ {" ".join(sub)} }}')
                 else:
                     raise Problem(f"unsupported enum variant kind {vk} in oracle output for {ename}")
             return [f"match {expr} {{ " + " ".join(arms) + " }"]
@@ -849,17 +1035,29 @@ def _record_crate_oracle_cases(
         raise Problem(f"cannot parse oracle output for type {ty}")
 
     lines = [
+        '#[cfg(test)]',
+        'mod _tf_oracle_mod {',
+        '    #[allow(unused_imports)]',
+        '    use super::*;',
+        '    #[test]',
+        '    fn _tf_run() {',
+        '        println!("__TF_ORACLE_BEGIN__");',
+    ] if in_crate else [
         "#![allow(dead_code)]",
         "fn main() {",
     ]
+    ind = "        " if in_crate else "    "
     has_mut = bool(mut_ref_params and any(mut_ref_params))
     for row in inputs:
-        lits = [_crate_rust_literal(v, _strip_shared_ref(t), crate_name, ir_structs, ir_enums, public_ctors) for v, t in zip(row, param_types)]
+        lits = [
+            _crate_rust_literal(v, _strip_shared_ref(t), crate_name, ir_structs, ir_enums, public_ctors, root_prefix=root_prefix)
+            for v, t in zip(row, param_types)
+        ]
         arg_names = [f"_a{i}" for i in range(len(lits))]
-        lines.append("    {")
+        lines.append(f"{ind}{{")
         for i, (aname, lit) in enumerate(zip(arg_names, lits)):
             mut_kw = "mut " if (mut_ref_params and i < len(mut_ref_params) and mut_ref_params[i]) else ""
-            lines.append(f"        let {mut_kw}{aname} = {lit};")
+            lines.append(f"{ind}    let {mut_kw}{aname} = {lit};")
         pass_args = [
             (f"&mut {aname}" if (mut_ref_params and i < len(mut_ref_params) and mut_ref_params[i]) else aname)
             for i, aname in enumerate(arg_names)
@@ -871,54 +1069,109 @@ def _record_crate_oracle_cases(
             else:
                 ty_info = ir_structs.get(ty_name) or ir_enums.get(ty_name) or {}
                 ty_path = ty_info.get("path") or ty_name
-                call = f"{crate_name}::{ty_path}::{meth}({', '.join(pass_args)})"
+                call = f"{root_prefix}::{ty_path}::{meth}({', '.join(pass_args)})"
         else:
-            call = f"{crate_name}::{fn_path}({', '.join(pass_args)})"
-        lines.append(f"        let _r = {call};")
-        lines.extend("        " + s for s in _emit_print_val("_r", result_type))
+            call = f"{root_prefix}::{fn_path}({', '.join(pass_args)})"
+        lines.append(f"{ind}    let _r = {call};")
+        lines.extend(f"{ind}    " + s for s in _emit_print_val("_r", result_type))
         if has_mut and mut_ref_params is not None:
             for i, is_m in enumerate(mut_ref_params):
                 if is_m:
-                    lines.extend("        " + s for s in _emit_print_val(arg_names[i], param_types[i]))
-        lines.append("    }")
-    lines.append("}")
+                    lines.extend(f"{ind}    " + s for s in _emit_print_val(arg_names[i], param_types[i]))
+        lines.append(f"{ind}}}")
+    if in_crate:
+        lines.extend([
+            '        println!("__TF_ORACLE_END__");',
+            "    }",
+            "}",
+        ])
+    else:
+        lines.append("}")
 
     pkg_dir = _find_pkg_dir(manifest_copy, crate_name)
-    bin_dir = pkg_dir / "src" / "bin"
-    mkdir(bin_dir)
-    oracle_rs = bin_dir / "_tf_oracle.rs"
-    oracle_rs.write_text("\n".join(lines) + "\n", encoding="utf-8")
     manifest_toml = pkg_dir / "Cargo.toml"
-    orig_toml = manifest_toml.read_text(encoding="utf-8") if manifest_toml.is_file() else None
-    if orig_toml is not None and 'name = "_tf_oracle"' not in orig_toml:
-        manifest_toml.write_text(
-            orig_toml.rstrip() + '\n\n[[bin]]\nname = "_tf_oracle"\npath = "src/bin/_tf_oracle.rs"\n',
-            encoding="utf-8",
-        )
     rel_manifest_dir = manifest_copy.relative_to(crate_copy).as_posix()
     work_dir = "/crate" if rel_manifest_dir == "." else f"/crate/{rel_manifest_dir}"
     rel_manifest = manifest_toml.relative_to(crate_copy).as_posix()
-    try:
-        cmd = f"cargo run --offline --quiet --manifest-path /crate/{rel_manifest} --bin _tf_oracle"
-        proc = subprocess.run(
-            [
-                "docker", "run", "--rm", "--network=none",
-                "-e", f"RUSTUP_TOOLCHAIN={PINNED_TOOLCHAIN}",
-                "-v", f"{crate_copy.resolve()}:/crate",
-                "-v", f"{vendor_dir.resolve()}:/vendor:ro",
-                "-w", work_dir,
-                image, "sh", "-c", cmd,
-            ],
-            capture_output=True, text=True, timeout=120,
-        )
-    finally:
-        if orig_toml is not None:
-            manifest_toml.write_text(orig_toml, encoding="utf-8")
-        if oracle_rs.exists():
-            oracle_rs.unlink()
-    if proc.returncode != 0:
-        raise Problem(f"crate oracle failed: {_first_error_line(proc.stderr + proc.stdout)}")
-    raw_lines = [ln.rstrip("\r\n") for ln in proc.stdout.splitlines() if ln.strip() != ""]
+
+    if in_crate:
+        lib_rs = _find_lib_rs_path(pkg_dir)
+        if lib_rs is None:
+            raise Problem(f"in-crate oracle requires lib.rs for crate {crate_name}")
+        backups: list[tuple[Path, str]] = []
+        try:
+            # Inject submodule read-only field observers if any private struct lives in a submodule
+            by_file: dict[Path, list[str]] = {}
+            for sn, (_hcall, hlines) in submod_helpers.items():
+                mod_file = _find_mod_rs_path(pkg_dir, lib_rs, ir_structs[sn].get("path") or sn)
+                if mod_file is None:
+                    raise Problem(f"cannot locate defining module file for private-field struct {sn}")
+                by_file.setdefault(mod_file, []).extend(hlines)
+            for fpath, hlines in by_file.items():
+                orig_txt = fpath.read_text(encoding="utf-8")
+                backups.append((fpath, orig_txt))
+                fpath.write_text(orig_txt + "\n\n" + "\n\n".join(hlines) + "\n", encoding="utf-8")
+            # Append in-crate oracle module to lib_rs (or append if lib_rs was already backed up)
+            cur_lib = lib_rs.read_text(encoding="utf-8")
+            if all(p != lib_rs for p, _ in backups):
+                backups.append((lib_rs, cur_lib))
+            lib_rs.write_text(cur_lib + "\n\n" + "\n".join(lines) + "\n", encoding="utf-8")
+            cmd = f"cargo test --offline --manifest-path /crate/{rel_manifest} --lib _tf_oracle_mod::_tf_run -- --exact --nocapture"
+            proc = subprocess.run(
+                [
+                    "docker", "run", "--rm", "--network=none",
+                    "-e", f"RUSTUP_TOOLCHAIN={PINNED_TOOLCHAIN}",
+                    "-v", f"{crate_copy.resolve()}:/crate",
+                    "-v", f"{vendor_dir.resolve()}:/vendor:ro",
+                    "-w", work_dir,
+                    image, "sh", "-c", cmd,
+                ],
+                capture_output=True, text=True, timeout=180,
+            )
+        finally:
+            for fpath, orig_txt in reversed(backups):
+                fpath.write_text(orig_txt, encoding="utf-8")
+        if proc.returncode != 0:
+            raise Problem(f"in-crate oracle failed: {_first_error_line(proc.stderr + proc.stdout)}")
+        all_lines = [ln.rstrip("\r\n") for ln in proc.stdout.splitlines()]
+        try:
+            bi = all_lines.index("__TF_ORACLE_BEGIN__") + 1
+            ei = all_lines.index("__TF_ORACLE_END__", bi)
+            raw_lines = [ln for ln in all_lines[bi:ei] if ln.strip() != ""]
+        except ValueError:
+            raise Problem(f"in-crate oracle missing sentinel markers: {_first_error_line(proc.stdout + proc.stderr)}")
+    else:
+        bin_dir = pkg_dir / "src" / "bin"
+        mkdir(bin_dir)
+        oracle_rs = bin_dir / "_tf_oracle.rs"
+        oracle_rs.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        orig_toml = manifest_toml.read_text(encoding="utf-8") if manifest_toml.is_file() else None
+        if orig_toml is not None and 'name = "_tf_oracle"' not in orig_toml:
+            manifest_toml.write_text(
+                orig_toml.rstrip() + '\n\n[[bin]]\nname = "_tf_oracle"\npath = "src/bin/_tf_oracle.rs"\n',
+                encoding="utf-8",
+            )
+        try:
+            cmd = f"cargo run --offline --quiet --manifest-path /crate/{rel_manifest} --bin _tf_oracle"
+            proc = subprocess.run(
+                [
+                    "docker", "run", "--rm", "--network=none",
+                    "-e", f"RUSTUP_TOOLCHAIN={PINNED_TOOLCHAIN}",
+                    "-v", f"{crate_copy.resolve()}:/crate",
+                    "-v", f"{vendor_dir.resolve()}:/vendor:ro",
+                    "-w", work_dir,
+                    image, "sh", "-c", cmd,
+                ],
+                capture_output=True, text=True, timeout=120,
+            )
+        finally:
+            if orig_toml is not None:
+                manifest_toml.write_text(orig_toml, encoding="utf-8")
+            if oracle_rs.exists():
+                oracle_rs.unlink()
+        if proc.returncode != 0:
+            raise Problem(f"crate oracle failed: {_first_error_line(proc.stderr + proc.stdout)}")
+        raw_lines = [ln.rstrip("\r\n") for ln in proc.stdout.splitlines() if ln.strip() != ""]
     recorded: list[PortCase] = []
     pos = 0
     for row in inputs:
@@ -943,6 +1196,7 @@ def _slice_ir_for_target(
     ir: dict[str, Any],
     target_key: str,
     is_method: bool,
+    extra_methods: list[str] | None = None,
 ) -> dict[str, Any]:
     """Extract only the structs, enums, functions, and methods reachable from target_key."""
     by_fn: dict[str, dict[str, Any]] = {}
@@ -959,6 +1213,10 @@ def _slice_ir_for_target(
     used_ss: set[str] = set()
     used_es: set[str] = set()
     queue: list[tuple[str, str]] = [("m" if is_method else "f", target_key)]
+    for em in (extra_methods or []):
+        if em in by_m and em not in used_ms:
+            used_ms.add(em)
+            queue.append(("m", em))
 
     def _note_ty(ty: str) -> None:
         if not ty:
@@ -1083,6 +1341,7 @@ def _slice_ir_for_target(
         "enums": [e for e in ir.get("enums", []) if e["name"] in used_es],
         "functions": [fn for fn in ir.get("functions", []) if (fn.get("path") or fn["name"]) in used_fns],
         "methods": [m for m in ir.get("methods", []) if f"{m['type']}.{m['name']}" in used_ms],
+        "custom_default_types": list(ir.get("custom_default_types") or []),
     }
 
 
@@ -1305,8 +1564,55 @@ def evaluate_cargo_root(
                     })
                     continue
 
+                # Include discovered public constructors for private-field param types
+                # (including nested fields inside structs/enums/Vec/Option/Result/tuples)
+                # so the Blood test harness can construct invariant-preserving instances.
+                all_value_ctors = _find_public_value_ctors(ir_structs, ir.get("methods", []), lowered["methods"])
+                extra_ctor_ms: list[str] = []
+                _seen_ctor_tys: set[str] = set()
+
+                def _collect_nested_ctors(ty: str) -> None:
+                    t = ty.strip()
+                    if t.startswith("&mut "):
+                        t = t[5:].strip()
+                    elif t.startswith("&") and not t.startswith("&[") and t != "&str":
+                        t = t[1:].strip()
+                    if not t or t in _seen_ctor_tys:
+                        return
+                    _seen_ctor_tys.add(t)
+                    for inner in (parse_option_type(t), parse_vec_type(t), parse_slice_type(t), parse_set_type(t)):
+                        if inner is not None:
+                            _collect_nested_ctors(inner)
+                            return
+                    rp = parse_result_type(t) or parse_map_type(t)
+                    if rp is not None:
+                        _collect_nested_ctors(rp[0])
+                        _collect_nested_ctors(rp[1])
+                        return
+                    tp = parse_tuple_type(t)
+                    if tp is not None:
+                        for et in tp:
+                            _collect_nested_ctors(et)
+                        return
+                    short_p = t.split("::")[-1] if ("::" in t and not t.startswith(("std::", "core::", "alloc::"))) else t
+                    if short_p in all_value_ctors:
+                        for cinfo in all_value_ctors[short_p]:
+                            mk = f"{short_p}.{cinfo['name']}"
+                            if mk not in extra_ctor_ms:
+                                extra_ctor_ms.append(mk)
+                    if short_p in ir_structs:
+                        for sf in ir_structs[short_p].get("fields", []):
+                            _collect_nested_ctors(sf.get("ty", ""))
+                    if short_p in ir_enums:
+                        for ev in ir_enums[short_p].get("variants", []):
+                            for vf in ev.get("fields", []):
+                                _collect_nested_ctors(vf.get("ty", ""))
+
+                for pty in (entry.get("params") or []):
+                    _collect_nested_ctors(pty)
+
                 # Extract minimal reachable slice for this function (no unrelated broken helpers).
-                sub_ir = _slice_ir_for_target(ir, tkey, is_method)
+                sub_ir = _slice_ir_for_target(ir, tkey, is_method, extra_methods=extra_ctor_ms)
                 sub_low = lower_rust_ir_to_blood(sub_ir, allow_enums=True)
                 sub_entry = (
                     sub_low["methods"].get(tkey) if is_method
@@ -1341,6 +1647,7 @@ def evaluate_cargo_root(
                         constants=ir_consts,
                         str_constants=ir_str_consts,
                         bytes_constants=ir_bytes_consts,
+                        struct_ctors=all_value_ctors,
                     )
                     fn_oracle_path = tkey if is_method else sub_entry.get("path", tkey)
                     oracle_params = sub_entry.get("orig_params") or sub_entry["params"]
@@ -1491,6 +1798,162 @@ def evaluate_cargo_root(
         if use_cache and eval_cache_dir is not None and full_key:
             _write_json_cache(eval_cache_dir / cache_sub / f"{full_key}.json", full_key, out)
         return out
+
+
+def verify_mut_method_sequences(
+    manifest_dir: Path,
+    crate_name: str,
+    struct_name: str,
+    blood_code: str,
+    ir_structs: dict[str, Any],
+    ir_enums: dict[str, Any],
+    sequences: list[dict[str, Any]],
+    *,
+    image: str = DEFAULT_SANDBOX_IMAGE,
+) -> tuple[bool, str]:
+    """Compare multi-step `&mut self` call sequences in Rust (in-crate) vs Blood.
+
+    Each sequence dict has:
+      - "ctor": (ctor_name, args, arg_types)
+      - "steps": [(meth_name, args, arg_types, ret_ty, is_mut_self), ...]
+
+    Values are built ONLY via the declared public constructor, and every return
+    value plus every field of `self` (including private fields) is compared
+    after every `&mut self` step.
+    """
+    st = ir_structs.get(struct_name)
+    if not st:
+        return False, f"unknown struct {struct_name}"
+    sfields = st.get("fields", [])
+    is_tup = bool(st.get("is_tuple"))
+    spath = st.get("path") or struct_name
+    scalar_tys = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "usize", "isize", "bool", "f64", "str", "String", "&str"}
+
+    with TemporaryDirectory(prefix="tf-seq-") as tmp:
+        work = Path(tmp)
+        crate_copy = work / "crate"
+        _copy_crate_disposable(manifest_dir.resolve(), crate_copy)
+        lib_rs = _find_lib_rs_path(crate_copy)
+        if lib_rs is None:
+            return False, f"cannot find lib.rs in {manifest_dir}"
+        orig_lib = lib_rs.read_text(encoding="utf-8")
+        # Build Rust in-crate test driver
+        rlines = [
+            "#[cfg(test)]",
+            "mod _tf_seq_mod {",
+            "    #[allow(unused_imports)]",
+            "    use super::*;",
+            "    #[test]",
+            "    fn _tf_seq_run() {",
+            '        println!("__TF_SEQ_BEGIN__");',
+        ]
+        for si, seq in enumerate(sequences):
+            cname, cargs, ctys = seq["ctor"]
+            clits = [_crate_rust_literal(a, t, crate_name, ir_structs, ir_enums, root_prefix="crate") for a, t in zip(cargs, ctys)]
+            rlines.append(f"        {{")
+            rlines.append(f"            let mut _s = crate::{spath}::{cname}({', '.join(clits)});")
+            for fi, f in enumerate(sfields):
+                acc = f"_s.{fi}" if is_tup else f"_s.{f['name']}"
+                fmt = "{:?}" if f["ty"] in ("bool", "str", "String") else "{}"
+                rlines.append(f'            println!("{fmt}", {acc});')
+            for stp_i, (mname, margs, mtys, rty, _is_mut) in enumerate(seq["steps"]):
+                mlits = [_crate_rust_literal(a, t, crate_name, ir_structs, ir_enums, root_prefix="crate") for a, t in zip(margs, mtys)]
+                rlines.append(f"            let _r{stp_i} = _s.{mname}({', '.join(mlits)});")
+                if rty != "()":
+                    fmt = "{:?}" if rty in ("bool", "str", "String") else "{}"
+                    rlines.append(f'            println!("{fmt}", _r{stp_i});')
+                if _is_mut:
+                    for fi, f in enumerate(sfields):
+                        acc = f"_s.{fi}" if is_tup else f"_s.{f['name']}"
+                        fmt = "{:?}" if f["ty"] in ("bool", "str", "String") else "{}"
+                        rlines.append(f'            println!("{fmt}", {acc});')
+            rlines.append("        }")
+        rlines.extend([
+            '        println!("__TF_SEQ_END__");',
+            "    }",
+            "}",
+        ])
+        try:
+            lib_rs.write_text(orig_lib + "\n\n" + "\n".join(rlines) + "\n", encoding="utf-8")
+            proc = subprocess.run(
+                [
+                    "docker", "run", "--rm", "--network=none",
+                    "-e", f"RUSTUP_TOOLCHAIN={PINNED_TOOLCHAIN}",
+                    "-v", f"{crate_copy.resolve()}:/crate",
+                    "-w", "/crate",
+                    image, "sh", "-c",
+                    "cargo test --offline --lib _tf_seq_mod::_tf_seq_run -- --exact --nocapture",
+                ],
+                capture_output=True, text=True, timeout=120,
+            )
+        finally:
+            lib_rs.write_text(orig_lib, encoding="utf-8")
+        if proc.returncode != 0:
+            return False, f"Rust sequence oracle failed: {_first_error_line(proc.stderr + proc.stdout)}"
+        all_lines = [ln.rstrip("\r\n") for ln in proc.stdout.splitlines()]
+        try:
+            bi = all_lines.index("__TF_SEQ_BEGIN__") + 1
+            ei = all_lines.index("__TF_SEQ_END__", bi)
+            vals = [ln for ln in all_lines[bi:ei] if ln.strip() != ""]
+        except ValueError:
+            return False, "Rust sequence oracle missing sentinel markers"
+
+        def _parse_scalar(s: str, ty: str) -> Any:
+            if ty == "bool":
+                return s.strip() == "true"
+            if ty == "f64":
+                return float(s.strip())
+            if ty in ("str", "String", "&str"):
+                return _parse_rust_debug_str(s.strip())
+            return int(s.strip())
+
+        def _blood_field_assert(expr: str, raw_val: str, ty: str) -> str:
+            if ty not in scalar_tys:
+                raise Problem(f"unsupported sequence field type {ty}")
+            pv = _parse_scalar(raw_val, ty)
+            return f"assert {expr} == {_blood_literal(pv, ty)}"
+
+        # Build Blood test asserting initial state, every step return value, and every mutated field!
+        pos = 0
+        tblocks: list[str] = []
+        for si, seq in enumerate(sequences):
+            cname, cargs, ctys = seq["ctor"]
+            clits = [_blood_literal(a, t) for a, t in zip(cargs, ctys)]
+            blines = [f"    let _s = {struct_name}.{cname}({', '.join(clits)})"]
+            for f in sfields:
+                blines.append("    " + _blood_field_assert(f"_s.{f['name']}", vals[pos], f["ty"]))
+                pos += 1
+            for stp_i, (mname, margs, mtys, rty, is_mut) in enumerate(seq["steps"]):
+                mlits = [_blood_literal(a, t) for a, t in zip(margs, mtys)]
+                recv = "mut _s" if is_mut else "_s"
+                call = f"{struct_name}.{mname}({', '.join([recv] + mlits)})"
+                if rty == "()":
+                    blines.append(f"    {call}")
+                else:
+                    blines.append(f"    let _r{stp_i} = {call}")
+                    blines.append("    " + _blood_field_assert(f"_r{stp_i}", vals[pos], rty))
+                    pos += 1
+                if is_mut:
+                    for f in sfields:
+                        blines.append("    " + _blood_field_assert(f"_s.{f['name']}", vals[pos], f["ty"]))
+                        pos += 1
+            tblocks.append(f'test "seq_{si}" {{\n' + "\n".join(blines) + "\n}")
+
+        bpkg = work / "bpkg"
+        mkdir(bpkg)
+        atomic(bpkg / "package.blood", b'Package {\n    name: "seq"\n    version: "0.1.0"\n}\n')
+        atomic(bpkg / "seq.blood", (blood_code + "\n\n" + "\n\n".join(tblocks) + "\n").encode("utf-8"))
+        bproc = subprocess.run(
+            [
+                "docker", "run", "--rm", "--network=none",
+                "-v", f"{bpkg.resolve()}:/pkg", "-w", "/pkg",
+                image, "sh", "-c", "blood check && blood test",
+            ],
+            capture_output=True, text=True, timeout=60,
+        )
+        if bproc.returncode != 0:
+            return False, (bproc.stdout + "\n" + bproc.stderr).strip()[-1000:]
+        return True, ""
 
 
 def _is_harness_blocker_reason(reason: str) -> bool:

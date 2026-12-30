@@ -1,5 +1,17 @@
 # Rust-to-Blood Converter Progress
 
+## Round 21 (Stage 2: Private-Field Types)
+- **Primary crates:** 54 verified (`Neutron-0/rewind` 10/274, `Spine` 44/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1443), 23 exhaustive, 0 tested-limited, 0 lost.
+  - Unlocked: `Spine/git-alternative::spine_cluster::BoundedVecWriter.new` (+1 primary verified).
+- **Second test set:** **3/195 verified** (`adler2 2.0.1` **2/16**, `fnv 1.0.7` **1/4**, `strsim 0.11.1` 0/39, `hex 0.4.3` 0/25, `semver 1.0.28` 0/111), **0 `harness_blocker`s remaining** (down from 3).
+  - Unlocked: `adler2::Adler32.from_checksum`, `adler2::Adler32.checksum`, `fnv::FnvHasher.with_key`.
+- **Changes:**
+  - In-crate oracle harness in `src/transfusion/crate_port.py`: when private-field observation is needed (return values or `&mut` params lacking public getters), injects `#[cfg(test)] mod _tf_oracle_mod` into the disposable copy's `lib.rs` (handling `[lib] path` and root `lib.rs` like `fnv`) plus read-only `#[cfg(test)] pub(crate) fn _tf_fields_<S>` submodule observers, all restored verbatim in `finally`.
+  - Constructor-recipe value building (`__ctor__` in `src/transfusion/port.py`, `_find_public_value_ctors` and recursive constructor slicing in `src/transfusion/crate_port.py`): private-field values are built exclusively through public constructors that preserve invariants, never arbitrary field values.
+  - Added `verify_mut_method_sequences(...)` to execute multi-step `&mut self` call sequences from valid constructors and compare every return value plus every private field after each step.
+  - Added `tests/test_rust_private_types.py` (positive + opaque no-ctor negative + private-field mutation negative + submodule observer restore).
+- **Reports:** [round21_stage2.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round21_stage2.json), [round21_stage2_second_set.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round21_stage2_second_set.json)
+
 ## Round 20 (Stage 1: Audit Correctness)
 - **Primary crates:** 53 verified (`Neutron-0/rewind` 10/274, `Spine` 43/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1443), 23 exhaustive, 0 tested-limited, 0 lost.
 - **Second test set:** 0/195 (`adler2` 0/16, `fnv` 0/4, `strsim` 0/39, `hex` 0/25, `semver` 0/111). `Adler32.new` now accurately reports `unsupported custom impl Default for Adler32` instead of silently zero-initializing.

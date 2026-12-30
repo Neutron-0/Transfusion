@@ -179,6 +179,9 @@ def _blood_literal(value: Any, kind: str) -> str:
             args = ", ".join(_blood_literal(v, t) for v, t in fields)
             return f"{value['__enum__']}.{value['variant']}({args})"
         return f"{value['__enum__']}.{value['variant']}"
+    if isinstance(value, dict) and "__ctor__" in value:
+        cargs = ", ".join(_blood_literal(a, t) for a, t in zip(value.get("args", []), value.get("arg_types", [])))
+        return f"{value['struct']}.{value['__ctor__']}({cargs})"
     if isinstance(value, dict) and "__struct__" in value:
         fields = ", ".join(f"{k}: {_blood_literal(v, t)}" for k, (v, t) in value["fields"].items())
         return f"{value['__struct__']} {{ {fields} }}"
@@ -342,6 +345,9 @@ def _rust_literal(value: Any, kind: str) -> str:
             args = ", ".join(_rust_literal(v, t) for v, t in fields)
             return f"{value['__enum__']}::{value['variant']}({args})"
         return f"{value['__enum__']}::{value['variant']}"
+    if isinstance(value, dict) and "__ctor__" in value:
+        cargs = ", ".join(_blood_literal(a, t) for a, t in zip(value.get("args", []), value.get("arg_types", [])))
+        return f"{value['struct']}.{value['__ctor__']}({cargs})"
     if isinstance(value, dict) and "__struct__" in value:
         fields = ", ".join(f"{k}: {_rust_literal(v, t)}" for k, (v, t) in value["fields"].items())
         return f"{value['__struct__']} {{ {fields} }}"
@@ -436,7 +442,7 @@ def _run_in_sandbox(sandbox_dir: Path, cmd: str, *, image: str = DEFAULT_SANDBOX
 def _format_rust_call(function_name: str, args_lits: list[str], param_types: list[str], raw_args: list[Any]) -> str:
     if "." in function_name:
         ty_name, meth = function_name.split(".", 1)
-        if param_types and raw_args and isinstance(raw_args[0], dict) and ("__enum__" in raw_args[0] or "__struct__" in raw_args[0]):
+        if param_types and raw_args and isinstance(raw_args[0], dict) and ("__enum__" in raw_args[0] or "__struct__" in raw_args[0] or "__ctor__" in raw_args[0]):
             return f"({args_lits[0]}).{meth}({', '.join(args_lits[1:])})"
         return f"{ty_name}::{meth}({', '.join(args_lits)})"
     return f"{function_name}({', '.join(args_lits)})"
@@ -455,7 +461,7 @@ def _format_blood_call(
         ]
     if "." in symbol:
         ty_name, meth = symbol.split(".", 1)
-        if raw_args and isinstance(raw_args[0], dict) and ("__enum__" in raw_args[0] or "__struct__" in raw_args[0]) and not (moved_params and moved_params[0]):
+        if raw_args and isinstance(raw_args[0], dict) and ("__enum__" in raw_args[0] or "__struct__" in raw_args[0] or "__ctor__" in raw_args[0]) and not (moved_params and moved_params[0]):
             return f"({args_lits[0]}).{meth}({', '.join(args_lits[1:])})"
         return f"{ty_name}.{meth}({', '.join(args_lits)})"
     return f"{symbol}({', '.join(args_lits)})"
@@ -588,11 +594,13 @@ def generate_inputs_with_meta(
     constants: list[int] | None = None,
     str_constants: list[str] | None = None,
     bytes_constants: list[list[int]] | None = None,
+    struct_ctors: dict[str, list[dict[str, Any]]] | None = None,
 ) -> tuple[list[list[Any]], dict[str, Any]]:
     """Generate deterministic test inputs with domain metadata (exhaustive vs sampled/limited)."""
     consts = sorted(set(constants or []))
     str_consts = list(dict.fromkeys(str_constants or []))
     bytes_consts = [list(b) for b in (bytes_constants or [])]
+    ctors_map = struct_ctors or {}
     size_consts = sorted({
         s
         for c in consts
@@ -695,6 +703,9 @@ def generate_inputs_with_meta(
         if skey is not None:
             s = structs[skey]
             fields = s.get("fields", [])
+            if any(not f.get("public") for f in fields) and skey in ctors_map:
+                # Build ONLY through public constructors that preserve invariants.
+                return None
             if not fields:
                 return None
             f_doms = []
@@ -894,6 +905,29 @@ def generate_inputs_with_meta(
         if skey is not None:
             s = structs[skey]
             fields = s.get("fields", [])
+            if any(not f.get("public") for f in fields) and skey in ctors_map:
+                out_ctors: list[Any] = []
+                for ctor in ctors_map[skey]:
+                    cparams = ctor.get("params", [])
+                    if not cparams:
+                        out_ctors.append({
+                            "__ctor__": ctor["name"],
+                            "struct": skey,
+                            "args": [],
+                            "arg_types": [],
+                        })
+                    else:
+                        apools = [_boundaries(pt, depth + 1) for pt in cparams]
+                        limit = min(32, max(len(p) for p in apools))
+                        for idx in range(limit):
+                            out_ctors.append({
+                                "__ctor__": ctor["name"],
+                                "struct": skey,
+                                "args": [p[idx % len(p)] for p in apools],
+                                "arg_types": list(cparams),
+                            })
+                if out_ctors:
+                    return _dedupe_vals(out_ctors)
             if fields:
                 f_pools = [_boundaries(f["ty"], depth + 1) for f in fields]
                 limit = min(12, max(len(p) for p in f_pools))
@@ -1005,6 +1039,15 @@ def generate_inputs_with_meta(
         if skey is not None:
             s = structs[skey]
             fields = s.get("fields", [])
+            if any(not f.get("public") for f in fields) and skey in ctors_map:
+                ctor = rng.choice(ctors_map[skey])
+                cparams = ctor.get("params", [])
+                return {
+                    "__ctor__": ctor["name"],
+                    "struct": skey,
+                    "args": [_random_val(pt, depth + 1) for pt in cparams],
+                    "arg_types": list(cparams),
+                }
             if fields:
                 return {
                     "__struct__": skey,
@@ -1354,7 +1397,7 @@ def _verify_blood_package(
                         (f"mut {av}" if i < len(mut_ref_params) and mut_ref_params[i] else (f"move {av}" if moved_params and i < len(moved_params) and moved_params[i] else av))
                         for i, av in enumerate(arg_vars)
                     ]
-                    if "." in symbol and case.args and isinstance(case.args[0], dict) and ("__enum__" in case.args[0] or "__struct__" in case.args[0]) and not (moved_params and moved_params[0]):
+                    if "." in symbol and case.args and isinstance(case.args[0], dict) and ("__enum__" in case.args[0] or "__struct__" in case.args[0] or "__ctor__" in case.args[0]) and not (moved_params and moved_params[0]):
                         _, meth = symbol.split(".", 1)
                         call = f"{arg_vars[0]}.{meth}({', '.join(call_args[1:])})"
                     else:
