@@ -24,7 +24,9 @@ from .port import (
     _parse_rust_debug_str,
     _rust_literal,
     _verify_blood_package,
+    extract_ir_bytes_constants,
     extract_ir_constants,
+    extract_ir_str_constants,
     generate_inputs_with_meta,
 )
 from .rust_ir import (
@@ -1331,10 +1333,14 @@ def evaluate_cargo_root(
                 atomic(pkg_dir / "port.blood", sub_low["blood_code"].encode("utf-8"))
                 try:
                     ir_consts = extract_ir_constants(sub_ir)
+                    ir_str_consts = extract_ir_str_constants(sub_ir)
+                    ir_bytes_consts = extract_ir_bytes_constants(sub_ir)
                     inputs, case_meta = generate_inputs_with_meta(
                         sub_entry["params"], ir_structs, ir_enums,
                         MIN_NONFINITE_CASES, 42, -100, 100,
                         constants=ir_consts,
+                        str_constants=ir_str_consts,
+                        bytes_constants=ir_bytes_consts,
                     )
                     fn_oracle_path = tkey if is_method else sub_entry.get("path", tkey)
                     oracle_params = sub_entry.get("orig_params") or sub_entry["params"]

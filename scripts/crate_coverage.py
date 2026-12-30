@@ -34,7 +34,14 @@ def _git_short_sha(crate_root: Path) -> str:
             capture_output=True, text=True, timeout=10,
         )
         if proc.returncode == 0 and proc.stdout.strip():
-            return proc.stdout.strip()
+            sha = proc.stdout.strip()
+            dirty = subprocess.run(
+                ["git", "-C", str(crate_root), "status", "--porcelain"],
+                capture_output=True, text=True, timeout=10,
+            )
+            if dirty.returncode == 0 and dirty.stdout.strip():
+                return f"{sha}-dirty"
+            return sha
     except (OSError, subprocess.SubprocessError):
         pass
     return "unknown"

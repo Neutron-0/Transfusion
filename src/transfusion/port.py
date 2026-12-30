@@ -10,6 +10,7 @@ from pathlib import Path
 import random
 import re
 import shutil
+import struct
 import subprocess
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -108,6 +109,36 @@ def _escape_rust_str(s: str) -> str:
     return "".join(out)
 
 
+def _rle_bytes(value: list[int]) -> list[tuple[int, int]]:
+    """Run-length encode a byte list as (byte_val, count) runs."""
+    if not value:
+        return []
+    runs: list[tuple[int, int]] = []
+    cur = int(value[0])
+    cnt = 1
+    for x in value[1:]:
+        b = int(x)
+        if b == cur:
+            cnt += 1
+        else:
+            runs.append((cur, cnt))
+            cur = b
+            cnt = 1
+    runs.append((cur, cnt))
+    return runs
+
+
+def _rust_bytes_rle(value: list[int]) -> str:
+    runs = _rle_bytes(value)
+    stmts = ["let mut __b: Vec<u8> = Vec::with_capacity(%d);" % len(value)]
+    for b, cnt in runs:
+        if cnt == 1:
+            stmts.append(f"__b.push({b}_u8);")
+        else:
+            stmts.append(f"__b.extend(std::iter::repeat({b}_u8).take({cnt}));")
+    return "{ " + " ".join(stmts) + " __b }"
+
+
 def _blood_literal(value: Any, kind: str) -> str:
     if isinstance(value, dict) and "__option__" in value:
         if value["__option__"] == "None":
@@ -165,10 +196,27 @@ def _blood_literal(value: Any, kind: str) -> str:
     if kind == "isize":
         return f"{int(value)}i64"
     if kind == "f64":
-        return f"{float(value)}f64"
+        fv = float(value)
+        if math.isnan(fv):
+            return "(0.0f64 / 0.0f64)"
+        if math.isinf(fv):
+            return "(1.0f64 / 0.0f64)" if fv > 0 else "(-1.0f64 / 0.0f64)"
+        if fv == 0.0 and math.copysign(1.0, fv) < 0:
+            return "(-0.0f64)"
+        return f"{fv}f64"
     if kind in ("str", "String"):
         return _escape_rust_str(str(value))
     if kind == "&[u8]":
+        if len(value) > 64:
+            runs = _rle_bytes(value)
+            stmts = ["let __b = Vec.new<u8>()"]
+            for ri, (b, cnt) in enumerate(runs):
+                if cnt == 1:
+                    stmts.append(f"__b.push({b}u8)")
+                else:
+                    iv = f"__r{ri}"
+                    stmts.append(f"let {iv} = 0u64\n    while {iv} < {cnt}u64 {{ __b.push({b}u8); {iv} = {iv} + 1u64 }}")
+            return "{\n    " + "\n    ".join(stmts) + "\n    __b\n}"
         items = ", ".join(f"{int(b)}u8" for b in value)
         return f"[{items}]"
     fm = re.fullmatch(r"\[(i8|u8|i16|u16|i32|u32|i64|u64); (\d+)\]", kind)
@@ -302,12 +350,21 @@ def _rust_literal(value: Any, kind: str) -> str:
     if kind in ("i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "usize", "isize"):
         return f"{int(value)}_{kind}"
     if kind == "f64":
-        return f"{float(value)}_f64"
+        fv = float(value)
+        if math.isnan(fv):
+            return "f64::NAN"
+        if math.isinf(fv):
+            return "f64::INFINITY" if fv > 0 else "f64::NEG_INFINITY"
+        if fv == 0.0 and math.copysign(1.0, fv) < 0:
+            return "-0.0_f64"
+        return f"{fv}_f64"
     if kind == "str":
         return _escape_rust_str(str(value))
     if kind == "String":
         return f"String::from({_escape_rust_str(str(value))})"
     if kind == "&[u8]":
+        if len(value) > 64:
+            return f"&{_rust_bytes_rle(value)}"
         items = ", ".join(f"{int(b)}_u8" for b in value)
         return f"&[{items}]"
     fm = re.fullmatch(r"\[(i8|u8|i16|u16|i32|u32|i64|u64); (\d+)\]", kind)
@@ -407,6 +464,7 @@ def _format_blood_call(
 MIN_NONFINITE_CASES = 64
 MAX_EXHAUSTIVE_CASES = 256
 _MAX_SIZE_FROM_CONST = 256
+_MAX_BYTE_SLICE_CONST = 16384
 _SAFE_INT = 2**53 - 1
 _INT_BOUNDS: dict[str, tuple[int, int]] = {
     "i8": (-128, 127),
@@ -450,6 +508,60 @@ def extract_ir_constants(ir_or_node: Any) -> list[int]:
     return sorted(found)
 
 
+def extract_ir_str_constants(ir_or_node: Any) -> list[str]:
+    """Extract string literal constants from a rustc_ir dict or AST node."""
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def _walk(node: Any) -> None:
+        if isinstance(node, list):
+            for x in node:
+                _walk(x)
+            return
+        if not isinstance(node, dict):
+            return
+        if node.get("kind") == "lit" and node.get("ty") == "str" and isinstance(node.get("value"), str):
+            v = node["value"]
+            if len(v) <= 256 and v not in seen:
+                seen.add(v)
+                found.append(v)
+            return
+        for v in node.values():
+            if isinstance(v, (dict, list)):
+                _walk(v)
+
+    _walk(ir_or_node)
+    return found
+
+
+def extract_ir_bytes_constants(ir_or_node: Any) -> list[list[int]]:
+    """Extract byte-string literal constants (`b"..."`) from a rustc_ir dict or AST node."""
+    found: list[list[int]] = []
+    seen: set[tuple[int, ...]] = set()
+
+    def _walk(node: Any) -> None:
+        if isinstance(node, list):
+            for x in node:
+                _walk(x)
+            return
+        if not isinstance(node, dict):
+            return
+        if node.get("kind") == "lit" and node.get("ty") == "&[u8]" and isinstance(node.get("value"), list):
+            raw = node["value"]
+            if len(raw) <= 256 and all(isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 255 for x in raw):
+                key = tuple(raw)
+                if key not in seen:
+                    seen.add(key)
+                    found.append(list(key))
+            return
+        for v in node.values():
+            if isinstance(v, (dict, list)):
+                _walk(v)
+
+    _walk(ir_or_node)
+    return found
+
+
 def _row_key(row: list[Any]) -> str:
     return json.dumps(row, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
@@ -474,9 +586,13 @@ def generate_inputs_with_meta(
     low: int = -1000,
     high: int = 1000,
     constants: list[int] | None = None,
+    str_constants: list[str] | None = None,
+    bytes_constants: list[list[int]] | None = None,
 ) -> tuple[list[list[Any]], dict[str, Any]]:
     """Generate deterministic test inputs with domain metadata (exhaustive vs sampled/limited)."""
     consts = sorted(set(constants or []))
+    str_consts = list(dict.fromkeys(str_constants or []))
+    bytes_consts = [list(b) for b in (bytes_constants or [])]
     size_consts = sorted({
         s
         for c in consts
@@ -626,25 +742,48 @@ def generate_inputs_with_meta(
                 100, -100, 127, -127, 128, -128, 255, 256,
                 eff_lo, eff_lo + 1, eff_hi - 1, eff_hi,
             ]
-            near_c = [v for c in consts for v in (c - 1, c, c + 1)]
-            return _dedupe_vals([v for v in (base + near_c) if eff_lo <= v <= eff_hi])
+            near_c = [v for c in consts for v in (c, c - 1, c + 1) if lo <= v <= hi]
+            in_range_base = [v for v in base if eff_lo <= v <= eff_hi]
+            return _dedupe_vals(near_c + in_range_base)
         if ty == "f64":
             base = [-1.5, -1.0, -0.5, -0.0, 0.0, 0.5, 1.0, 3.25, float(low), float(high)]
             near_c = [float(v) for c in consts for v in (c - 1, c, c + 1)]
             return _dedupe_vals(base + near_c)
         if ty in ("str", "String", "&str", "std::string::String", "alloc::string::String"):
             base = ["", "a", "ab", "hello", "café", "🦀", "\0", "a\0b", " \t\n", "x" * 31, "x" * 32, "x" * 33]
+            near_str: list[str] = []
+            for sv in str_consts:
+                near_str.append(sv)
+                if sv:
+                    near_str.append(sv[:-1])
+                    near_str.append(sv + "x")
             near_s = ["x" * s for s in size_consts]
-            return _dedupe_vals(base + near_s)
+            return _dedupe_vals(near_str + base + near_s)
         if ty == "&[u8]":
             base = [[], [0], [1], [65], [65, 65], [65, 65, 65], [65, 66, 67], [65, 0, 67], [255, 0, 128], [1, 2, 3, 4, 5]]
             near_s: list[list[int]] = []
+            all_bconsts = list(bytes_consts)
+            for sv in str_consts:
+                if len(sv) <= 64:
+                    all_bconsts.append(list(sv.encode("utf-8")))
+            for bv in all_bconsts:
+                near_s.append(bv)
+                if bv:
+                    near_s.append(bv[:-1])
+                    near_s.append(bv[:-1] + [(bv[-1] ^ 1) & 0xFF])
+                    near_s.append([(bv[0] ^ 1) & 0xFF] + bv[1:])
+                    near_s.append(bv + [0])
+            for c in consts:
+                if 0 < c <= _MAX_BYTE_SLICE_CONST:
+                    near_s.append([65] * (c - 1) + [0])
+                    near_s.append([65] * c + [0])
+                    near_s.append([65] * c)
             for s in size_consts:
                 if s <= 128:
                     near_s.append([65] * s)
                     if s > 0:
                         near_s.append([65] * (s - 1) + [0])
-            return _dedupe_vals(base + near_s)
+            return _dedupe_vals(near_s + base)
         fm = re.fullmatch(r"\[(i8|u8|i16|u16|i32|u32|i64|u64); (\d+)\]", ty)
         if fm and int(fm.group(2)) <= 64:
             elem_ty, n = fm.group(1), int(fm.group(2))
@@ -1105,6 +1244,13 @@ def _verify_blood_package(
                 for var, (eval_, ety) in zip(vars_, elems):
                     out.extend(_emit_blood_asserts(var, eval_, ety, indent))
                 return out
+            if ty == "f64":
+                fv = float(expected)
+                if math.isnan(fv):
+                    rv = _next_tmp("f")
+                    return [f"{indent}let {rv} = {expr}", f"{indent}assert {rv} != {rv}"]
+                bits = struct.unpack("<Q", struct.pack("<d", fv))[0]
+                return [f"{indent}assert ({expr}).to_bits() == {bits}u64"]
             return [f"{indent}assert {expr} == {_blood_literal(expected, ty)}"]
 
         def _emit_blood_bool(expr: str, expected: Any, ty: str) -> str:
@@ -1176,6 +1322,12 @@ def _verify_blood_package(
                 checks = [_emit_blood_bool(var, eval_, ety) for var, (eval_, ety) in zip(vars_, elems)]
                 body = " && ".join(checks) if checks else "true"
                 return f"(match {expr} {{ {pat} => {body}, }})"
+            if ty == "f64":
+                fv = float(expected)
+                if math.isnan(fv):
+                    return f"({expr} != {expr})"
+                bits = struct.unpack("<Q", struct.pack("<d", fv))[0]
+                return f"(({expr}).to_bits() == {bits}u64)"
             return f"({expr} == {_blood_literal(expected, ty)})"
 
         chunk_size = 16
@@ -1184,7 +1336,16 @@ def _verify_blood_package(
             chunk = cases[ci:ci + chunk_size]
             assertions: list[str] = []
             for case in chunk:
-                call_lits = [_blood_literal(v, t) for v, t in zip(case.args, param_types)]
+                call_lits: list[str] = []
+                pre_stmts: list[str] = []
+                for v, t in zip(case.args, param_types):
+                    if t == "&[u8]" and isinstance(v, list) and len(v) > 64:
+                        bv = _next_tmp("bv")
+                        pre_stmts.append(f"    let {bv} = {_blood_literal(v, t)}")
+                        call_lits.append(f"{bv}.view_of()")
+                    else:
+                        call_lits.append(_blood_literal(v, t))
+                assertions.extend(pre_stmts)
                 if mut_ref_params and any(mut_ref_params):
                     arg_vars = [_next_tmp("ma") for _ in call_lits]
                     for av, alit in zip(arg_vars, call_lits):

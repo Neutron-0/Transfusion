@@ -1,0 +1,171 @@
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from transfusion.core import atomic, mkdir
+from transfusion.port import (
+    DEFAULT_SANDBOX_IMAGE,
+    PortCase,
+    _blood_literal,
+    _rust_literal,
+    _verify_blood_package,
+    port_single_function,
+)
+from transfusion.rust_ir import extract_rust_ir, lower_rust_ir_to_blood
+
+
+class Stage1AuditTests(unittest.TestCase):
+    def test_f64_literals_handle_nan_inf_neg_zero(self) -> None:
+        self.assertEqual(_blood_literal(float("nan"), "f64"), "(0.0f64 / 0.0f64)")
+        self.assertEqual(_blood_literal(float("inf"), "f64"), "(1.0f64 / 0.0f64)")
+        self.assertEqual(_blood_literal(float("-inf"), "f64"), "(-1.0f64 / 0.0f64)")
+        self.assertEqual(_blood_literal(-0.0, "f64"), "(-0.0f64)")
+        self.assertEqual(_rust_literal(float("nan"), "f64"), "f64::NAN")
+        self.assertEqual(_rust_literal(float("inf"), "f64"), "f64::INFINITY")
+        self.assertEqual(_rust_literal(float("-inf"), "f64"), "f64::NEG_INFINITY")
+        self.assertEqual(_rust_literal(-0.0, "f64"), "-0.0_f64")
+
+    def test_f64_oracle_distinguishes_nan_and_neg_zero(self) -> None:
+        with TemporaryDirectory() as tmp:
+            pkg = Path(tmp)
+            mkdir(pkg)
+            atomic(pkg / "package.blood", b'Package {\n    name: "f64chk"\n    version: "0.1.0"\n}\n')
+            atomic(
+                pkg / "f64chk.blood",
+                b"pub fn port_id(x: f64) -> f64 { x }\n",
+            )
+            ok_pos, diag_pos = _verify_blood_package(
+                pkg, "port_id", ["f64"], "f64",
+                [
+                    PortCase(args=[float("nan")], expected=float("nan")),
+                    PortCase(args=[-0.0], expected=-0.0),
+                    PortCase(args=[0.0], expected=0.0),
+                ],
+                image=DEFAULT_SANDBOX_IMAGE,
+            )
+            self.assertTrue(ok_pos, diag_pos)
+            # Negative: +0.0 must NOT match -0.0
+            ok_neg_z, _ = _verify_blood_package(
+                pkg, "port_id", ["f64"], "f64",
+                [PortCase(args=[0.0], expected=-0.0)],
+                image=DEFAULT_SANDBOX_IMAGE,
+            )
+            self.assertFalse(ok_neg_z, "oracle must reject +0.0 when -0.0 is expected")
+            # Negative: 0.0 must NOT match NaN
+            ok_neg_nan, _ = _verify_blood_package(
+                pkg, "port_id", ["f64"], "f64",
+                [PortCase(args=[0.0], expected=float("nan"))],
+                image=DEFAULT_SANDBOX_IMAGE,
+            )
+            self.assertFalse(ok_neg_nan, "oracle must reject 0.0 when NaN is expected")
+
+    def test_mixed_shift_and_bitwise_not(self) -> None:
+        with TemporaryDirectory() as tmp:
+            rs = Path(tmp) / "m.rs"
+            rs.write_text(
+                "pub fn shl_mix(a: u8, b: u64) -> u8 { a << b }\n"
+                "pub fn bnot_u32(x: u32) -> u32 { !x }\n"
+                "pub fn lnot_bool(x: bool) -> bool { !x }\n",
+                encoding="utf-8",
+            )
+            ir = extract_rust_ir(rs, image=DEFAULT_SANDBOX_IMAGE)
+            low = lower_rust_ir_to_blood(ir)
+            code = low["blood_code"]
+            self.assertIn("~x", code)
+            self.assertIn("!x", code)
+            self.assertIn("_sh >= 8u64", code)
+
+            pkg = Path(tmp) / "pkg"
+            mkdir(pkg)
+            atomic(pkg / "package.blood", b'Package {\n    name: "m"\n    version: "0.1.0"\n}\n')
+            atomic(pkg / "m.blood", code.encode("utf-8"))
+            ok, diag = _verify_blood_package(
+                pkg, "port_shl_mix", ["u8", "u64"], "u8",
+                [PortCase(args=[1, 3], expected=8), PortCase(args=[3, 7], expected=128)],
+                image=DEFAULT_SANDBOX_IMAGE,
+            )
+            self.assertTrue(ok, diag)
+            # Negative: shift by 256 must trap shift_out_of_bounds (not truncate to 0!)
+            ok_ovf, diag_ovf = _verify_blood_package(
+                pkg, "port_shl_mix", ["u8", "u64"], "u8",
+                [PortCase(args=[3, 256], expected=3)],
+                image=DEFAULT_SANDBOX_IMAGE,
+            )
+            self.assertFalse(ok_ovf)
+            self.assertIn("shift_out_of_bounds", diag_ovf)
+
+            ok_bnot, diag_bnot = _verify_blood_package(
+                pkg, "port_bnot_u32", ["u32"], "u32",
+                [PortCase(args=[11], expected=4294967284), PortCase(args=[0], expected=4294967295)],
+                image=DEFAULT_SANDBOX_IMAGE,
+            )
+            self.assertTrue(ok_bnot, diag_bnot)
+
+    def test_custom_default_impl_not_zero_initialized(self) -> None:
+        with TemporaryDirectory() as tmp:
+            rs = Path(tmp) / "d.rs"
+            rs.write_text(
+                "pub struct NonZeroDef { pub a: u16 }\n"
+                "impl Default for NonZeroDef { fn default() -> Self { NonZeroDef { a: 1 } } }\n"
+                "pub fn make_def() -> NonZeroDef { Default::default() }\n",
+                encoding="utf-8",
+            )
+            ir = extract_rust_ir(rs, image=DEFAULT_SANDBOX_IMAGE)
+            low = lower_rust_ir_to_blood(ir)
+            self.assertNotIn("make_def", low["functions"])
+            reasons = {b["name"]: b["reason"] for b in low["blocked"]}
+            self.assertIn("make_def", reasons)
+            self.assertIn("custom impl Default", reasons["make_def"])
+
+            # Positive: #[derive(Default)] IS allowed and lowers to default field values
+            rs2 = Path(tmp) / "d2.rs"
+            rs2.write_text(
+                "#[derive(Default)]\n"
+                "pub struct DerivedDef { pub a: u16, pub b: Option<u64> }\n"
+                "pub fn make_derived() -> DerivedDef { DerivedDef::default() }\n",
+                encoding="utf-8",
+            )
+            ir2 = extract_rust_ir(rs2, image=DEFAULT_SANDBOX_IMAGE)
+            low2 = lower_rust_ir_to_blood(ir2)
+            self.assertIn("make_derived", low2["functions"], low2["blocked"])
+
+    def test_byte_slice_large_const_boundary_kills_mutant(self) -> None:
+        with TemporaryDirectory() as tmp:
+            rs = Path(tmp) / "bin.rs"
+            rs.write_text(
+                "pub fn has_nul_prefix(data: &[u8]) -> bool {\n"
+                "    let n = data.len().min(8000);\n"
+                "    data[..n].contains(&0)\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            ir = extract_rust_ir(rs, image=DEFAULT_SANDBOX_IMAGE)
+            low = lower_rust_ir_to_blood(ir)
+            from transfusion.port import extract_ir_constants, generate_inputs_with_meta, record_rust_cases
+            inputs, _ = generate_inputs_with_meta(["&[u8]"], {}, {}, 64, 42, -100, 100, constants=extract_ir_constants(ir))
+            cases = record_rust_cases(rs, "has_nul_prefix", ["&[u8]"], "bool", inputs, image=DEFAULT_SANDBOX_IMAGE)
+            pkg = Path(tmp) / "pkg"
+            mkdir(pkg)
+            atomic(pkg / "package.blood", b'Package {\n    name: "bin"\n    version: "0.1.0"\n}\n')
+            atomic(pkg / "bin.blood", low["blood_code"].encode("utf-8"))
+            ok_base, diag_base = _verify_blood_package(
+                pkg, low["functions"]["has_nul_prefix"]["symbol"], ["&[u8]"], "bool", cases,
+                image=DEFAULT_SANDBOX_IMAGE,
+            )
+            self.assertTrue(ok_base, diag_base)
+            # Now mutate 8000 -> 7999 and confirm the harness rejects the mutant!
+            mut_code = low["blood_code"].replace("8000u64", "7999u64")
+            self.assertNotEqual(mut_code, low["blood_code"])
+            atomic(pkg / "bin.blood", mut_code.encode("utf-8"))
+            ok_mut, _ = _verify_blood_package(
+                pkg, low["functions"]["has_nul_prefix"]["symbol"], ["&[u8]"], "bool", cases,
+                image=DEFAULT_SANDBOX_IMAGE,
+            )
+            self.assertFalse(ok_mut, "mutated 8000 -> 7999 must be rejected by oracle")
+
+
+if __name__ == "__main__":
+    unittest.main()

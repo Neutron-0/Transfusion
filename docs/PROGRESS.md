@@ -1,5 +1,19 @@
 # Rust-to-Blood Converter Progress
 
+## Round 20 (Stage 1: Audit Correctness)
+- **Primary crates:** 53 verified (`Neutron-0/rewind` 10/274, `Spine` 43/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1443), 23 exhaustive, 0 tested-limited, 0 lost.
+- **Second test set:** 0/195 (`adler2` 0/16, `fnv` 0/4, `strsim` 0/39, `hex` 0/25, `semver` 0/111). `Adler32.new` now accurately reports `unsupported custom impl Default for Adler32` instead of silently zero-initializing.
+- **Dex count delta (1425 → 1443, tests 367 → 368):** `Dex` commit `ac6d88e` (`feat(conversations): add SQLite conversation persistence, IPC, and store sync`) added 18 production functions (10 in `src-tauri/src/commands/conversations.rs`, 8 in `src-tauri/src/storage/db.rs`) and 1 `#[test]` function (`conversation_crud_and_messages_round_trip`). Round 19 ran while those edits were uncommitted (so it logged HEAD `81d3ed9`). `scripts/crate_coverage.py` now appends `-dirty` when a crate repo has uncommitted changes.
+- **Mutation audit (`scripts/audit_mutations.py`):**
+  - Initial run found 7 surviving mutants across `is_binary_content`/`is_binary` (`8000` → `7999`), `FileMode.from_u32` (octal constants clipped to `[-100, 100]`), `GitTreeEntry.is_*` (missing string literal extraction), and `LfsPointer.is_lfs_pointer_bytes` (missing UTF-8 encoding of string literals for `&[u8]` inputs).
+  - Fixed generally in `src/transfusion/port.py` and `src/transfusion/crate_port.py`: added `extract_ir_str_constants`/`extract_ir_bytes_constants`, clipped `near_c` against type bounds `[lo, hi]`, added `_MAX_BYTE_SLICE_CONST = 16384` with compact RLE `Vec<u8>` builders (hoisted to avoid Blood `view_escapes`), and encoded `str_consts` as UTF-8 `&[u8]` boundary inputs.
+  - Final audit: **53/53 verified (`base_fail=0`), 97/97 mutants killed, 0 survived, 0 compile errors, 0 unmutated**.
+- **Edge-case probe & differential fuzzer (`scripts/diff_fuzz_rust.py`):**
+  - Found and fixed mixed-width shift RHS truncation (`1u8 << 256u64` → bounds-checked shift trapping `shift_out_of_bounds`), integer unary `!` lowering to Blood `~`, `f64` `NaN`/`inf`/`-inf`/`-0.0` literals and `.to_bits()`/`!=` oracle equality, `custom_default_types` blocking manual `impl Default` while allowing `#[derive(Default)]` (`!tcx.is_automatically_derived`), and method `mut_param`/`mut_shadows`.
+  - Final 60-seed differential fuzz (`2026..2085`): **748 value matches, 132 trap/panic matches, 0 compile errors, 0 mismatches**.
+- **Local CI:** `scripts/run_local_ci.py` passed (`347 tests`, `docker_skips=0`, including new `tests/test_rust_stage1_audit.py`).
+- **Reports:** [round20_stage1.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round20_stage1.json), [round20_stage1_second_set.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round20_stage1_second_set.json), [stage1_mutation_audit.json](file:///C:/vault/Blood%20Anything/base/docs/reports/stage1_mutation_audit.json), [stage1_fuzz_report.json](file:///C:/vault/Blood%20Anything/base/docs/reports/stage1_fuzz_report.json)
+
 ## Round 19 (Priorities 1–3: `&mut`, `Default`, `Array`/`Repeat`, `char`/Byte Literals, `chars()`, `AsRef<[u8]>`, Endian Bytes)
 - **Primary crates:** 53 verified (`Neutron-0/rewind` 10/274, `Spine` 43/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1443), 23 exhaustive, 0 tested-limited, 0 lost.
 - **Unlocked:** `Spine/git-alternative::spine_artifact::{LfsPointer.is_lfs_pointer_bytes, LfsTrackingRules.new}`, `spine_migration::{GitOid.zero, GitOid.is_zero}`, and 1 more `Spine` function (+5 verified).

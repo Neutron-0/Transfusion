@@ -129,7 +129,7 @@ pub fn show_it<T: Display>(x: T) -> usize {
     1
 }
 
-pub fn take_into(s: impl Into<String>) -> usize {
+pub fn take_into(s: impl Into<Vec<u8>>) -> usize {
     let _ = s;
     2
 }

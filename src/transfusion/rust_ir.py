@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -961,6 +962,9 @@ def _default_value_expr(
         return f"({ds[0]},)" if len(ds) == 1 else f"({', '.join(ds)})"
     short = ty.split("::")[-1] if "::" in ty else ty
     if short in struct_defs and short in known_types:
+        custom_defaults = getattr(_THREAD_CTX, "custom_default_types", frozenset())
+        if short in custom_defaults:
+            raise Problem(f"unsupported custom impl Default for {short}")
         st = struct_defs[short]
         fs = ", ".join(
             f"{f['name']}: {_default_value_expr(f['ty'], known_types, struct_defs, type_params, depth + 1)}"
@@ -992,7 +996,14 @@ def _lower_expr(
         if ty in _INT_TYPES:
             return f"{val}{ty}"
         if ty == "f64":
-            return f"{float(val)}f64"
+            fv = float(val)
+            if math.isnan(fv):
+                return "(0.0f64 / 0.0f64)"
+            if math.isinf(fv):
+                return "(1.0f64 / 0.0f64)" if fv > 0 else "(-1.0f64 / 0.0f64)"
+            if fv == 0.0 and math.copysign(1.0, fv) < 0:
+                return "(-0.0f64)"
+            return f"{fv}f64"
         if ty == "bool":
             return val
         if ty == "str":
@@ -1034,6 +1045,8 @@ def _lower_expr(
         if op not in ("-", "!"):
             raise Problem(f"unsupported unary op {op}")
         inner = _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        if op == "!" and node.get("ty") in _INT_TYPES:
+            return f"(~{inner})"
         return f"({op}{inner})"
     if kind == "bin":
         op = node["op"]
@@ -1041,8 +1054,21 @@ def _lower_expr(
             raise Problem(f"unsupported binary op {op}")
         left = _lower_expr(node["left"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         right = _lower_expr(node["right"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        if op in ("<<", ">>") and node["ty"] in _INT_TYPES and node["right"].get("ty") != node["ty"]:
-            right = f"({right}).to_{node['ty']}()"
+        if op in ("<<", ">>") and node["ty"] in _INT_TYPES:
+            lty = node["ty"]
+            rty = node["right"].get("ty", lty)
+            if rty != lty and rty in _INT_TYPES:
+                bits = int(lty[1:])
+                cond = f"_sh < 0{rty} || _sh >= {bits}{rty}" if rty.startswith("i") else f"_sh >= {bits}{rty}"
+                return (
+                    "{\n"
+                    f"    let _lhs = {left}\n"
+                    f"    let _sh = {right}\n"
+                    f"    if {cond} {{ _lhs {op} {bits}{lty} }} else {{ _lhs {op} (_sh).to_{lty}() }}\n"
+                    "}"
+                )
+            if rty != lty:
+                right = f"({right}).to_{lty}()"
         return f"({left} {op} {right})"
     if kind == "if":
         cond = _lower_expr(node["cond"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
@@ -1571,6 +1597,18 @@ def _lower_expr(
             raise Problem(f"unsupported assign op {node['op']}")
         lhs = _lower_expr(node["lhs"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         rhs = _lower_expr(node["rhs"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        if op in ("<<", ">>"):
+            lty = node["lhs"].get("ty", "")
+            rty = node["rhs"].get("ty", lty)
+            if lty in _INT_TYPES and rty in _INT_TYPES and rty != lty:
+                bits = int(lty[1:])
+                cond = f"_sh < 0{rty} || _sh >= {bits}{rty}" if rty.startswith("i") else f"_sh >= {bits}{rty}"
+                return (
+                    "{\n"
+                    f"    let _sh = {rhs}\n"
+                    f"    if {cond} {{ {lhs} = ({lhs} {op} {bits}{lty}) }} else {{ {lhs} = ({lhs} {op} (_sh).to_{lty}()) }}\n"
+                    "}"
+                )
         return f"{lhs} = ({lhs} {op} {rhs})"
     raise Problem(f"unsupported expression kind {kind}")
 
@@ -1686,6 +1724,10 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
     mut_fn_params: dict[str, list[bool]] = {}
     _THREAD_CTX.struct_defs = struct_defs
     _THREAD_CTX.mut_fn_params = mut_fn_params
+    _THREAD_CTX.custom_default_types = frozenset(
+        {m["type"] for m in ir.get("methods", []) if m.get("name") == "default"}
+        | set(ir.get("custom_default_types") or [])
+    )
     for fn in ir.get("functions", []):
         if not fn.get("blocked_reason"):
             fpath = fn.get("path") or fn["name"]
@@ -1895,6 +1937,8 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums, lower_tp_names, moved_fn_params, struct_defs, mut_fn_params)
             if not body_src.startswith("{"):
                 body_src = "{\n    " + body_src + "\n}"
+            if mut_shadows:
+                body_src = "{\n    " + "\n    ".join(mut_shadows) + "\n    " + body_src[1:].lstrip()
             sig_params = ", ".join(
                 f"{'mut ' if mrf else ('move ' if mv else '')}{pn}: {'[u8]' if pt == '&[u8]' else pt}"
                 for (pn, pt, _), mv, mrf in zip(params, moved_flags, mut_ref_flags)

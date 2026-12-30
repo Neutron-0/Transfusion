@@ -651,6 +651,7 @@ impl rustc_driver::Callbacks for Extract {
         let mut enums = Vec::new();
         let mut functions = Vec::new();
         let mut methods = Vec::new();
+        let mut custom_default_types: Vec<String> = Vec::new();
 
         for id in tcx.hir_free_items() {
             let item = tcx.hir_item(id);
@@ -844,12 +845,15 @@ impl rustc_driver::Callbacks for Extract {
                         let typeck = tcx.typeck(m_def);
                         let body = tcx.hir_body_owned_by(m_def);
                         let params: Vec<String> = body.params.iter().zip(fn_sig.inputs().iter()).map(|(p, t)| {
-                            let pname = match p.pat.kind {
-                                hir::PatKind::Binding(_, _, ident, None) => ident.name.as_str().to_string(),
-                                _ => "_".to_string(),
+                            let (pname, is_mut) = match p.pat.kind {
+                                hir::PatKind::Binding(bm, _, ident, None) => (
+                                    ident.name.as_str().to_string(),
+                                    matches!(bm.1, ast::Mutability::Mut),
+                                ),
+                                _ => ("_".to_string(), false),
                             };
-                            format!("{{\"name\":{},\"ty\":{},\"orig_ty\":{},\"is_ref\":{}}}",
-                                    esc(&pname), esc(&ty_str(tcx, *t)), esc(&orig_ty_str(tcx, *t)), is_non_str_ref(*t))
+                            format!("{{\"name\":{},\"ty\":{},\"orig_ty\":{},\"mut_param\":{},\"is_ref\":{}}}",
+                                    esc(&pname), esc(&ty_str(tcx, *t)), esc(&orig_ty_str(tcx, *t)), is_mut, is_non_str_ref(*t))
                         }).collect();
                         let ret = ty_str(tcx, fn_sig.output());
                         let ret_is_ref = is_non_str_ref(fn_sig.output());
@@ -859,6 +863,18 @@ impl rustc_driver::Callbacks for Extract {
                             "{{\"type\":{},\"self_ty\":{},\"name\":{},\"path\":{},\"public\":{},\"type_params\":{},\"params\":[{}],\"result\":{},\"result_is_ref\":{},\"body\":{},\"blocked_reason\":null}}",
                             esc(&base_ty), esc(&self_ty), esc(&m_name), esc(&mpath), public, format_type_params_json(&combined_tp), params.join(","), esc(&ret), ret_is_ref, body_json
                         ));
+                    }
+                }
+                hir::ItemKind::Impl(imp) if imp.of_trait.is_some() => {
+                    let tref = tcx.impl_trait_ref(def_id).skip_binder();
+                    let tpath = tcx.def_path_str(tref.def_id);
+                    if matches!(tpath.as_str(), "core::default::Default" | "std::default::Default")
+                        && !tcx.is_automatically_derived(def_id.to_def_id())
+                    {
+                        let raw_self_ty = tcx.type_of(def_id).skip_binder();
+                        if let Some(name) = adt_base_name(tcx, raw_self_ty) {
+                            custom_default_types.push(esc(&name));
+                        }
                     }
                 }
                 _ => {}
@@ -872,8 +888,8 @@ impl rustc_driver::Callbacks for Extract {
             .map(|w| w[1].clone())
             .unwrap_or_else(|| "lib".to_string());
         let json_out = format!(
-            "{{\"crate\":{},\"crate_type\":{},\"structs\":[{}],\"enums\":[{}],\"functions\":[{}],\"methods\":[{}]}}",
-            esc(&crate_name), esc(&crate_type), structs.join(","), enums.join(","), functions.join(","), methods.join(",")
+            "{{\"crate\":{},\"crate_type\":{},\"structs\":[{}],\"enums\":[{}],\"functions\":[{}],\"methods\":[{}],\"custom_default_types\":[{}]}}",
+            esc(&crate_name), esc(&crate_type), structs.join(","), enums.join(","), functions.join(","), methods.join(","), custom_default_types.join(",")
         );
         if let Ok(out_dir) = env::var("TRANSFUSION_IR_OUT_DIR") {
             let out_path = std::path::Path::new(&out_dir).join(format!("{}_{}_{}.json", crate_name, crate_type, std::process::id()));
