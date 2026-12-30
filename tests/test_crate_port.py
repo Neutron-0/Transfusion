@@ -389,6 +389,65 @@ pub fn bad_const_call() -> &'static str {
             self.assertEqual(by_name["priv_scale"]["reason"], "private function (not pub)")
 
     @unittest.skipUnless(READY, "Docker sandbox image unavailable")
+    def test_for_while_if_let_let_else_and_ranges_verify(self):
+        with TemporaryDirectory(prefix="tf-loops-3b-") as tmp:
+            root = Path(tmp) / "crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "loops_3b"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text(
+                """
+pub fn sum_range(n: u8) -> u32 {
+    let mut acc: u32 = 0;
+    for i in 0..n {
+        acc += i as u32;
+    }
+    acc
+}
+pub fn sum_inclusive(n: u8) -> u32 {
+    let mut acc: u32 = 0;
+    for i in 0..=n {
+        if i == 2 { continue; }
+        acc += i as u32;
+    }
+    acc
+}
+pub fn sum_slice_while(xs: &[u8]) -> u32 {
+    let mut acc: u32 = 0;
+    let mut i: usize = 0;
+    while i < xs.len() {
+        acc += xs[i] as u32;
+        i += 1;
+    }
+    acc
+}
+pub fn if_let_and_let_else(a: Option<i32>, b: Option<i32>) -> i32 {
+    let v = if let Some(x) = a { x } else { 0 };
+    let Some(y) = b else { return v; };
+    v + y
+}
+pub fn bad_for_step(n: u32) -> u32 {
+    let mut s = 0;
+    for i in (0..n).step_by(2) {
+        s += i;
+    }
+    s
+}
+""",
+                encoding="utf-8",
+            )
+            res = evaluate_cargo_root("loops_3b", root)
+            by_name = {it["name"]: it for it in res["items"]}
+            self.assertEqual(by_name["sum_range"]["status"], "verified", by_name.get("sum_range"))
+            self.assertEqual(by_name["sum_inclusive"]["status"], "verified", by_name.get("sum_inclusive"))
+            self.assertEqual(by_name["sum_slice_while"]["status"], "verified", by_name.get("sum_slice_while"))
+            self.assertEqual(by_name["if_let_and_let_else"]["status"], "verified", by_name.get("if_let_and_let_else"))
+            self.assertEqual(by_name["bad_for_step"]["status"], "blocked")
+            self.assertEqual(by_name["bad_for_step"]["category"], "unsupported_feature")
+
+    @unittest.skipUnless(READY, "Docker sandbox image unavailable")
     def test_private_field_struct_without_public_ctor_is_harness_blocker(self):
         with TemporaryDirectory(prefix="tf-priv-struct-") as tmp:
             root = Path(tmp) / "crate"

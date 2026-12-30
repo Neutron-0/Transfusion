@@ -605,6 +605,23 @@ def _lower_str_return(
     raise Problem("&str return is not a plain field projection")
 
 
+def _extract_pat_bindings(pat: dict[str, Any]) -> list[str]:
+    kind = pat.get("kind")
+    if kind in ("bind", "binding"):
+        return [pat["name"]]
+    if kind == "tuple_struct":
+        out: list[str] = []
+        for p in pat.get("pats", []):
+            out.extend(_extract_pat_bindings(p))
+        return out
+    if kind == "struct":
+        out = []
+        for f in pat.get("fields", []):
+            out.extend(_extract_pat_bindings(f["pat"]))
+        return out
+    return []
+
+
 def _lower_expr(
     node: dict[str, Any],
     known_types: set[str],
@@ -680,6 +697,68 @@ def _lower_expr(
             return f"if {cond} {{ {then_s} }}"
         else_s = _lower_expr(node["else"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         return f"if {cond} {{ {then_s} }} else {{ {else_s} }}"
+    if kind == "if_let":
+        pat_s = _lower_pat(node["pat"], known_enums)
+        expr_s = _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        then_s = _lower_expr(node["then"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        else_s = (
+            "()" if node["else"] is None
+            else _lower_expr(node["else"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        )
+        return f"match {expr_s} {{\n    {pat_s} => {then_s},\n    _ => {else_s},\n}}"
+    if kind == "for_loop":
+        pat = node["pat"]
+        pkind = pat.get("kind")
+        if pkind in ("bind", "binding"):
+            var_name = pat["name"]
+        elif pkind == "wild":
+            var_name = "_"
+        else:
+            raise Problem(f"unsupported for-loop pattern {pkind}")
+        it = node["iter"]
+        if it.get("kind") == "method_call" and it.get("method") == "iter" and not it.get("args"):
+            it = it["recv"]
+        body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        if it.get("kind") == "struct_lit" and it.get("path", "").endswith("::Range"):
+            fmap = {f["name"]: f["expr"] for f in it.get("fields", [])}
+            if "start" in fmap and "end" in fmap:
+                start_s = _lower_expr(fmap["start"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                end_s = _lower_expr(fmap["end"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                return f"for {var_name} in {start_s}..{end_s} {{\n    {body_s}\n}}"
+        if it.get("kind") == "call" and "RangeInclusive" in it.get("callee", {}).get("path", "") and len(it.get("args", [])) == 2:
+            a0, a1 = it["args"]
+            start_s = _lower_expr(a0, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            end_s = _lower_expr(a1, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            ety = _check_ty(a0.get("ty", "u64"), known_types, type_params=type_params)
+            one_lit = f"1{ety}" if ety in _INT_TYPES else "1"
+            return (
+                "{\n"
+                f"    let _cur = {start_s}\n"
+                f"    let _end = {end_s}\n"
+                "    let _active = _cur <= _end\n"
+                "    while _active {\n"
+                f"        let {var_name} = _cur\n"
+                f"        if _cur == _end {{ _active = false }} else {{ _cur = _cur + {one_lit} }}\n"
+                f"        {body_s}\n"
+                "    }\n"
+                "}"
+            )
+        it_ty = it.get("ty", "")
+        if parse_vec_type(it_ty) is not None or parse_slice_type(it_ty) is not None or _is_fixed_array(it_ty) is not None:
+            it_s = _lower_expr(it, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return (
+                "{\n"
+                f"    let _col = {it_s}\n"
+                "    let _len = _col.len()\n"
+                "    let _idx = 0u64\n"
+                "    while _idx < _len {\n"
+                f"        let {var_name} = _col[_idx]\n"
+                "        _idx = _idx + 1u64\n"
+                f"        {body_s}\n"
+                "    }\n"
+                "}"
+            )
+        raise Problem(f"unsupported for-loop iterator {it_ty or it.get('kind')}")
     if kind == "block":
         lines = []
         for st in node["stmts"]:
@@ -687,6 +766,19 @@ def _lower_expr(
                 lty = _check_ty(st["ty"], known_types, type_params=type_params)
                 init = _lower_expr(st["init"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
                 lines.append(f"let {st['name']}: {lty} = {init}")
+            elif st["kind"] == "let_else":
+                pat_s = _lower_pat(st["pat"], known_enums)
+                init = _lower_expr(st["init"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                else_s = _lower_expr(st["else"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                bindings = _extract_pat_bindings(st["pat"])
+                if not bindings:
+                    lines.append(f"match {init} {{\n    {pat_s} => (),\n    _ => {else_s},\n}}")
+                elif len(bindings) == 1:
+                    b = bindings[0]
+                    lines.append(f"let {b} = match {init} {{\n    {pat_s} => {b},\n    _ => {else_s},\n}}")
+                else:
+                    tup = f"({', '.join(bindings)})"
+                    lines.append(f"let {tup} = match {init} {{\n    {pat_s} => {tup},\n    _ => {else_s},\n}}")
             elif st["kind"] == "expr_stmt":
                 lines.append(_lower_expr(st["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params))
             else:

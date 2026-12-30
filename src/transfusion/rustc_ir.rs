@@ -370,6 +370,16 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
                 Some(e) => expr_json(tcx, typeck, e),
                 None => "null".to_string(),
             };
+            if let hir::ExprKind::Let(let_expr) = cond.kind {
+                return format!(
+                    "{{\"kind\":\"if_let\",\"ty\":{},\"pat\":{},\"expr\":{},\"then\":{},\"else\":{}}}",
+                    esc(&ty),
+                    pat_json(tcx, typeck, let_expr.pat),
+                    expr_json(tcx, typeck, let_expr.init),
+                    expr_json(tcx, typeck, then_e),
+                    else_s,
+                );
+            }
             format!("{{\"kind\":\"if\",\"ty\":{},\"cond\":{},\"then\":{},\"else\":{}}}",
                     esc(&ty), expr_json(tcx, typeck, cond), expr_json(tcx, typeck, then_e), else_s)
         }
@@ -378,17 +388,34 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
             for st in blk.stmts {
                 match st.kind {
                     hir::StmtKind::Let(loc) => {
-                        let name = match loc.pat.kind {
-                            hir::PatKind::Binding(_, _, ident, None) => ident.name.as_str().to_string(),
-                            _ => return "{\"kind\":\"unsupported\",\"reason\":\"unsupported let pattern\"}".to_string(),
-                        };
                         let init = match loc.init {
                             Some(e) => expr_json(tcx, typeck, e),
                             None => return "{\"kind\":\"unsupported\",\"reason\":\"uninitialized let\"}".to_string(),
                         };
-                        let lty = ty_str(tcx, typeck.pat_ty(loc.pat));
-                        stmts.push(format!("{{\"kind\":\"let\",\"name\":{},\"ty\":{},\"init\":{}}}",
-                                           esc(&name), esc(&lty), init));
+                        if let Some(else_blk) = loc.els {
+                            let else_json = expr_json(tcx, typeck, &hir::Expr {
+                                hir_id: loc.hir_id,
+                                kind: hir::ExprKind::Block(else_blk, None),
+                                span: loc.span,
+                            });
+                            stmts.push(format!(
+                                "{{\"kind\":\"let_else\",\"pat\":{},\"init\":{},\"else\":{}}}",
+                                pat_json(tcx, typeck, loc.pat), init, else_json
+                            ));
+                            continue;
+                        }
+                        match loc.pat.kind {
+                            hir::PatKind::Binding(_, _, ident, None) => {
+                                let name = ident.name.as_str().to_string();
+                                let lty = ty_str(tcx, typeck.pat_ty(loc.pat));
+                                stmts.push(format!("{{\"kind\":\"let\",\"name\":{},\"ty\":{},\"init\":{}}}",
+                                                   esc(&name), esc(&lty), init));
+                            }
+                            hir::PatKind::Wild => {
+                                stmts.push(format!("{{\"kind\":\"expr_stmt\",\"expr\":{}}}", init));
+                            }
+                            _ => return "{\"kind\":\"unsupported\",\"reason\":\"unsupported let pattern\"}".to_string(),
+                        }
                     }
                     hir::StmtKind::Expr(e) | hir::StmtKind::Semi(e) => {
                         stmts.push(format!("{{\"kind\":\"expr_stmt\",\"expr\":{}}}", expr_json(tcx, typeck, e)));
@@ -427,7 +454,42 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
             format!("{{\"kind\":\"call\",\"callee\":{},\"ty\":{},\"args\":[{}]}}",
                     expr_json(tcx, typeck, callee), esc(&ty), a_json.join(","))
         }
-        hir::ExprKind::Match(scrut, arms, _) => {
+        hir::ExprKind::Match(scrut, arms, source) => {
+            if matches!(source, hir::MatchSource::ForLoopDesugar) && arms.len() == 1 {
+                if let hir::ExprKind::Call(_, [iter_arg]) = scrut.kind {
+                    if let hir::ExprKind::Loop(loop_blk, _, _, _) = arms[0].body.kind {
+                        let loop_expr_opt = loop_blk.expr.or_else(|| {
+                            if loop_blk.stmts.len() == 1 {
+                                match loop_blk.stmts[0].kind {
+                                    hir::StmtKind::Expr(e) | hir::StmtKind::Semi(e) => Some(e),
+                                    _ => None,
+                                }
+                            } else {
+                                None
+                            }
+                        });
+                        if let Some(loop_expr) = loop_expr_opt {
+                            if let hir::ExprKind::Match(_, next_arms, _) = loop_expr.kind {
+                                if next_arms.len() == 2 {
+                                    let bind_pat_opt = match next_arms[1].pat.kind {
+                                        hir::PatKind::TupleStruct(_, [bp], _) => Some(bp),
+                                        hir::PatKind::Struct(_, [fp], _) => Some(fp.pat),
+                                        _ => None,
+                                    };
+                                    if let Some(bind_pat) = bind_pat_opt {
+                                        return format!(
+                                            "{{\"kind\":\"for_loop\",\"ty\":\"()\",\"pat\":{},\"iter\":{},\"body\":{}}}",
+                                            pat_json(tcx, typeck, bind_pat),
+                                            expr_json(tcx, typeck, iter_arg),
+                                            expr_json(tcx, typeck, next_arms[1].body),
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             let arms_json: Vec<String> = arms.iter().map(|arm| {
                 if arm.guard.is_some() {
                     return "{\"pat\":{\"kind\":\"unsupported\",\"reason\":\"match guard\"},\"body\":null}".to_string();
