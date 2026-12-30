@@ -185,8 +185,8 @@ def parse_slice_type(ty: str) -> str | None:
 
 
 def parse_map_type(ty: str) -> tuple[str, str] | None:
-    """Return (key_ty, val_ty) for HashMap<K, V> (order-independent ops only)."""
-    for prefix in ("std::collections::HashMap<", "std::collections::hash_map::HashMap<", "HashMap<"):
+    """Return (key_ty, val_ty) for HashMap<K, V> or Map<K, V> (order-independent ops only)."""
+    for prefix in ("std::collections::HashMap<", "std::collections::hash_map::HashMap<", "HashMap<", "Map<"):
         if ty.startswith(prefix) and ty.endswith(">"):
             inner = ty[len(prefix):-1].strip()
             parts = _split_top_level_type_args(inner)
@@ -196,12 +196,26 @@ def parse_map_type(ty: str) -> tuple[str, str] | None:
 
 
 def parse_set_type(ty: str) -> str | None:
-    """Return element type for HashSet<T> (order-independent ops only)."""
-    for prefix in ("std::collections::HashSet<", "std::collections::hash_set::HashSet<", "HashSet<"):
+    """Return element type for HashSet<T> or Set<T> (order-independent ops only)."""
+    for prefix in ("std::collections::HashSet<", "std::collections::hash_set::HashSet<", "HashSet<", "Set<"):
         if ty.startswith(prefix) and ty.endswith(">"):
             inner = ty[len(prefix):-1].strip()
             if inner:
                 return inner
+    return None
+
+
+def parse_tuple_type(ty: str) -> list[str] | None:
+    """Return element types if ty is a non-empty tuple `(T1, T2, ...)`, else None."""
+    t = ty.strip()
+    if not (t.startswith("(") and t.endswith(")")) or t == "()":
+        return None
+    inner = t[1:-1].strip()
+    if not inner:
+        return None
+    parts = [p.strip() for p in _split_top_level_type_args(inner) if p.strip()]
+    if len(parts) >= 1:
+        return parts
     return None
 
 

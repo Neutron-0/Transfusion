@@ -288,3 +288,95 @@ class MultiFileCrateTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     evaluate_cargo_root("neg_cache", root, eval_cache_dir=eval_cache, use_cache=True)
             self.assertEqual(m.call_count, 1)
+
+    @unittest.skipUnless(READY, "Docker sandbox image unavailable")
+    def test_nested_struct_with_addr_of_getter_and_usize_field_verifies(self):
+        with TemporaryDirectory(prefix="tf-nested-struct-") as tmp:
+            root = Path(tmp) / "crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "nested_test"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text(
+                """
+pub struct Id([u8; 4]);
+impl Id {
+    pub const fn from_bytes(b: [u8; 4]) -> Self { Self(b) }
+    pub fn as_bytes(&self) -> &[u8; 4] { &self.0 }
+}
+pub struct Record {
+    pub count: usize,
+    pub parents: Vec<Id>,
+}
+impl Record {
+    pub fn primary_parent(&self) -> Option<&Id> {
+        self.parents.first()
+    }
+    pub fn has_parents(&self) -> bool {
+        self.count > 0 && !self.parents.is_empty()
+    }
+}
+pub fn pair_check(t: (i32, bool)) -> (bool, i32) {
+    (t.1, t.0)
+}
+""",
+                encoding="utf-8",
+            )
+            res = evaluate_cargo_root("nested_test", root)
+            by_name = {it["name"]: it for it in res["items"]}
+            self.assertEqual(by_name["Id.from_bytes"]["status"], "verified", by_name.get("Id.from_bytes"))
+            self.assertEqual(by_name["Id.as_bytes"]["status"], "verified", by_name.get("Id.as_bytes"))
+            self.assertEqual(by_name["Record.primary_parent"]["status"], "verified", by_name.get("Record.primary_parent"))
+            self.assertEqual(by_name["Record.has_parents"]["status"], "verified", by_name.get("Record.has_parents"))
+            self.assertEqual(by_name["pair_check"]["status"], "blocked")
+            self.assertEqual(by_name["pair_check"]["category"], "unsupported_feature")
+
+    @unittest.skipUnless(READY, "Docker sandbox image unavailable")
+    def test_tuple_harness_generates_and_verifies_blood_package(self):
+        from transfusion.port import generate_inputs_with_meta
+        inputs, meta = generate_inputs_with_meta(["(i32, bool)"], {}, {}, 64, 42, -100, 100)
+        self.assertGreaterEqual(len(inputs), 64)
+        self.assertFalse(meta["exhaustive"])
+        cases = [
+            PortCase(args=row, expected={"__tuple__": [(row[0]["__tuple__"][1][0], "bool"), (row[0]["__tuple__"][0][0], "i32")]})
+            for row in inputs
+        ]
+        with TemporaryDirectory(prefix="tf-tup-harness-") as tmp:
+            pkg = Path(tmp) / "pkg"
+            mkdir(pkg)
+            (pkg / "package.blood").write_text('Package {\n    name: "tup"\n    version: "0.1.0"\n}\n', encoding="utf-8")
+            (pkg / "tup.blood").write_text(
+                "fn swap_pair(t: (i32, bool)) -> (bool, i32) {\n    let (a, b) = t\n    (b, a)\n}\n",
+                encoding="utf-8",
+            )
+            ok, diag = _verify_blood_package(pkg, "swap_pair", ["(i32, bool)"], "(bool, i32)", cases, image=DEFAULT_SANDBOX_IMAGE)
+            self.assertTrue(ok, diag)
+
+    @unittest.skipUnless(READY, "Docker sandbox image unavailable")
+    def test_private_field_struct_without_public_ctor_is_harness_blocker(self):
+        with TemporaryDirectory(prefix="tf-priv-struct-") as tmp:
+            root = Path(tmp) / "crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "priv_struct"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text(
+                """
+pub struct Secret {
+    hidden: i32,
+}
+impl Secret {
+    pub fn get(&self) -> i32 { self.hidden }
+}
+""",
+                encoding="utf-8",
+            )
+            res = evaluate_cargo_root("priv_struct", root)
+            by_name = {it["name"]: it for it in res["items"]}
+            self.assertEqual(by_name["Secret.get"]["status"], "blocked")
+            self.assertEqual(by_name["Secret.get"]["category"], "harness_blocker")
+            grouped = group_blocked_errors(res["items"])
+            self.assertTrue(grouped["harness_blocker"])
+            self.assertEqual(grouped["unsupported_feature"], [])

@@ -505,8 +505,9 @@ impl rustc_driver::Callbacks for Extract {
                     let fs: Vec<String> = variant.fields.iter()
                         .map(|f| {
                             let fname = if is_tuple { format!("f{}", f.name.as_str()) } else { f.name.as_str().to_string() };
-                            format!("{{\"name\":{},\"ty\":{},\"public\":{}}}",
-                                    esc(&fname), esc(&ty_str(tcx, tcx.type_of(f.did).skip_binder())),
+                            let fty = tcx.type_of(f.did).skip_binder();
+                            format!("{{\"name\":{},\"ty\":{},\"orig_ty\":{},\"public\":{}}}",
+                                    esc(&fname), esc(&ty_str(tcx, fty)), esc(&orig_ty_str(tcx, fty)),
                                     tcx.visibility(f.did).is_public())
                         })
                         .collect();
@@ -538,8 +539,11 @@ impl rustc_driver::Callbacks for Extract {
                             None => "struct",
                         };
                         let fs: Vec<String> = v.fields.iter()
-                            .map(|f| format!("{{\"name\":{},\"ty\":{}}}",
-                                             esc(f.name.as_str()), esc(&ty_str(tcx, tcx.type_of(f.did).skip_binder()))))
+                            .map(|f| {
+                                let fty = tcx.type_of(f.did).skip_binder();
+                                format!("{{\"name\":{},\"ty\":{},\"orig_ty\":{}}}",
+                                        esc(f.name.as_str()), esc(&ty_str(tcx, fty)), esc(&orig_ty_str(tcx, fty)))
+                            })
                             .collect();
                         format!("{{\"name\":{},\"kind\":{},\"fields\":[{}]}}", esc(v.name.as_str()), esc(kind), fs.join(","))
                     }).collect();

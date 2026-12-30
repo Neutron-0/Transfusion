@@ -38,6 +38,7 @@ from .rust_ir import (
     parse_result_type,
     parse_set_type,
     parse_slice_type,
+    parse_tuple_type,
     parse_vec_type,
 )
 
@@ -394,7 +395,7 @@ def _find_public_field_getters(
             continue
         body = _unwrap_plain_block_node(m.get("body"))
         is_ref_getter = False
-        if isinstance(body, dict) and body.get("kind") == "ref":
+        if isinstance(body, dict) and body.get("kind") in ("ref", "addr_of"):
             body = _unwrap_plain_block_node(body.get("expr"))
             is_ref_getter = True
         if not isinstance(body, dict) or body.get("kind") != "field":
@@ -453,18 +454,25 @@ def _crate_rust_literal(
     if isinstance(value, dict) and "__enum__" in value:
         en = ir_enums.get(value["__enum__"], {})
         epath = en.get("path") or value["__enum__"]
+        variant_obj = next((v for v in en.get("variants", []) if v.get("name") == value["variant"]), {})
+        orig_vfields = variant_obj.get("fields", [])
         named = value.get("named_fields")
         fields = value.get("fields")
         if named is not None:
+            orig_map = {vf["name"]: (vf.get("orig_ty") or vf["ty"]) for vf in orig_vfields if "name" in vf and ("orig_ty" in vf or "ty" in vf)}
             args = ", ".join(
-                f"{k}: {_crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors)}"
+                f"{k}: {_crate_rust_literal(v, orig_map.get(k, t), crate_name, ir_structs, ir_enums, public_ctors)}"
                 for k, (v, t) in named.items()
             )
             return f"{crate_name}::{epath}::{value['variant']} {{ {args} }}"
         if fields:
             args = ", ".join(
-                _crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors)
-                for v, t in fields
+                _crate_rust_literal(
+                    v,
+                    (orig_vfields[i].get("orig_ty") or orig_vfields[i]["ty"]) if i < len(orig_vfields) and ("orig_ty" in orig_vfields[i] or "ty" in orig_vfields[i]) else t,
+                    crate_name, ir_structs, ir_enums, public_ctors,
+                )
+                for i, (v, t) in enumerate(fields)
             )
             return f"{crate_name}::{epath}::{value['variant']}({args})"
         return f"{crate_name}::{epath}::{value['variant']}"
@@ -472,24 +480,36 @@ def _crate_rust_literal(
         sname = value["__struct__"]
         st = ir_structs.get(sname, {})
         spath = st.get("path") or sname
+        sfields = st.get("fields", [])
+        orig_fmap = {f["name"]: (f.get("orig_ty") or f["ty"]) for f in sfields if "name" in f and ("orig_ty" in f or "ty" in f)}
         if st.get("is_tuple"):
             ordered = sorted(value["fields"].items(), key=lambda kv: int(kv[0][1:]) if kv[0].startswith("f") and kv[0][1:].isdigit() else 0)
             args = ", ".join(
-                _crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors)
-                for _, (v, t) in ordered
+                _crate_rust_literal(v, orig_fmap.get(fname, t), crate_name, ir_structs, ir_enums, public_ctors)
+                for fname, (v, t) in ordered
             )
-            fields = st.get("fields", [])
-            if fields and any(not f.get("public") for f in fields):
+            if sfields and any(not f.get("public") for f in sfields):
                 ctor_meth = (public_ctors or {}).get(sname)
                 if ctor_meth:
                     return f"{crate_name}::{spath}::{ctor_meth}({args})"
                 raise Problem(f"tuple struct {sname} has private constructor and no public pass-through constructor")
             return f"{crate_name}::{spath}({args})"
+        priv = next((f["name"] for f in sfields if not f.get("public")), None)
+        if priv is not None:
+            raise Problem(f"struct {sname} has private field {priv} and no public constructor")
         fields = ", ".join(
-            f"{k}: {_crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors)}"
+            f"{k}: {_crate_rust_literal(v, orig_fmap.get(k, t), crate_name, ir_structs, ir_enums, public_ctors)}"
             for k, (v, t) in value["fields"].items()
         )
         return f"{crate_name}::{spath} {{ {fields} }}"
+    if isinstance(value, dict) and "__tuple__" in value:
+        elems = ", ".join(
+            _crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors)
+            for v, t in value["__tuple__"]
+        )
+        if len(value["__tuple__"]) == 1:
+            return f"({elems},)"
+        return f"({elems})"
     vec_inner = parse_vec_type(kind)
     if vec_inner is not None:
         items = ", ".join(
@@ -695,6 +715,13 @@ def _record_crate_oracle_cases(
                 else:
                     raise Problem(f"unsupported enum variant kind {vk} in oracle output for {ename}")
             return [f"match {expr} {{ " + " ".join(arms) + " }"]
+        tup_elems = parse_tuple_type(ty)
+        if tup_elems is not None:
+            tv = f"_tup{depth}"
+            stmts = [f"let ref {tv} = {expr};"]
+            for ti, et in enumerate(tup_elems):
+                stmts.extend(_emit_print_val(f"{tv}.{ti}", et, depth + 1))
+            return stmts
         raise Problem(f"unsupported inner return type for oracle comparison: {ty}")
 
     def _parse_val_from_lines(raw: list[str], pos: int, ty: str) -> tuple[Any, int]:
@@ -807,6 +834,13 @@ def _record_crate_oracle_cases(
                 fv, pos = _parse_val_from_lines(raw, pos, vf["ty"])
                 fields_out.append((fv, _norm_blood_ty(vf["ty"])))
             return {"__enum__": ename, "variant": vn, "fields": fields_out}, pos
+        tup_elems = parse_tuple_type(ty)
+        if tup_elems is not None:
+            elems_out = []
+            for et in tup_elems:
+                ev, pos = _parse_val_from_lines(raw, pos, et)
+                elems_out.append((ev, _norm_blood_ty(et)))
+            return {"__tuple__": elems_out}, pos
         raise Problem(f"cannot parse oracle output for type {ty}")
 
     lines = [
@@ -1361,13 +1395,15 @@ def evaluate_cargo_root(
                             "reason": _normalize_error(f"blood verification failed: {diag}"),
                         })
                 except Problem as exc:
+                    msg = str(exc)
+                    cat = "harness_blocker" if _is_harness_blocker_reason(msg) else "unsupported_feature"
                     items.append({
                         "crate": crate_label,
                         "file": cname,
                         "name": tkey,
                         "status": "blocked",
-                        "category": "unsupported_feature",
-                        "reason": _normalize_error(str(exc)),
+                        "category": cat,
+                        "reason": _normalize_error(msg),
                     })
 
         # Account for AST-discovered functions not compiled in Linux --lib/--bins (e.g. #[cfg(windows)], benches)
@@ -1404,8 +1440,30 @@ def evaluate_cargo_root(
         return out
 
 
+def _is_harness_blocker_reason(reason: str) -> bool:
+    low = reason.lower()
+    return any(
+        needle in low
+        for needle in (
+            "unsupported parameter type for automatic case generation",
+            "unsupported nested return type for oracle comparison",
+            "unsupported inner return type for oracle comparison",
+            "unsupported empty struct return type for oracle comparison",
+            "unsupported enum variant kind",
+            "has private field",
+            "has private constructor",
+            "no public getter",
+            "no public constructor",
+            "crate oracle failed",
+            "truncated oracle output",
+            "cannot parse oracle output",
+            "unsupported rust literal type",
+        )
+    )
+
+
 def group_blocked_errors(items: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-    """Group blocked items by category (project_loading vs unsupported_feature) and first real error."""
+    """Group blocked items by category (project_loading, harness_blocker, unsupported_feature) and first real error."""
     buckets: dict[tuple[str, str], list[str]] = defaultdict(list)
     for it in items:
         if it["status"] in ("verified", "tested, limited"):
@@ -1414,7 +1472,11 @@ def group_blocked_errors(items: list[dict[str, Any]]) -> dict[str, list[dict[str
         reason = it.get("reason") or "unknown error"
         buckets[(cat, reason)].append(f"{it['crate']}::{it['file']}::{it['name']}")
 
-    out: dict[str, list[dict[str, Any]]] = {"project_loading": [], "unsupported_feature": []}
+    out: dict[str, list[dict[str, Any]]] = {
+        "project_loading": [],
+        "harness_blocker": [],
+        "unsupported_feature": [],
+    }
     for (cat, reason), examples in sorted(buckets.items(), key=lambda kv: (-len(kv[1]), kv[0][1])):
         out.setdefault(cat, []).append({
             "error": reason,

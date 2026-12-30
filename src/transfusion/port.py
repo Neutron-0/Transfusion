@@ -24,6 +24,7 @@ from .rust_ir import (
     parse_result_type,
     parse_set_type,
     parse_slice_type,
+    parse_tuple_type,
     parse_vec_type,
 )
 from .translate import translate
@@ -150,6 +151,11 @@ def _blood_literal(value: Any, kind: str) -> str:
     if isinstance(value, dict) and "__struct__" in value:
         fields = ", ".join(f"{k}: {_blood_literal(v, t)}" for k, (v, t) in value["fields"].items())
         return f"{value['__struct__']} {{ {fields} }}"
+    if isinstance(value, dict) and "__tuple__" in value:
+        elems = ", ".join(_blood_literal(v, t) for v, t in value["__tuple__"])
+        if len(value["__tuple__"]) == 1:
+            return f"({elems},)"
+        return f"({elems})"
     if kind == "bool":
         return "true" if value else "false"
     if kind in ("i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64"):
@@ -516,6 +522,20 @@ def generate_inputs_with_meta(
                 [{"__result__": "Ok", "value": x, "ty": ok_ty} for x in ok_d]
                 + [{"__result__": "Err", "value": x, "ty": err_ty} for x in err_d]
             )
+        tup_elems = parse_tuple_type(ty)
+        if tup_elems is not None:
+            e_doms: list[list[Any]] = []
+            for et in tup_elems:
+                ed = _finite_domain(et, depth + 1)
+                if ed is None:
+                    return None
+                e_doms.append(ed)
+            if math.prod(len(d) for d in e_doms) > MAX_EXHAUSTIVE_CASES:
+                return None
+            return [
+                {"__tuple__": [(val, et) for val, et in zip(combo, tup_elems)]}
+                for combo in product(*e_doms)
+            ]
         ekey = _resolve_known(ty, enums)
         if ekey is not None:
             e = enums[ekey]
@@ -690,6 +710,14 @@ def generate_inputs_with_meta(
             return _dedupe_vals(base)
         if ty == "()":
             return [None]
+        tup_elems = parse_tuple_type(ty)
+        if tup_elems is not None:
+            e_pools = [_boundaries(et, depth + 1) for et in tup_elems]
+            limit = min(12, max(len(p) for p in e_pools))
+            return [
+                {"__tuple__": [(p[idx % len(p)], et) for et, p in zip(tup_elems, e_pools)]}
+                for idx in range(limit)
+            ]
         ekey = _resolve_known(ty, enums)
         if ekey is not None:
             e = enums[ekey]
@@ -807,6 +835,9 @@ def generate_inputs_with_meta(
         if set_inner is not None:
             entries = [_random_val(set_inner, depth + 1) for _ in range(_rand_len(8))]
             return {"__set__": entries, "ty": set_inner}
+        tup_elems = parse_tuple_type(ty)
+        if tup_elems is not None:
+            return {"__tuple__": [(_random_val(et, depth + 1), et) for et in tup_elems]}
         ekey = _resolve_known(ty, enums)
         if ekey is not None:
             e = enums[ekey]
@@ -1065,6 +1096,14 @@ def _verify_blood_package(
                     f"{indent}let {rv} = {expr}",
                     f"{indent}assert {_emit_blood_bool(rv, expected, ty)}",
                 ]
+            if isinstance(expected, dict) and "__tuple__" in expected:
+                elems = expected["__tuple__"]
+                vars_ = [_next_tmp("tp") for _ in elems]
+                pat = f"({', '.join(vars_)},)" if len(vars_) == 1 else f"({', '.join(vars_)})"
+                out = [f"{indent}let {pat} = {expr}"]
+                for var, (eval_, ety) in zip(vars_, elems):
+                    out.extend(_emit_blood_asserts(var, eval_, ety, indent))
+                return out
             return [f"{indent}assert {expr} == {_blood_literal(expected, ty)}"]
 
         def _emit_blood_bool(expr: str, expected: Any, ty: str) -> str:
@@ -1129,6 +1168,13 @@ def _verify_blood_package(
                     body = " && ".join(checks) if checks else "true"
                     return f"(match {expr} {{ {ename}.{vname}({', '.join(binds)}) => {body}, _ => false, }})"
                 return f"(match {expr} {{ {ename}.{vname} => true, _ => false, }})"
+            if isinstance(expected, dict) and "__tuple__" in expected:
+                elems = expected["__tuple__"]
+                vars_ = [_next_tmp("tp") for _ in elems]
+                pat = f"({', '.join(vars_)},)" if len(vars_) == 1 else f"({', '.join(vars_)})"
+                checks = [_emit_blood_bool(var, eval_, ety) for var, (eval_, ety) in zip(vars_, elems)]
+                body = " && ".join(checks) if checks else "true"
+                return f"(match {expr} {{ {pat} => {body}, }})"
             return f"({expr} == {_blood_literal(expected, ty)})"
 
         chunk_size = 16
