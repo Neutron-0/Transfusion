@@ -572,6 +572,42 @@ pub fn bad_unicode_trim(s: &str) -> usize {
             self.assertEqual(by_name["bad_unicode_trim"]["category"], "unsupported_feature")
 
     @unittest.skipUnless(READY, "Docker sandbox image unavailable")
+    def test_vec_slice_ops_and_ordered_map_block_verify(self):
+        with TemporaryDirectory(prefix="tf-vec-3f-") as tmp:
+            root = Path(tmp) / "crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "vec_3f"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text(
+                """
+use std::collections::BTreeMap;
+pub fn vec_build_pop_last(xs: &[i32]) -> Option<i32> {
+    let mut v = Vec::with_capacity(xs.len());
+    v.extend_from_slice(xs);
+    let _p = v.pop();
+    v.last().copied()
+}
+pub fn slice_prefix_suffix(xs: &[u8], pre: &[u8], suf: &[u8]) -> bool {
+    xs.starts_with(pre) && xs.ends_with(suf)
+}
+pub fn bad_btree(k: i32, v: i32) -> BTreeMap<i32, i32> {
+    let mut m = BTreeMap::new();
+    m.insert(k, v);
+    m
+}
+""",
+                encoding="utf-8",
+            )
+            res = evaluate_cargo_root("vec_3f", root)
+            by_name = {it["name"]: it for it in res["items"]}
+            self.assertEqual(by_name["vec_build_pop_last"]["status"], "verified", by_name.get("vec_build_pop_last"))
+            self.assertEqual(by_name["slice_prefix_suffix"]["status"], "verified", by_name.get("slice_prefix_suffix"))
+            self.assertEqual(by_name["bad_btree"]["status"], "blocked")
+            self.assertEqual(by_name["bad_btree"]["category"], "unsupported_feature")
+
+    @unittest.skipUnless(READY, "Docker sandbox image unavailable")
     def test_private_field_struct_without_public_ctor_is_harness_blocker(self):
         with TemporaryDirectory(prefix="tf-priv-struct-") as tmp:
             root = Path(tmp) / "crate"

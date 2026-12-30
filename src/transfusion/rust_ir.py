@@ -1070,8 +1070,16 @@ def _lower_expr(
     if kind == "call":
         callee_node = node["callee"]
         if callee_node.get("kind") == "path" and len(node["args"]) == 1:
-            if callee_node.get("path", "") == "std::hint::must_use":
+            cp = callee_node.get("path", "")
+            cp_norm = cp.replace("::<T>", "").replace("::<K, V>", "")
+            if cp_norm == "std::hint::must_use":
                 return _lower_expr(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if cp_norm in ("std::vec::Vec::with_capacity", "alloc::vec::Vec::with_capacity", "Vec::with_capacity"):
+                return "Vec.new()"
+            if cp_norm in ("std::collections::HashMap::with_capacity", "std::collections::hash_map::HashMap::with_capacity", "HashMap::with_capacity"):
+                return "Map.new()"
+            if cp_norm in ("std::collections::HashSet::with_capacity", "std::collections::hash_set::HashSet::with_capacity", "HashSet::with_capacity"):
+                return "Set.new()"
         if callee_node.get("kind") == "path" and not node["args"]:
             cp = callee_node.get("path", "")
             if cp in ("std::string::String::new", "alloc::string::String::new", "String::new"):
@@ -1245,6 +1253,82 @@ def _lower_expr(
             if is_vec:
                 return f"{recv}.get_cloned(0u64)"
             return f"_slice_first({recv})"
+        if meth == "last" and not args and (is_vec or is_slice):
+            res_ty = _check_ty(node["ty"], known_types, type_params=type_params)
+            if is_vec:
+                return (
+                    "{\n"
+                    f"    let _v = {recv}\n"
+                    f"    let _r: {res_ty} = if _v.len() == 0u64 {{ .None }} else {{ _v.get_cloned(_v.len() - 1u64) }}\n"
+                    "    _r\n"
+                    "}"
+                )
+            return (
+                "{\n"
+                f"    let _s = {recv}\n"
+                f"    let _r: {res_ty} = if _s.len() == 0u64 {{ .None }} else {{ .Some(_s[_s.len() - 1u64]) }}\n"
+                "    _r\n"
+                "}"
+            )
+        if meth == "pop" and not args and is_vec:
+            res_ty = _check_ty(node["ty"], known_types, type_params=type_params)
+            return (
+                "{\n"
+                f"    let _r: {res_ty} = try {{ .Some({recv}.pop()?) }} catch {{ std.NotFound {{ .. }} => .None }}\n"
+                "    _r\n"
+                "}"
+            )
+        if meth == "extend_from_slice" and len(args) == 1 and is_vec:
+            return (
+                "{\n"
+                f"    let _s = {args[0]}\n"
+                "    let _i = 0u64\n"
+                "    let _n = _s.len()\n"
+                "    while _i < _n {\n"
+                f"        {recv}.push(_s[_i])\n"
+                "        _i = _i + 1u64\n"
+                "    }\n"
+                "}"
+            )
+        if meth == "starts_with" and len(args) == 1 and (is_vec or is_slice):
+            return (
+                "{\n"
+                f"    let _a = {recv}\n"
+                f"    let _b = {args[0]}\n"
+                "    if _b.len() > _a.len() {\n"
+                "        false\n"
+                "    } else {\n"
+                "        let _ok = true\n"
+                "        let _i = 0u64\n"
+                "        while _i < _b.len() {\n"
+                "            if _a[_i] != _b[_i] { _ok = false; break }\n"
+                "            _i = _i + 1u64\n"
+                "        }\n"
+                "        _ok\n"
+                "    }\n"
+                "}"
+            )
+        if meth == "ends_with" and len(args) == 1 and (is_vec or is_slice):
+            return (
+                "{\n"
+                f"    let _a = {recv}\n"
+                f"    let _b = {args[0]}\n"
+                "    if _b.len() > _a.len() {\n"
+                "        false\n"
+                "    } else {\n"
+                "        let _off = _a.len() - _b.len()\n"
+                "        let _ok = true\n"
+                "        let _i = 0u64\n"
+                "        while _i < _b.len() {\n"
+                "            if _a[_off + _i] != _b[_i] { _ok = false; break }\n"
+                "            _i = _i + 1u64\n"
+                "        }\n"
+                "        _ok\n"
+                "    }\n"
+                "}"
+            )
+        if meth == "clone" and not args and (is_vec or is_str):
+            return f"{recv}.clone()"
         if meth == "get" and len(args) == 1 and (is_vec or is_slice):
             if is_vec:
                 return f"{recv}.get_cloned({args[0]})"
