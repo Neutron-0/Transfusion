@@ -873,9 +873,16 @@ def _record_crate_oracle_cases(
     mkdir(bin_dir)
     oracle_rs = bin_dir / "_tf_oracle.rs"
     oracle_rs.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    manifest_toml = pkg_dir / "Cargo.toml"
+    orig_toml = manifest_toml.read_text(encoding="utf-8") if manifest_toml.is_file() else None
+    if orig_toml is not None and 'name = "_tf_oracle"' not in orig_toml:
+        manifest_toml.write_text(
+            orig_toml.rstrip() + '\n\n[[bin]]\nname = "_tf_oracle"\npath = "src/bin/_tf_oracle.rs"\n',
+            encoding="utf-8",
+        )
     rel_manifest_dir = manifest_copy.relative_to(crate_copy).as_posix()
     work_dir = "/crate" if rel_manifest_dir == "." else f"/crate/{rel_manifest_dir}"
-    rel_manifest = (pkg_dir / "Cargo.toml").relative_to(crate_copy).as_posix()
+    rel_manifest = manifest_toml.relative_to(crate_copy).as_posix()
     try:
         cmd = f"cargo run --offline --quiet --manifest-path /crate/{rel_manifest} --bin _tf_oracle"
         proc = subprocess.run(
@@ -890,6 +897,8 @@ def _record_crate_oracle_cases(
             capture_output=True, text=True, timeout=120,
         )
     finally:
+        if orig_toml is not None:
+            manifest_toml.write_text(orig_toml, encoding="utf-8")
         if oracle_rs.exists():
             oracle_rs.unlink()
     if proc.returncode != 0:

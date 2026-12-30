@@ -302,6 +302,10 @@ def _mentions_any_type_param(ty: str, tparams: set[str]) -> bool:
         return False
     if ty in tparams:
         return True
+    tup_elems = parse_tuple_type(ty)
+    if tup_elems is not None:
+        checked = [_check_ty(et, known_types, allow_string=allow_string, type_params=type_params) for et in tup_elems]
+        return f"({checked[0]},)" if len(checked) == 1 else f"({', '.join(checked)})"
     opt_inner = parse_option_type(ty)
     if opt_inner is not None:
         return _mentions_any_type_param(opt_inner, tparams)
@@ -500,6 +504,10 @@ def _check_ty(
         short = ty.split("::")[-1]
         if short in known_types:
             return short
+    tup_elems = parse_tuple_type(ty)
+    if tup_elems is not None:
+        checked = [_check_ty(et, known_types, allow_string=allow_string, type_params=type_params) for et in tup_elems]
+        return f"({checked[0]},)" if len(checked) == 1 else f"({', '.join(checked)})"
     opt_inner = parse_option_type(ty)
     if opt_inner is not None:
         norm_opt = _normalize_inner_ty(opt_inner)
@@ -1075,9 +1083,21 @@ def _lower_expr(
             for f in node["fields"]
         )
         return f"{path} {{ {fs} }}"
+    if kind == "tuple":
+        elems = [_lower_expr(e, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params) for e in node.get("elems", [])]
+        if not elems:
+            return "()"
+        return f"({elems[0]},)" if len(elems) == 1 else f"({', '.join(elems)})"
     if kind == "field":
         base = _lower_expr(node["base"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        fname = f"f{node['field']}" if node["field"].isdigit() else node["field"]
+        raw_field = str(node["field"])
+        base_tup = parse_tuple_type(node["base"].get("ty", ""))
+        if base_tup is not None and raw_field.isdigit():
+            idx = int(raw_field)
+            vars_ = [f"_tf{i}" if i == idx else "_" for i in range(len(base_tup))]
+            pat = f"({vars_[0]},)" if len(vars_) == 1 else f"({', '.join(vars_)})"
+            return f"{{\n    let {pat} = {base}\n    _tf{idx}\n}}"
+        fname = f"f{raw_field}" if raw_field.isdigit() else raw_field
         return f"{base}.{fname}"
     if kind == "call":
         callee_node = node["callee"]
@@ -1178,6 +1198,10 @@ def _lower_expr(
         return f"{lhs} = {rhs}"
     if kind == "cast":
         tgt = _check_ty(node["ty"], known_types, type_params=type_params)
+        src_ty = node["expr"].get("ty", "")
+        if tgt == "f64" and src_ty in _INT_TYPES:
+            inner = _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return f"({inner}).to_f64()"
         if tgt not in _INT_TYPES:
             raise Problem(f"unsupported cast target {tgt}")
         inner = _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)

@@ -1,5 +1,14 @@
 # Rust-to-Blood Converter Progress
 
+## Round 15 (Phase 4: Second Test Set)
+- **Primary crates:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
+- **Second test set (reported separately):** `adler2 2.0.1` (0/16), `fnv 1.0.7` (0/4), `strsim 0.11.1` (0/39), `hex 0.4.3` (0/25), `semver 1.0.28` (0/111).
+  - Real generic blockers surfaced by the second test set: `&mut self` (`Adler32.write_slice`), `Default::default` (`Adler32.new`, `Default` generic impls), `str::chars()` (`strsim`), `AsRef`/`FromIterator`/`BufRead`/`Iterator`/`Hash` trait bounds, `NonZero<usize>` / `*mut u8` (`semver`), and private-field structs without public getters (`Adler32`, `FnvHasher`).
+- **Generic fixes applied:**
+  - Added temporary `[[bin]]` `_tf_oracle` manifest injection (restored in `finally`) in `src/transfusion/crate_port.py` for crates with `autobins = false` (such as `adler2`).
+  - Added tuple types, tuple literals (`ExprKind::Tup`), and tuple field destructuring (`t.0`), plus integer-to-`f64` casts (`to_f64()`).
+- **Reports:** [round15.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round15.json), [round15_second_set.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round15_second_set.json)
+
 ## Round 14 (Phase 3: Pure Logic)
 - **State:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
 - **Unlocked:** `Neutron-0/rewind::rewind::Manifest.total_size` and 1 additional `Spine` function (+2 verified).

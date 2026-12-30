@@ -329,8 +329,7 @@ pub fn pair_check(t: (i32, bool)) -> (bool, i32) {
             self.assertEqual(by_name["Id.as_bytes"]["status"], "verified", by_name.get("Id.as_bytes"))
             self.assertEqual(by_name["Record.primary_parent"]["status"], "verified", by_name.get("Record.primary_parent"))
             self.assertEqual(by_name["Record.has_parents"]["status"], "verified", by_name.get("Record.has_parents"))
-            self.assertEqual(by_name["pair_check"]["status"], "blocked")
-            self.assertEqual(by_name["pair_check"]["category"], "unsupported_feature")
+            self.assertEqual(by_name["pair_check"]["status"], "verified", by_name.get("pair_check"))
 
     @unittest.skipUnless(READY, "Docker sandbox image unavailable")
     def test_tuple_harness_generates_and_verifies_blood_package(self):

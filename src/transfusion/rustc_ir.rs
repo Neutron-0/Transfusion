@@ -532,6 +532,10 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
             format!("{{\"kind\":\"cast\",\"ty\":{},\"expr\":{}}}",
                     esc(&ty), expr_json(tcx, typeck, inner))
         }
+        hir::ExprKind::Tup(elems) => {
+            let e_json: Vec<String> = elems.iter().map(|e| expr_json(tcx, typeck, e)).collect();
+            format!("{{\"kind\":\"tuple\",\"ty\":{},\"elems\":[{}]}}", esc(&ty), e_json.join(","))
+        }
         hir::ExprKind::AddrOf(_, mutbl, inner) => {
             let is_mut = matches!(mutbl, ast::Mutability::Mut);
             format!("{{\"kind\":\"addr_of\",\"mut\":{},\"ty\":{},\"expr\":{}}}",
