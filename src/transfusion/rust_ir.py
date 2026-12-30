@@ -199,7 +199,7 @@ def _builtin_opt_res_ctor(path: str) -> str | None:
 
 
 def _normalize_inner_ty(ty: str) -> str:
-    if ty == "&str":
+    if ty in ("&str", "String", "std::string::String", "alloc::string::String"):
         return "str"
     if ty == "usize":
         return "u64"
@@ -209,7 +209,7 @@ def _normalize_inner_ty(ty: str) -> str:
 
 
 def _check_ty(ty: str, known_types: set[str], *, allow_string: bool = True) -> str:
-    if ty == "String" and allow_string:
+    if ty in ("String", "std::string::String", "alloc::string::String") and allow_string:
         return "str"
     if ty in _SCALARS or ty in known_types or ty == "()" or _is_fixed_array(ty) is not None:
         return ty

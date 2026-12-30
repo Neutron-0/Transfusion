@@ -154,6 +154,9 @@ class MultiFileCrateTests(unittest.TestCase):
                 "    pub const fn from_bytes(bytes: [u8; 4]) -> Self {\n"
                 "        Self(bytes)\n"
                 "    }\n"
+                "    pub fn as_bytes(&self) -> [u8; 4] {\n"
+                "        self.0\n"
+                "    }\n"
                 "    pub fn first_byte(&self) -> u8 {\n"
                 "        self.0[0]\n"
                 "    }\n"
@@ -163,3 +166,5 @@ class MultiFileCrateTests(unittest.TestCase):
             res = evaluate_cargo_root("priv_tup_crate", root)
             by_name = {it["name"]: it for it in res["items"]}
             self.assertEqual(by_name["Tag.first_byte"]["status"], "verified", by_name.get("Tag.first_byte"))
+            self.assertEqual(by_name["Tag.as_bytes"]["status"], "verified", by_name.get("Tag.as_bytes"))
+            self.assertEqual(by_name["Tag.from_bytes"]["status"], "verified", by_name.get("Tag.from_bytes"))

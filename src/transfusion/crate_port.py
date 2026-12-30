@@ -24,6 +24,7 @@ from .port import (
 )
 from .rust_ir import (
     RUSTC_IR_RS,
+    _is_fixed_array,
     count_crate_functions,
     detect_rust_edition,
     lower_rust_ir_to_blood,
@@ -251,6 +252,41 @@ def _find_public_tuple_ctors(
     return ctors
 
 
+def _find_public_field_getters(
+    ir_structs: dict[str, Any],
+    ir_methods: list[dict[str, Any]] | None,
+) -> dict[tuple[str, str], str]:
+    """Find pure pass-through public field getters (`pub fn f(&self) -> T { self.field }`) for private fields."""
+    if not ir_methods:
+        return {}
+    getters: dict[tuple[str, str], str] = {}
+    for m in ir_methods:
+        if not m.get("public") or m.get("blocked_reason"):
+            continue
+        mtype = m.get("type", "")
+        st = ir_structs.get(mtype)
+        if not st:
+            continue
+        params = m.get("params", [])
+        if len(params) != 1 or params[0].get("name") != "self":
+            continue
+        body = _unwrap_plain_block_node(m.get("body"))
+        if not isinstance(body, dict) or body.get("kind") != "field":
+            continue
+        base = body.get("base")
+        if not isinstance(base, dict) or base.get("kind") != "local" or base.get("name") != "self":
+            continue
+        raw_field = str(body.get("field", ""))
+        fname = f"f{raw_field}" if raw_field.isdigit() else raw_field
+        fobj = next((f for f in st.get("fields", []) if f.get("name") == fname), None)
+        if not fobj or fobj.get("public"):
+            continue
+        if m.get("result") != fobj.get("ty"):
+            continue
+        getters.setdefault((mtype, fname), m["name"])
+    return getters
+
+
 def _crate_rust_literal(
     value: Any,
     kind: str,
@@ -322,8 +358,11 @@ def _record_crate_oracle_cases(
     ret_is_struct = ret_struct is not None
     ret_fields = ret_struct.get("fields", []) if ret_is_struct else []
     ret_is_tuple = bool(ret_struct.get("is_tuple")) if ret_is_struct else False
-    scalar_field_types = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "usize", "isize", "f64", "bool", "str", "String"}
-    if ret_is_struct and (not ret_fields or any(f["ty"] not in scalar_field_types for f in ret_fields)):
+    scalar_field_types = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "usize", "isize", "f64", "bool", "str", "String", "std::string::String", "alloc::string::String"}
+    def _is_printable_oracle_ty(ty: str) -> bool:
+        return ty in scalar_field_types or _is_fixed_array(ty) is not None
+
+    if ret_is_struct and (not ret_fields or any(not _is_printable_oracle_ty(f["ty"]) for f in ret_fields)):
         raise Problem(f"unsupported struct return type for oracle comparison: {result_type}")
 
     def _emit_print_val(expr: str, ty: str, depth: int = 0) -> list[str]:
@@ -331,7 +370,7 @@ def _record_crate_oracle_cases(
             raise Problem(f"unsupported nested return type for oracle comparison: {ty}")
         if ty == "()":
             return ['println!("UNIT");']
-        if ty in ("bool", "str", "String"):
+        if ty in ("bool", "str", "String", "std::string::String", "alloc::string::String") or _is_fixed_array(ty) is not None:
             return [f'println!("{{:?}}", {expr});']
         if ty in scalar_field_types:
             return [f'println!("{{}}", {expr});']
@@ -365,7 +404,9 @@ def _record_crate_oracle_cases(
             return raw[pos].strip() == "true", pos + 1
         if ty == "f64":
             return float(raw[pos].strip()), pos + 1
-        if ty in ("str", "String"):
+        if ty in ("str", "String", "std::string::String", "alloc::string::String"):
+            return json.loads(raw[pos].strip()), pos + 1
+        if _is_fixed_array(ty) is not None:
             return json.loads(raw[pos].strip()), pos + 1
         if ty in scalar_field_types:
             return int(raw[pos].strip()), pos + 1
@@ -385,17 +426,18 @@ def _record_crate_oracle_cases(
             fields_out = []
             for vf in variant.get("fields", []):
                 fv, pos = _parse_val_from_lines(raw, pos, vf["ty"])
-                fty = "str" if vf["ty"] == "String" else vf["ty"]
+                fty = "str" if vf["ty"] in ("String", "std::string::String", "alloc::string::String") else vf["ty"]
                 fields_out.append((fv, fty))
             return {"__enum__": ty, "variant": vn, "fields": fields_out}, pos
         raise Problem(f"cannot parse oracle output for type {ty}")
 
     public_ctors = _find_public_tuple_ctors(ir_structs, ir_methods)
+    public_getters = _find_public_field_getters(ir_structs, ir_methods)
     lines = [
         "#![allow(dead_code)]",
         "fn main() {",
     ]
-    fmt = "{:?}" if result_type in ("bool", "str", "String", "()") else "{}"
+    fmt = "{:?}" if result_type in ("bool", "str", "String", "std::string::String", "alloc::string::String", "()") or _is_fixed_array(result_type) is not None else "{}"
     for row in inputs:
         lits = [_crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors) for v, t in zip(row, param_types)]
         if "." in fn_path:
@@ -421,9 +463,15 @@ def _record_crate_oracle_cases(
         elif ret_is_struct:
             lines.append(f"    let _r = {call};")
             for fi, f in enumerate(ret_fields):
-                acc = str(fi) if ret_is_tuple else f["name"]
-                ffmt = "{:?}" if f["ty"] in ("bool", "str", "String") else "{}"
-                lines.append(f'    println!("{ffmt}", _r.{acc});')
+                if f.get("public"):
+                    acc = f"_r.{fi}" if ret_is_tuple else f"_r.{f['name']}"
+                else:
+                    gmeth = public_getters.get((result_type, f["name"]))
+                    if not gmeth:
+                        raise Problem(f"struct return type {result_type} has private field {f['name']} and no public getter")
+                    acc = f"_r.{gmeth}()"
+                ffmt = "{:?}" if f["ty"] in ("bool", "str", "String", "std::string::String", "alloc::string::String") or _is_fixed_array(f["ty"]) is not None else "{}"
+                lines.append(f'    println!("{ffmt}", {acc});')
         else:
             lines.append(f'    println!("{fmt}", {call});')
     lines.append("}")
@@ -460,7 +508,7 @@ def _record_crate_oracle_cases(
             return s == "true"
         if ty == "f64":
             return float(s)
-        if ty in ("str", "String"):
+        if ty in ("str", "String", "std::string::String", "alloc::string::String") or _is_fixed_array(ty) is not None:
             return json.loads(s)
         if ty == "()":
             return None
@@ -506,7 +554,7 @@ def _record_crate_oracle_cases(
         for row in inputs:
             fmap = {}
             for f in ret_fields:
-                fty = "str" if f["ty"] == "String" else f["ty"]
+                fty = "str" if f["ty"] in ("String", "std::string::String", "alloc::string::String") else f["ty"]
                 fmap[f["name"]] = (_parse_scalar(raw_lines[pos], f["ty"]), fty)
                 pos += 1
             recorded.append(PortCase(args=list(row), expected={"__struct__": result_type, "fields": fmap}))
