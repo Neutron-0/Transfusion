@@ -27,6 +27,8 @@ from .rust_ir import (
     count_crate_functions,
     detect_rust_edition,
     lower_rust_ir_to_blood,
+    parse_option_type,
+    parse_result_type,
 )
 
 
@@ -147,7 +149,8 @@ def vendor_cargo_deps(
     with TemporaryDirectory(prefix="tf-vendor-stage-") as tmp:
         stage = Path(tmp) / "src"
         _copy_crate_disposable(stage_root, stage)
-        has_lock = (stage / rel_manifest_dir / "Cargo.lock").is_file() if rel_manifest_dir != "." else (stage / "Cargo.lock").is_file()
+        lock_path = (stage / rel_manifest_dir / "Cargo.lock") if rel_manifest_dir != "." else (stage / "Cargo.lock")
+        has_lock = lock_path.is_file()
         lock_flag = "--locked " if has_lock else ""
         try:
             proc = subprocess.run(
@@ -162,14 +165,90 @@ def vendor_cargo_deps(
                 ],
                 capture_output=True, text=True, timeout=900,
             )
+            combined = proc.stderr + "\n" + proc.stdout
+            if (
+                proc.returncode != 0
+                and has_lock
+                and ("--locked" in combined or "lock file" in combined or "lockfile" in combined)
+            ):
+                proc = subprocess.run(
+                    [
+                        "docker", "run", "--rm",
+                        "-e", f"RUSTUP_TOOLCHAIN={PINNED_TOOLCHAIN}",
+                        "-v", f"{stage.resolve()}:/src",
+                        "-v", f"{target_vendor_parent.resolve()}:/out",
+                        "-w", work_dir,
+                        image, "sh", "-c",
+                        "cargo vendor /out/vendor",
+                    ],
+                    capture_output=True, text=True, timeout=900,
+                )
         except (OSError, subprocess.SubprocessError) as exc:
             return False, f"Docker vendor failed: {exc}"
         if proc.returncode != 0:
             tail = "\n".join((proc.stderr + "\n" + proc.stdout).strip().splitlines()[-15:])
             return False, tail or _first_error_line(proc.stderr + "\n" + proc.stdout)
+        if lock_path.is_file():
+            atomic(target_vendor_parent / "Cargo.lock.updated", lock_path.read_bytes())
         if vendor_cache_dir is not None:
             atomic(target_vendor_parent / "vendor_config.toml", proc.stdout.encode("utf-8"))
         return True, proc.stdout
+
+
+def _unwrap_plain_block_node(node: Any) -> Any:
+    while isinstance(node, dict) and node.get("kind") == "block" and not node.get("stmts") and node.get("tail") is not None:
+        node = node["tail"]
+    return node
+
+
+def _find_public_tuple_ctors(
+    ir_structs: dict[str, Any],
+    ir_methods: list[dict[str, Any]] | None,
+) -> dict[str, str]:
+    """Find pure pass-through public constructors for tuple structs with private fields."""
+    if not ir_methods:
+        return {}
+    private_tuples: dict[str, list[str]] = {}
+    for sname, st in ir_structs.items():
+        fields = st.get("fields", [])
+        if st.get("is_tuple") and fields and any(not f.get("public") for f in fields):
+            ordered = sorted(
+                fields,
+                key=lambda f: int(f["name"][1:]) if f["name"].startswith("f") and f["name"][1:].isdigit() else 0,
+            )
+            private_tuples[sname] = [f["ty"] for f in ordered]
+    if not private_tuples:
+        return {}
+    ctors: dict[str, str] = {}
+    for m in ir_methods:
+        if not m.get("public") or m.get("blocked_reason"):
+            continue
+        mtype = m.get("type", "")
+        if mtype not in private_tuples or mtype in ctors:
+            continue
+        if m.get("result") != mtype:
+            continue
+        params = m.get("params", [])
+        expected_tys = private_tuples[mtype]
+        if [p.get("ty") for p in params] != expected_tys:
+            continue
+        body = _unwrap_plain_block_node(m.get("body"))
+        if not isinstance(body, dict) or body.get("kind") != "call":
+            continue
+        callee = body.get("callee")
+        if not isinstance(callee, dict) or callee.get("kind") != "ctor":
+            continue
+        if callee.get("path", "").split("::")[-1] != mtype:
+            continue
+        args = body.get("args", [])
+        if len(args) != len(params):
+            continue
+        if all(
+            isinstance(a, dict) and a.get("kind") == "local" and a.get("name") == p.get("name")
+            for a, p in zip(args, params)
+        ):
+            ctors[mtype] = m["name"]
+    return ctors
 
 
 def _crate_rust_literal(
@@ -178,23 +257,31 @@ def _crate_rust_literal(
     crate_name: str,
     ir_structs: dict[str, Any],
     ir_enums: dict[str, Any],
+    public_ctors: dict[str, str] | None = None,
 ) -> str:
     if isinstance(value, dict) and "__enum__" in value:
         en = ir_enums.get(value["__enum__"], {})
         epath = en.get("path") or value["__enum__"]
         return f"{crate_name}::{epath}::{value['variant']}"
     if isinstance(value, dict) and "__struct__" in value:
-        st = ir_structs.get(value["__struct__"], {})
-        spath = st.get("path") or value["__struct__"]
+        sname = value["__struct__"]
+        st = ir_structs.get(sname, {})
+        spath = st.get("path") or sname
         if st.get("is_tuple"):
             ordered = sorted(value["fields"].items(), key=lambda kv: int(kv[0][1:]) if kv[0].startswith("f") and kv[0][1:].isdigit() else 0)
             args = ", ".join(
-                _crate_rust_literal(v, t, crate_name, ir_structs, ir_enums)
+                _crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors)
                 for _, (v, t) in ordered
             )
+            fields = st.get("fields", [])
+            if fields and any(not f.get("public") for f in fields):
+                ctor_meth = (public_ctors or {}).get(sname)
+                if ctor_meth:
+                    return f"{crate_name}::{spath}::{ctor_meth}({args})"
+                raise Problem(f"tuple struct {sname} has private constructor and no public pass-through constructor")
             return f"{crate_name}::{spath}({args})"
         fields = ", ".join(
-            f"{k}: {_crate_rust_literal(v, t, crate_name, ir_structs, ir_enums)}"
+            f"{k}: {_crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors)}"
             for k, (v, t) in value["fields"].items()
         )
         return f"{crate_name}::{spath} {{ {fields} }}"
@@ -224,10 +311,14 @@ def _record_crate_oracle_cases(
     ir_structs: dict[str, Any],
     ir_enums: dict[str, Any],
     *,
+    ir_methods: list[dict[str, Any]] | None = None,
     image: str = DEFAULT_SANDBOX_IMAGE,
 ) -> list[PortCase]:
     """Compile and run a temporary bin oracle inside the disposable crate copy under --network=none."""
-    ret_struct = ir_structs.get(result_type)
+    opt_inner = parse_option_type(result_type)
+    res_pair = parse_result_type(result_type)
+    is_opt_res = opt_inner is not None or res_pair is not None
+    ret_struct = ir_structs.get(result_type) if not is_opt_res else None
     ret_is_struct = ret_struct is not None
     ret_fields = ret_struct.get("fields", []) if ret_is_struct else []
     ret_is_tuple = bool(ret_struct.get("is_tuple")) if ret_is_struct else False
@@ -235,13 +326,78 @@ def _record_crate_oracle_cases(
     if ret_is_struct and (not ret_fields or any(f["ty"] not in scalar_field_types for f in ret_fields)):
         raise Problem(f"unsupported struct return type for oracle comparison: {result_type}")
 
+    def _emit_print_val(expr: str, ty: str, depth: int = 0) -> list[str]:
+        if depth > 2:
+            raise Problem(f"unsupported nested return type for oracle comparison: {ty}")
+        if ty == "()":
+            return ['println!("UNIT");']
+        if ty in ("bool", "str", "String"):
+            return [f'println!("{{:?}}", {expr});']
+        if ty in scalar_field_types:
+            return [f'println!("{{}}", {expr});']
+        if ty in ir_enums:
+            en = ir_enums[ty]
+            epath = en.get("path") or ty
+            arms = []
+            for v in en.get("variants", []):
+                vk = v.get("kind", "unit")
+                vn = v["name"]
+                if vk == "unit":
+                    arms.append(f'{crate_name}::{epath}::{vn} => {{ println!("{ty}::{vn}"); }}')
+                elif vk == "tuple":
+                    vfs = v.get("fields", [])
+                    binds = [f"_f{depth}_{fi}" for fi in range(len(vfs))]
+                    sub: list[str] = [f'println!("{ty}::{vn}");']
+                    for bname, vf in zip(binds, vfs):
+                        sub.extend(_emit_print_val(bname, vf["ty"], depth + 1))
+                    arms.append(f'{crate_name}::{epath}::{vn}({", ".join("ref " + b for b in binds)}) => {{ {" ".join(sub)} }}')
+                else:
+                    raise Problem(f"unsupported enum variant kind {vk} in oracle output for {ty}")
+            return [f"match {expr} {{ " + " ".join(arms) + " }"]
+        raise Problem(f"unsupported inner return type for oracle comparison: {ty}")
+
+    def _parse_val_from_lines(raw: list[str], pos: int, ty: str) -> tuple[Any, int]:
+        if ty == "()":
+            if raw[pos].strip() != "UNIT":
+                raise Problem(f"expected UNIT oracle marker, got {raw[pos]!r}")
+            return None, pos + 1
+        if ty == "bool":
+            return raw[pos].strip() == "true", pos + 1
+        if ty == "f64":
+            return float(raw[pos].strip()), pos + 1
+        if ty in ("str", "String"):
+            return json.loads(raw[pos].strip()), pos + 1
+        if ty in scalar_field_types:
+            return int(raw[pos].strip()), pos + 1
+        if ty in ir_enums:
+            tag = raw[pos].strip()
+            pos += 1
+            prefix = f"{ty}::"
+            if not tag.startswith(prefix):
+                raise Problem(f"expected enum marker {prefix}*, got {tag!r}")
+            vn = tag[len(prefix):]
+            en = ir_enums[ty]
+            variant = next((v for v in en.get("variants", []) if v["name"] == vn), None)
+            if variant is None:
+                raise Problem(f"unknown enum variant {tag!r}")
+            if variant.get("kind", "unit") == "unit":
+                return {"__enum__": ty, "variant": vn}, pos
+            fields_out = []
+            for vf in variant.get("fields", []):
+                fv, pos = _parse_val_from_lines(raw, pos, vf["ty"])
+                fty = "str" if vf["ty"] == "String" else vf["ty"]
+                fields_out.append((fv, fty))
+            return {"__enum__": ty, "variant": vn, "fields": fields_out}, pos
+        raise Problem(f"cannot parse oracle output for type {ty}")
+
+    public_ctors = _find_public_tuple_ctors(ir_structs, ir_methods)
     lines = [
         "#![allow(dead_code)]",
         "fn main() {",
     ]
     fmt = "{:?}" if result_type in ("bool", "str", "String", "()") else "{}"
     for row in inputs:
-        lits = [_crate_rust_literal(v, t, crate_name, ir_structs, ir_enums) for v, t in zip(row, param_types)]
+        lits = [_crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors) for v, t in zip(row, param_types)]
         if "." in fn_path:
             ty_name, meth = fn_path.split(".", 1)
             if param_types and row and isinstance(row[0], dict):
@@ -252,7 +408,17 @@ def _record_crate_oracle_cases(
                 call = f"{crate_name}::{ty_path}::{meth}({', '.join(lits)})"
         else:
             call = f"{crate_name}::{fn_path}({', '.join(lits)})"
-        if ret_is_struct:
+        if opt_inner is not None:
+            lines.append(f"    let _r = {call};")
+            some_stmts = 'println!("SOME"); ' + " ".join(_emit_print_val("_v", opt_inner))
+            lines.append(f'    match _r {{ Some(ref _v) => {{ {some_stmts} }} None => {{ println!("NONE"); }} }}')
+        elif res_pair is not None:
+            ok_ty, err_ty = res_pair
+            lines.append(f"    let _r = {call};")
+            ok_stmts = 'println!("OK"); ' + " ".join(_emit_print_val("_v", ok_ty))
+            err_stmts = 'println!("ERR"); ' + " ".join(_emit_print_val("_e", err_ty))
+            lines.append(f"    match _r {{ Ok(ref _v) => {{ {ok_stmts} }} Err(ref _e) => {{ {err_stmts} }} }}")
+        elif ret_is_struct:
             lines.append(f"    let _r = {call};")
             for fi, f in enumerate(ret_fields):
                 acc = str(fi) if ret_is_tuple else f["name"]
@@ -301,11 +467,41 @@ def _record_crate_oracle_cases(
         return int(s)
 
     raw_lines = [ln.rstrip("\r\n") for ln in proc.stdout.splitlines() if ln.strip() != ""]
-    expected_lines = len(inputs) * (len(ret_fields) if ret_is_struct else 1)
-    if len(raw_lines) != expected_lines:
-        raise Problem(f"expected {expected_lines} oracle lines, got {len(raw_lines)}")
     recorded: list[PortCase] = []
-    if ret_is_struct:
+    if opt_inner is not None:
+        pos = 0
+        for row in inputs:
+            if pos >= len(raw_lines):
+                raise Problem(f"truncated Option oracle output at row {len(recorded)}")
+            tag = raw_lines[pos].strip()
+            pos += 1
+            if tag == "NONE":
+                recorded.append(PortCase(args=list(row), expected={"__option__": "None"}))
+            elif tag == "SOME":
+                val, pos = _parse_val_from_lines(raw_lines, pos, opt_inner)
+                recorded.append(PortCase(args=list(row), expected={"__option__": "Some", "value": val, "ty": opt_inner}))
+            else:
+                raise Problem(f"unexpected Option oracle marker: {tag!r}")
+    elif res_pair is not None:
+        ok_ty, err_ty = res_pair
+        pos = 0
+        for row in inputs:
+            if pos >= len(raw_lines):
+                raise Problem(f"truncated Result oracle output at row {len(recorded)}")
+            tag = raw_lines[pos].strip()
+            pos += 1
+            if tag == "OK":
+                val, pos = _parse_val_from_lines(raw_lines, pos, ok_ty)
+                recorded.append(PortCase(args=list(row), expected={"__result__": "Ok", "value": val, "ty": ok_ty}))
+            elif tag == "ERR":
+                val, pos = _parse_val_from_lines(raw_lines, pos, err_ty)
+                recorded.append(PortCase(args=list(row), expected={"__result__": "Err", "value": val, "ty": err_ty}))
+            else:
+                raise Problem(f"unexpected Result oracle marker: {tag!r}")
+    elif ret_is_struct:
+        expected_lines = len(inputs) * len(ret_fields)
+        if len(raw_lines) != expected_lines:
+            raise Problem(f"expected {expected_lines} oracle lines, got {len(raw_lines)}")
         pos = 0
         for row in inputs:
             fmap = {}
@@ -315,6 +511,8 @@ def _record_crate_oracle_cases(
                 pos += 1
             recorded.append(PortCase(args=list(row), expected={"__struct__": result_type, "fields": fmap}))
     else:
+        if len(raw_lines) != len(inputs):
+            raise Problem(f"expected {len(inputs)} oracle lines, got {len(raw_lines)}")
         for row, out in zip(inputs, raw_lines):
             recorded.append(PortCase(args=list(row), expected=_parse_scalar(out, result_type)))
     return recorded
@@ -343,6 +541,15 @@ def _slice_ir_for_target(
 
     def _note_ty(ty: str) -> None:
         if not ty:
+            return
+        opt_inner = parse_option_type(ty)
+        if opt_inner is not None:
+            _note_ty(opt_inner)
+            return
+        res_pair = parse_result_type(ty)
+        if res_pair is not None:
+            _note_ty(res_pair[0])
+            _note_ty(res_pair[1])
             return
         if ty in by_s and ty not in used_ss:
             used_ss.add(ty)
@@ -490,6 +697,9 @@ def evaluate_cargo_root(
         crate_copy = work / "crate"
         _copy_crate_disposable(stage_root, crate_copy)
         manifest_copy = crate_copy if rel_manifest_dir == "." else crate_copy / rel_manifest_dir
+        updated_lock = vendor_dir.parent / "Cargo.lock.updated"
+        if updated_lock.is_file():
+            atomic(manifest_copy / "Cargo.lock", updated_lock.read_bytes())
         work_dir = "/crate" if rel_manifest_dir == "." else f"/crate/{rel_manifest_dir}"
         cargo_cfg_dir = manifest_copy / ".cargo"
         mkdir(cargo_cfg_dir)
@@ -666,7 +876,8 @@ def evaluate_cargo_root(
                     oracle_params = sub_entry.get("orig_params") or sub_entry["params"]
                     recorded = _record_crate_oracle_cases(
                         crate_copy, manifest_copy, vendor_dir, cname, fn_oracle_path,
-                        oracle_params, sub_entry["result"], inputs, ir_structs, ir_enums, image=image,
+                        oracle_params, sub_entry["result"], inputs, ir_structs, ir_enums,
+                        ir_methods=ir.get("methods", []), image=image,
                     )
                     ok_blood, diag = _verify_blood_package(
                         pkg_dir, sub_entry["symbol"], sub_entry["params"], sub_entry["result"], recorded, image=image,

@@ -7,7 +7,12 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from transfusion.core import atomic, mkdir
-from transfusion.crate_port import evaluate_cargo_root, group_blocked_errors
+from transfusion.crate_port import (
+    _crate_rust_literal,
+    _find_public_tuple_ctors,
+    evaluate_cargo_root,
+    group_blocked_errors,
+)
 from transfusion.port import DEFAULT_SANDBOX_IMAGE, PortCase, _verify_blood_package
 
 
@@ -96,3 +101,65 @@ class MultiFileCrateTests(unittest.TestCase):
         self.assertEqual(grouped["project_loading"][0]["count"], 2)
         self.assertEqual(len(grouped["unsupported_feature"]), 1)
         self.assertEqual(grouped["unsupported_feature"][0]["count"], 1)
+
+    def test_private_tuple_struct_uses_public_passthrough_ctor(self):
+        ir_structs = {
+            "Tag": {
+                "name": "Tag",
+                "path": "Tag",
+                "public": True,
+                "is_tuple": True,
+                "fields": [{"name": "f0", "ty": "[u8; 2]", "public": False}],
+            }
+        }
+        ir_methods = [
+            {
+                "type": "Tag",
+                "name": "from_bytes",
+                "public": True,
+                "params": [{"name": "bytes", "ty": "[u8; 2]"}],
+                "result": "Tag",
+                "body": {
+                    "kind": "call",
+                    "callee": {"kind": "ctor", "path": "Tag"},
+                    "args": [{"kind": "local", "name": "bytes"}],
+                },
+            }
+        ]
+        ctors = _find_public_tuple_ctors(ir_structs, ir_methods)
+        self.assertEqual(ctors, {"Tag": "from_bytes"})
+        lit = _crate_rust_literal(
+            {"__struct__": "Tag", "fields": {"f0": ([1, 2], "[u8; 2]")}},
+            "Tag",
+            "my_crate",
+            ir_structs,
+            {},
+            ctors,
+        )
+        self.assertEqual(lit, "my_crate::Tag::from_bytes([1_u8, 2_u8])")
+
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
+    def test_private_tuple_struct_verifies_in_crate_oracle(self):
+        with TemporaryDirectory(prefix="tf-priv-tup-") as tmp:
+            root = Path(tmp) / "priv_tup_crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "priv_tup_crate"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text(
+                "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\n"
+                "pub struct Tag([u8; 4]);\n"
+                "impl Tag {\n"
+                "    pub const fn from_bytes(bytes: [u8; 4]) -> Self {\n"
+                "        Self(bytes)\n"
+                "    }\n"
+                "    pub fn first_byte(&self) -> u8 {\n"
+                "        self.0[0]\n"
+                "    }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            res = evaluate_cargo_root("priv_tup_crate", root)
+            by_name = {it["name"]: it for it in res["items"]}
+            self.assertEqual(by_name["Tag.first_byte"]["status"], "verified", by_name.get("Tag.first_byte"))
