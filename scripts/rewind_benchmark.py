@@ -7,21 +7,25 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "src"))
 
-from crate_coverage import evaluate_crate
+from transfusion.crate_port import evaluate_cargo_root, group_blocked_errors
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--rewind", type=Path, default=ROOT.parent / "rewind")
     args = parser.parse_args(argv)
-    res = evaluate_crate("Neutron-0/rewind", args.rewind)
+    res = evaluate_cargo_root("Neutron-0/rewind", args.rewind)
     for item in res["items"]:
         if item["status"] == "verified":
             print(f"[VERIFIED] {item['file']}::{item['name']} ({item['cases_passed']} cases)")
-    blocked = [it for it in res["items"] if it["status"] != "verified"]
-    print(f"[BLOCKED ] {len(blocked)} functions blocked with compiler/lowering errors")
+    grouped = group_blocked_errors(res["items"])
+    for cat in ("project_loading", "unsupported_feature"):
+        if grouped[cat]:
+            print(f"\n--- {cat} ---")
+            for g in grouped[cat]:
+                print(f"  {g['count']:4d}  {g['error']}  (e.g. {', '.join(g['examples'])})")
     print(f"\nVerified rewind functions: {res['verified']}/{res['total']} (test_fns={res['test_fns']} excluded)")
     return 0
 

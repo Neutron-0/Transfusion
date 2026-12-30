@@ -284,7 +284,9 @@ def _lower_expr(
         return f"0u64..{end}"
     if kind == "struct_lit":
         _check_ty(node["ty"], known_types)
-        path = node["path"].replace("::", ".")
+        raw_path = node["path"].replace("::", ".")
+        short_name = raw_path.split(".")[-1]
+        path = short_name if short_name in known_types else raw_path
         fs = ", ".join(
             f"{f['name']}: {_lower_expr(f['expr'], known_types, known_enums, fn_map, allow_enums)}"
             for f in node["fields"]
@@ -442,7 +444,13 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             blocked_items.append({"kind": "enum", "name": en["name"], "reason": "enums not enabled in this pass"})
 
     known_types = known_structs | set(known_enums.keys())
-    fn_map = {fn["name"]: f"port_{fn['name']}" for fn in ir.get("functions", []) if not fn.get("blocked_reason")}
+    fn_map: dict[str, str] = {}
+    for fn in ir.get("functions", []):
+        if not fn.get("blocked_reason"):
+            fpath = fn.get("path") or fn["name"]
+            sym = f"port_{fpath.replace('::', '__')}"
+            fn_map[fpath.replace("::", ".")] = sym
+            fn_map.setdefault(fn["name"], sym)
     for m in ir.get("methods", []):
         if not m.get("blocked_reason"):
             fn_map[f"{m['type']}.{m['name']}"] = f"{m['type']}.{m['name']}"
@@ -451,8 +459,9 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
 
     for fn in ir.get("functions", []):
         name = fn["name"]
+        fpath = fn.get("path") or name
         if fn.get("blocked_reason"):
-            blocked_items.append({"kind": "fn", "name": name, "reason": fn["blocked_reason"]})
+            blocked_items.append({"kind": "fn", "name": fpath, "reason": fn["blocked_reason"]})
             continue
         try:
             params = []
@@ -469,16 +478,20 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             if mut_shadows:
                 body_src = "{\n    " + "\n    ".join(mut_shadows) + "\n    " + body_src[1:].lstrip()
             sig_params = ", ".join(f"{pn}: {'[u8]' if pt == '&[u8]' else pt}" for pn, pt in params)
-            symbol = f"port_{name}"
+            symbol = f"port_{fpath.replace('::', '__')}"
             fn_decls.append(f"pub fn {symbol}({sig_params}) -> {ret} {body_src}")
-            emitted_fns[name] = {
+            entry = {
                 "name": name,
+                "path": fpath,
+                "public": bool(fn.get("public", False)),
                 "symbol": symbol,
                 "params": [pt for _, pt in params],
                 "result": ret,
             }
+            emitted_fns.setdefault(name, entry)
+            emitted_fns[fpath] = entry
         except Problem as exc:
-            blocked_items.append({"kind": "fn", "name": name, "reason": str(exc)})
+            blocked_items.append({"kind": "fn", "name": fpath, "reason": str(exc)})
 
     blood_code = "\n\n".join(decls + fn_decls) + "\n"
     if "_slice_contains_u8(" in blood_code:
@@ -524,6 +537,8 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             fn_decls.append(f"pub fn {full}({sig_params}) -> {ret} {body_src}")
             emitted_methods[full] = {
                 "name": full,
+                "path": m.get("path", full),
+                "public": bool(m.get("public", False)),
                 "type": mtype,
                 "method": mname,
                 "symbol": full,

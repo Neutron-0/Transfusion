@@ -1,21 +1,18 @@
 #!/usr/bin/env python3
-"""Measure honest Rust-to-Blood coverage using compiler-discovered functions and transfusion port."""
+"""Measure honest Rust-to-Blood coverage using whole-Cargo-crate compiler analysis and oracle verification."""
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
 import json
 from pathlib import Path
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from transfusion.core import Problem
-from transfusion.port import DEFAULT_SANDBOX_IMAGE, port_single_function
-from transfusion.rust_ir import count_crate_functions, extract_rust_ir
+from transfusion.crate_port import evaluate_cargo_root, find_cargo_roots, group_blocked_errors
+from transfusion.port import DEFAULT_SANDBOX_IMAGE
 
 
 def _git_short_sha(crate_root: Path) -> str:
@@ -31,68 +28,28 @@ def _git_short_sha(crate_root: Path) -> str:
     return "unknown"
 
 
-def evaluate_crate(
-    crate_label: str,
-    crate_root: Path,
-    *,
-    image: str = DEFAULT_SANDBOX_IMAGE,
-) -> dict:
-    """Discover all functions via rustc_parse AST and port each via port_single_function."""
+def evaluate_crate(crate_label: str, crate_root: Path, *, image: str = DEFAULT_SANDBOX_IMAGE) -> dict:
     crate_root = crate_root.resolve()
     sha = _git_short_sha(crate_root)
-    counts = count_crate_functions(crate_root, image=image)
-    prod_items = [fn for fn in counts["functions"] if not fn["is_test"]]
-
-    by_file: dict[str, list[dict]] = defaultdict(list)
-    for fn in prod_items:
-        by_file[fn["file"]].append(fn)
-
-    items: list[dict] = []
-    with TemporaryDirectory(prefix="tf-crate-cov-") as tmp:
-        out_root = Path(tmp)
-        for rel_file, fns in sorted(by_file.items()):
-            src_path = crate_root / rel_file
-            try:
-                ir = extract_rust_ir(src_path, image=image)
-            except Problem as exc:
-                err = str(exc)
-                for fn in fns:
-                    key = f"{fn['impl_type']}.{fn['name']}" if fn["impl_type"] else fn["name"]
-                    items.append({
-                        "file": rel_file,
-                        "name": key,
-                        "status": "blocked",
-                        "reason": err,
-                    })
-                continue
-
-            for idx, fn in enumerate(fns):
-                key = f"{fn['impl_type']}.{fn['name']}" if fn["impl_type"] else fn["name"]
-                fn_out = out_root / rel_file.replace("/", "_") / f"{idx}_{fn['name']}"
-                res = port_single_function(
-                    src_path,
-                    fn_out,
-                    key,
-                    image=image,
-                    pre_ir=ir,
-                )
-                items.append({
-                    "file": rel_file,
-                    "name": key,
-                    "status": res["status"],
-                    "reason": res.get("reason", ""),
-                    "cases_passed": res.get("cases_passed", 0),
-                })
-
-    verified = sum(1 for it in items if it["status"] == "verified")
+    cargo_roots = find_cargo_roots(crate_root)
+    all_items = []
+    verified = 0
+    total = 0
+    test_fns = 0
+    for croot in cargo_roots:
+        sub_label = crate_label if len(cargo_roots) == 1 else f"{crate_label}/{croot.relative_to(crate_root).as_posix()}"
+        res = evaluate_cargo_root(sub_label, croot, image=image)
+        verified += res["verified"]
+        total += res["total"]
+        test_fns += res["test_fns"]
+        all_items.extend(res["items"])
     return {
         "crate": crate_label,
         "sha": sha,
         "verified": verified,
-        "total": counts["prod_fns"],
-        "test_fns": counts["test_fns"],
-        "parse_errors": counts["parse_errors"],
-        "items": items,
+        "total": total,
+        "test_fns": test_fns,
+        "items": all_items,
     }
 
 
@@ -111,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
         ("Dex (src-tauri)", args.dex),
     ]
     summary = []
+    all_items = []
     for label, path in crates:
         res = evaluate_crate(label, path)
         summary.append({
@@ -119,9 +77,14 @@ def main(argv: list[str] | None = None) -> int:
             "verified": res["verified"],
             "total": res["total"],
             "test_fns": res["test_fns"],
-            "parse_errors": res["parse_errors"],
         })
-    print(json.dumps(summary, indent=2))
+        all_items.extend(res["items"])
+
+    output = {
+        "summary": summary,
+        "grouped_errors": group_blocked_errors(all_items),
+    }
+    print(json.dumps(output, indent=2))
     return 0
 
 

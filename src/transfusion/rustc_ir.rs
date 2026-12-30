@@ -331,8 +331,9 @@ impl rustc_driver::Callbacks for Extract {
                                     tcx.visibility(f.did).is_public())
                         })
                         .collect();
-                    structs.push(format!("{{\"name\":{},\"public\":{},\"is_tuple\":{},\"fields\":[{}],\"blocked_reason\":null}}",
-                                         esc(&name), public, is_tuple, fs.join(",")));
+                    let fpath = tcx.def_path_str(def_id.to_def_id());
+                    structs.push(format!("{{\"name\":{},\"path\":{},\"public\":{},\"is_tuple\":{},\"fields\":[{}],\"blocked_reason\":null}}",
+                                         esc(&name), esc(&fpath), public, is_tuple, fs.join(",")));
                 }
                 hir::ItemKind::Enum(_, generics, _) => {
                     let name = tcx.item_name(def_id.to_def_id()).to_string();
@@ -355,8 +356,9 @@ impl rustc_driver::Callbacks for Extract {
                             .collect();
                         format!("{{\"name\":{},\"kind\":{},\"fields\":[{}]}}", esc(v.name.as_str()), esc(kind), fs.join(","))
                     }).collect();
-                    enums.push(format!("{{\"name\":{},\"public\":{},\"variants\":[{}],\"blocked_reason\":null}}",
-                                       esc(&name), public, vs.join(",")));
+                    let fpath = tcx.def_path_str(def_id.to_def_id());
+                    enums.push(format!("{{\"name\":{},\"path\":{},\"public\":{},\"variants\":[{}],\"blocked_reason\":null}}",
+                                       esc(&name), esc(&fpath), public, vs.join(",")));
                 }
                 hir::ItemKind::Fn { sig: _, generics, body: body_id, .. } => {
                     let name = tcx.item_name(def_id.to_def_id()).to_string();
@@ -381,9 +383,10 @@ impl rustc_driver::Callbacks for Extract {
                     }).collect();
                     let ret = ty_str(tcx, fn_sig.output());
                     let body_json = expr_json(tcx, typeck, body.value);
+                    let fpath = tcx.def_path_str(def_id.to_def_id());
                     functions.push(format!(
-                        "{{\"name\":{},\"public\":{},\"params\":[{}],\"result\":{},\"body\":{},\"blocked_reason\":null}}",
-                        esc(&name), public, params.join(","), esc(&ret), body_json
+                        "{{\"name\":{},\"path\":{},\"public\":{},\"params\":[{}],\"result\":{},\"body\":{},\"blocked_reason\":null}}",
+                        esc(&name), esc(&fpath), public, params.join(","), esc(&ret), body_json
                     ));
                 }
                 hir::ItemKind::Impl(imp) if imp.of_trait.is_none() => {
@@ -412,18 +415,29 @@ impl rustc_driver::Callbacks for Extract {
                         }).collect();
                         let ret = ty_str(tcx, fn_sig.output());
                         let body_json = expr_json(tcx, typeck, body.value);
+                        let mpath = tcx.def_path_str(m_def.to_def_id());
                         methods.push(format!(
-                            "{{\"type\":{},\"name\":{},\"public\":{},\"params\":[{}],\"result\":{},\"body\":{},\"blocked_reason\":null}}",
-                            esc(&self_ty), esc(&m_name), public, params.join(","), esc(&ret), body_json
+                            "{{\"type\":{},\"name\":{},\"path\":{},\"public\":{},\"params\":[{}],\"result\":{},\"body\":{},\"blocked_reason\":null}}",
+                            esc(&self_ty), esc(&m_name), esc(&mpath), public, params.join(","), esc(&ret), body_json
                         ));
                     }
                 }
                 _ => {}
             }
         }
-        println!("{{\"structs\":[{}],\"enums\":[{}],\"functions\":[{}],\"methods\":[{}]}}",
-                 structs.join(","), enums.join(","), functions.join(","), methods.join(","));
-        rustc_driver::Compilation::Stop
+        let crate_name = tcx.crate_name(rustc_span::def_id::LOCAL_CRATE).to_string();
+        let json_out = format!(
+            "{{\"crate\":{},\"structs\":[{}],\"enums\":[{}],\"functions\":[{}],\"methods\":[{}]}}",
+            esc(&crate_name), structs.join(","), enums.join(","), functions.join(","), methods.join(",")
+        );
+        if let Ok(out_dir) = env::var("TRANSFUSION_IR_OUT_DIR") {
+            let out_path = std::path::Path::new(&out_dir).join(format!("{}_{}.json", crate_name, std::process::id()));
+            let _ = std::fs::write(out_path, json_out);
+            rustc_driver::Compilation::Continue
+        } else {
+            println!("{}", json_out);
+            rustc_driver::Compilation::Stop
+        }
     }
 }
 
