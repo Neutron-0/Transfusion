@@ -221,7 +221,7 @@ def _lower_expr(
         if ty == "bool":
             return val
         if ty == "str":
-            return json.dumps(val)
+            return json.dumps(val, ensure_ascii=False)
         raise Problem(f"unsupported literal type {ty}")
     if kind == "local":
         return "me" if node["name"] == "self" else node["name"]
@@ -486,6 +486,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 "public": bool(fn.get("public", False)),
                 "symbol": symbol,
                 "params": [pt for _, pt in params],
+                "orig_params": [p.get("orig_ty", p["ty"]) for p in fn["params"]],
                 "result": ret,
             }
             emitted_fns.setdefault(name, entry)
@@ -543,6 +544,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 "method": mname,
                 "symbol": full,
                 "params": [pt for _, pt in params],
+                "orig_params": [p.get("orig_ty", p["ty"]) for p in m["params"]],
                 "result": ret,
             }
         except Problem as exc:

@@ -83,6 +83,8 @@ class SkillInstall(unittest.TestCase):
                 if state == "dangling":
                     outside.unlink()
                 elif state == "fifo":
+                    if not hasattr(os, "mkfifo"):
+                        self.skipTest("os.mkfifo is unavailable on Windows")
                     target.unlink()
                     os.mkfifo(target)
                 elif state == "directory":

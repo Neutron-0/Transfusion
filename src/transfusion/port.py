@@ -42,7 +42,7 @@ def _blood_literal(value: Any, kind: str) -> str:
     if kind == "f64":
         return f"{float(value)}f64"
     if kind in ("str", "String"):
-        return json.dumps(str(value))
+        return json.dumps(str(value), ensure_ascii=False)
     if kind == "&[u8]":
         items = ", ".join(f"{int(b)}u8" for b in value)
         return f"[{items}]"
@@ -64,9 +64,9 @@ def _rust_literal(value: Any, kind: str) -> str:
     if kind == "f64":
         return f"{float(value)}_f64"
     if kind == "str":
-        return json.dumps(str(value))
+        return json.dumps(str(value), ensure_ascii=False)
     if kind == "String":
-        return f"String::from({json.dumps(str(value))})"
+        return f"String::from({json.dumps(str(value), ensure_ascii=False)})"
     if kind == "&[u8]":
         items = ", ".join(f"{int(b)}_u8" for b in value)
         return f"&[{items}]"
@@ -256,11 +256,15 @@ def _verify_blood_package(
         base_code = target_file.read_text(encoding="utf-8")
 
         assertions = []
-        for case in cases:
+        for idx, case in enumerate(cases):
             call_lits = [_blood_literal(v, t) for v, t in zip(case.args, param_types)]
             call = _format_blood_call(symbol, call_lits, case.args)
             if result_type == "()":
                 assertions.append(f"    {call}")
+            elif isinstance(case.expected, dict) and "__struct__" in case.expected:
+                assertions.append(f"    let _r{idx} = {call}")
+                for fname, (fval, fty) in case.expected["fields"].items():
+                    assertions.append(f"    assert _r{idx}.{fname} == {_blood_literal(fval, fty)}")
             else:
                 exp = _blood_literal(case.expected, result_type)
                 assertions.append(f"    assert {call} == {exp}")

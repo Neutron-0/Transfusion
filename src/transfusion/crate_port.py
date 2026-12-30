@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from collections import defaultdict
+import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -74,36 +76,99 @@ def _copy_crate_disposable(src: Path, dst: Path) -> None:
     )
 
 
+PINNED_TOOLCHAIN = "nightly-2026-12-20"
+
+
+def _find_stage_root(manifest_dir: Path) -> Path:
+    """Include sibling path dependencies escaping manifest_dir by finding their common ancestor."""
+    manifest_dir = manifest_dir.resolve()
+    paths = [manifest_dir]
+    for toml in manifest_dir.rglob("Cargo.toml"):
+        if "target" in toml.parts or "vendor" in toml.parts or ".git" in toml.parts:
+            continue
+        txt = toml.read_text(encoding="utf-8", errors="replace")
+        for m in re.finditer(r'\bpath\s*=\s*"([^"]+)"', txt):
+            rel = m.group(1)
+            if rel.startswith("."):
+                resolved = (toml.parent / rel).resolve()
+                if resolved.exists():
+                    paths.append(resolved)
+    common = Path(os.path.commonpath([str(p) for p in paths]))
+    return common
+
+
+def _detect_toolchain_note(manifest_dir: Path) -> str | None:
+    """Return a note if rust-toolchain(.toml) requests a different toolchain than PINNED_TOOLCHAIN."""
+    for name in ("rust-toolchain.toml", "rust-toolchain"):
+        tc_file = manifest_dir / name
+        if tc_file.is_file():
+            txt = tc_file.read_text(encoding="utf-8", errors="replace")
+            m = re.search(r'(?m)^\s*channel\s*=\s*"([^"]+)"', txt)
+            requested = m.group(1) if m else txt.strip().splitlines()[0].strip()
+            if requested and requested != PINNED_TOOLCHAIN:
+                return f"{name} requested '{requested}'; used pinned '{PINNED_TOOLCHAIN}' for offline analysis"
+    return None
+
+
+def _vendor_cache_key(manifest_dir: Path) -> str:
+    h = hashlib.sha256()
+    h.update(str(manifest_dir.resolve()).encode("utf-8"))
+    for fname in ("Cargo.toml", "Cargo.lock"):
+        p = manifest_dir / fname
+        if p.is_file():
+            h.update(p.read_bytes())
+    return h.hexdigest()[:16]
+
+
 def vendor_cargo_deps(
     manifest_dir: Path,
     vendor_dir: Path,
     *,
     image: str = DEFAULT_SANDBOX_IMAGE,
+    vendor_cache_dir: Path | None = None,
 ) -> tuple[bool, str]:
     """Vendor dependencies in a separate container step without running build scripts."""
     manifest_dir = manifest_dir.resolve()
-    mkdir(vendor_dir)
+    if vendor_cache_dir is not None:
+        key_dir = vendor_cache_dir.resolve() / _vendor_cache_key(manifest_dir)
+        cfg_file = key_dir / "vendor_config.toml"
+        cached_vendor = key_dir / "vendor"
+        if cfg_file.is_file() and cached_vendor.is_dir():
+            return True, cfg_file.read_text(encoding="utf-8")
+        target_vendor_parent = key_dir
+        target_vendor = cached_vendor
+    else:
+        target_vendor_parent = vendor_dir.parent
+        target_vendor = vendor_dir
+    mkdir(target_vendor)
+    stage_root = _find_stage_root(manifest_dir)
+    rel_manifest_dir = manifest_dir.relative_to(stage_root).as_posix()
+    work_dir = "/src" if rel_manifest_dir == "." else f"/src/{rel_manifest_dir}"
     with TemporaryDirectory(prefix="tf-vendor-stage-") as tmp:
         stage = Path(tmp) / "src"
-        _copy_crate_disposable(manifest_dir, stage)
-        has_lock = (stage / "Cargo.lock").is_file()
+        _copy_crate_disposable(stage_root, stage)
+        has_lock = (stage / rel_manifest_dir / "Cargo.lock").is_file() if rel_manifest_dir != "." else (stage / "Cargo.lock").is_file()
         lock_flag = "--locked " if has_lock else ""
         try:
             proc = subprocess.run(
                 [
                     "docker", "run", "--rm",
+                    "-e", f"RUSTUP_TOOLCHAIN={PINNED_TOOLCHAIN}",
                     "-v", f"{stage.resolve()}:/src",
-                    "-v", f"{vendor_dir.parent.resolve()}:/out",
-                    "-w", "/src",
+                    "-v", f"{target_vendor_parent.resolve()}:/out",
+                    "-w", work_dir,
                     image, "sh", "-c",
                     f"cargo vendor {lock_flag}/out/vendor",
                 ],
-                capture_output=True, text=True, timeout=300,
+                capture_output=True, text=True, timeout=900,
             )
         except (OSError, subprocess.SubprocessError) as exc:
             return False, f"Docker vendor failed: {exc}"
         if proc.returncode != 0:
-            return False, _first_error_line(proc.stderr + "\n" + proc.stdout)
+            tail = "\n".join((proc.stderr + "\n" + proc.stdout).strip().splitlines()[-15:])
+            return False, tail or _first_error_line(proc.stderr + "\n" + proc.stdout)
+        if vendor_cache_dir is not None:
+            atomic(target_vendor_parent / "vendor_config.toml", proc.stdout.encode("utf-8"))
         return True, proc.stdout
 
 
@@ -121,6 +186,13 @@ def _crate_rust_literal(
     if isinstance(value, dict) and "__struct__" in value:
         st = ir_structs.get(value["__struct__"], {})
         spath = st.get("path") or value["__struct__"]
+        if st.get("is_tuple"):
+            ordered = sorted(value["fields"].items(), key=lambda kv: int(kv[0][1:]) if kv[0].startswith("f") and kv[0][1:].isdigit() else 0)
+            args = ", ".join(
+                _crate_rust_literal(v, t, crate_name, ir_structs, ir_enums)
+                for _, (v, t) in ordered
+            )
+            return f"{crate_name}::{spath}({args})"
         fields = ", ".join(
             f"{k}: {_crate_rust_literal(v, t, crate_name, ir_structs, ir_enums)}"
             for k, (v, t) in value["fields"].items()
@@ -142,6 +214,8 @@ def _find_pkg_dir(crate_copy: Path, crate_name: str) -> Path:
 
 def _record_crate_oracle_cases(
     crate_copy: Path,
+    manifest_copy: Path,
+    vendor_dir: Path,
     crate_name: str,
     fn_path: str,
     param_types: list[str],
@@ -153,6 +227,14 @@ def _record_crate_oracle_cases(
     image: str = DEFAULT_SANDBOX_IMAGE,
 ) -> list[PortCase]:
     """Compile and run a temporary bin oracle inside the disposable crate copy under --network=none."""
+    ret_struct = ir_structs.get(result_type)
+    ret_is_struct = ret_struct is not None
+    ret_fields = ret_struct.get("fields", []) if ret_is_struct else []
+    ret_is_tuple = bool(ret_struct.get("is_tuple")) if ret_is_struct else False
+    scalar_field_types = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "usize", "isize", "f64", "bool", "str", "String"}
+    if ret_is_struct and (not ret_fields or any(f["ty"] not in scalar_field_types for f in ret_fields)):
+        raise Problem(f"unsupported struct return type for oracle comparison: {result_type}")
+
     lines = [
         "#![allow(dead_code)]",
         "fn main() {",
@@ -170,23 +252,33 @@ def _record_crate_oracle_cases(
                 call = f"{crate_name}::{ty_path}::{meth}({', '.join(lits)})"
         else:
             call = f"{crate_name}::{fn_path}({', '.join(lits)})"
-        lines.append(f'    println!("{fmt}", {call});')
+        if ret_is_struct:
+            lines.append(f"    let _r = {call};")
+            for fi, f in enumerate(ret_fields):
+                acc = str(fi) if ret_is_tuple else f["name"]
+                ffmt = "{:?}" if f["ty"] in ("bool", "str", "String") else "{}"
+                lines.append(f'    println!("{ffmt}", _r.{acc});')
+        else:
+            lines.append(f'    println!("{fmt}", {call});')
     lines.append("}")
 
-    pkg_dir = _find_pkg_dir(crate_copy, crate_name)
+    pkg_dir = _find_pkg_dir(manifest_copy, crate_name)
     bin_dir = pkg_dir / "src" / "bin"
     mkdir(bin_dir)
     oracle_rs = bin_dir / "_tf_oracle.rs"
     oracle_rs.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    rel_manifest_dir = manifest_copy.relative_to(crate_copy).as_posix()
+    work_dir = "/crate" if rel_manifest_dir == "." else f"/crate/{rel_manifest_dir}"
     rel_manifest = (pkg_dir / "Cargo.toml").relative_to(crate_copy).as_posix()
     try:
         cmd = f"cargo run --offline --quiet --manifest-path /crate/{rel_manifest} --bin _tf_oracle"
         proc = subprocess.run(
             [
                 "docker", "run", "--rm", "--network=none",
+                "-e", f"RUSTUP_TOOLCHAIN={PINNED_TOOLCHAIN}",
                 "-v", f"{crate_copy.resolve()}:/crate",
-                "-v", f"{(crate_copy.parent / 'vendor').resolve()}:/vendor:ro",
-                "-w", "/crate",
+                "-v", f"{vendor_dir.resolve()}:/vendor:ro",
+                "-w", work_dir,
                 image, "sh", "-c", cmd,
             ],
             capture_output=True, text=True, timeout=120,
@@ -196,23 +288,152 @@ def _record_crate_oracle_cases(
             oracle_rs.unlink()
     if proc.returncode != 0:
         raise Problem(f"crate oracle failed: {_first_error_line(proc.stderr + proc.stdout)}")
+    def _parse_scalar(out: str, ty: str) -> Any:
+        s = out.strip()
+        if ty == "bool":
+            return s == "true"
+        if ty == "f64":
+            return float(s)
+        if ty in ("str", "String"):
+            return json.loads(s)
+        if ty == "()":
+            return None
+        return int(s)
+
     raw_lines = [ln.rstrip("\r\n") for ln in proc.stdout.splitlines() if ln.strip() != ""]
-    if len(raw_lines) != len(inputs):
-        raise Problem(f"expected {len(inputs)} oracle lines, got {len(raw_lines)}")
+    expected_lines = len(inputs) * (len(ret_fields) if ret_is_struct else 1)
+    if len(raw_lines) != expected_lines:
+        raise Problem(f"expected {expected_lines} oracle lines, got {len(raw_lines)}")
     recorded: list[PortCase] = []
-    for row, out in zip(inputs, raw_lines):
-        if result_type == "bool":
-            val: Any = out.strip() == "true"
-        elif result_type == "f64":
-            val = float(out.strip())
-        elif result_type in ("str", "String"):
-            val = json.loads(out.strip())
-        elif result_type == "()":
-            val = None
-        else:
-            val = int(out.strip())
-        recorded.append(PortCase(args=list(row), expected=val))
+    if ret_is_struct:
+        pos = 0
+        for row in inputs:
+            fmap = {}
+            for f in ret_fields:
+                fty = "str" if f["ty"] == "String" else f["ty"]
+                fmap[f["name"]] = (_parse_scalar(raw_lines[pos], f["ty"]), fty)
+                pos += 1
+            recorded.append(PortCase(args=list(row), expected={"__struct__": result_type, "fields": fmap}))
+    else:
+        for row, out in zip(inputs, raw_lines):
+            recorded.append(PortCase(args=list(row), expected=_parse_scalar(out, result_type)))
     return recorded
+
+
+def _slice_ir_for_target(
+    ir: dict[str, Any],
+    target_key: str,
+    is_method: bool,
+) -> dict[str, Any]:
+    """Extract only the structs, enums, functions, and methods reachable from target_key."""
+    by_fn: dict[str, dict[str, Any]] = {}
+    for fn in ir.get("functions", []):
+        fpath = fn.get("path") or fn["name"]
+        by_fn[fpath] = fn
+        by_fn.setdefault(fn["name"], fn)
+    by_m: dict[str, dict[str, Any]] = {f"{m['type']}.{m['name']}": m for m in ir.get("methods", [])}
+    by_s: dict[str, dict[str, Any]] = {s["name"]: s for s in ir.get("structs", [])}
+    by_e: dict[str, dict[str, Any]] = {e["name"]: e for e in ir.get("enums", [])}
+
+    used_fns: set[str] = set()
+    used_ms: set[str] = set()
+    used_ss: set[str] = set()
+    used_es: set[str] = set()
+    queue: list[tuple[str, str]] = [("m" if is_method else "f", target_key)]
+
+    def _note_ty(ty: str) -> None:
+        if not ty:
+            return
+        if ty in by_s and ty not in used_ss:
+            used_ss.add(ty)
+            queue.append(("s", ty))
+        if ty in by_e and ty not in used_es:
+            used_es.add(ty)
+            queue.append(("e", ty))
+
+    def _walk(node: Any) -> None:
+        if isinstance(node, list):
+            for x in node:
+                _walk(x)
+            return
+        if not isinstance(node, dict):
+            return
+        if "ty" in node and isinstance(node["ty"], str):
+            _note_ty(node["ty"])
+        k = node.get("kind")
+        if k in ("path", "ctor"):
+            raw = node.get("path", "")
+            parts = raw.split("::")
+            if raw in by_fn and raw not in used_fns:
+                used_fns.add(raw)
+                queue.append(("f", raw))
+            elif len(parts) >= 2:
+                mk = f"{parts[-2]}.{parts[-1]}"
+                if mk in by_m and mk not in used_ms:
+                    used_ms.add(mk)
+                    queue.append(("m", mk))
+                if parts[-2] in by_e and parts[-2] not in used_es:
+                    used_es.add(parts[-2])
+                    queue.append(("e", parts[-2]))
+                if parts[-1] in by_s and parts[-1] not in used_ss:
+                    used_ss.add(parts[-1])
+                    queue.append(("s", parts[-1]))
+        if k == "struct_lit":
+            sn = node.get("path", "").split("::")[-1]
+            _note_ty(sn)
+        if k == "method_call" and isinstance(node.get("recv"), dict):
+            rty = node["recv"].get("ty", "")
+            mk = f"{rty}.{node.get('method', '')}"
+            if mk in by_m and mk not in used_ms:
+                used_ms.add(mk)
+                queue.append(("m", mk))
+        for v in node.values():
+            if isinstance(v, (dict, list)):
+                _walk(v)
+
+    while queue:
+        kind, key = queue.pop()
+        if kind == "f":
+            fn = by_fn.get(key)
+            if not fn:
+                continue
+            used_fns.add(fn.get("path") or fn["name"])
+            for p in fn.get("params", []):
+                _note_ty(p.get("ty", ""))
+            _note_ty(fn.get("result", ""))
+            _walk(fn.get("body"))
+        elif kind == "m":
+            m = by_m.get(key)
+            if not m:
+                continue
+            used_ms.add(key)
+            _note_ty(m.get("type", ""))
+            for p in m.get("params", []):
+                _note_ty(p.get("ty", ""))
+            _note_ty(m.get("result", ""))
+            _walk(m.get("body"))
+        elif kind == "s":
+            s = by_s.get(key)
+            if not s:
+                continue
+            for f in s.get("fields", []):
+                _note_ty(f.get("ty", ""))
+        elif kind == "e":
+            e = by_e.get(key)
+            if not e:
+                continue
+            for v in e.get("variants", []):
+                for f in v.get("fields", []):
+                    _note_ty(f.get("ty", ""))
+
+    return {
+        "crate": ir.get("crate", ""),
+        "crate_type": ir.get("crate_type", "lib"),
+        "structs": [s for s in ir.get("structs", []) if s["name"] in used_ss],
+        "enums": [e for e in ir.get("enums", []) if e["name"] in used_es],
+        "functions": [fn for fn in ir.get("functions", []) if (fn.get("path") or fn["name"]) in used_fns],
+        "methods": [m for m in ir.get("methods", []) if f"{m['type']}.{m['name']}" in used_ms],
+    }
 
 
 def evaluate_cargo_root(
@@ -220,9 +441,11 @@ def evaluate_cargo_root(
     manifest_dir: Path,
     *,
     image: str = DEFAULT_SANDBOX_IMAGE,
+    vendor_cache_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Vendor, analyze with RUSTC_WRAPPER, build lib, and port+verify functions on a disposable copy."""
     manifest_dir = manifest_dir.resolve()
+    toolchain_note = _detect_toolchain_note(manifest_dir)
     counts = count_crate_functions(manifest_dir, image=image)
     prod_fns = [fn for fn in counts["functions"] if not fn["is_test"]]
     total = counts["prod_fns"]
@@ -240,24 +463,35 @@ def evaluate_cargo_root(
             }
             for fn in prod_fns
         ]
-        return {
+        out: dict[str, Any] = {
             "crate": crate_label,
             "verified": 0,
             "total": total,
             "test_fns": counts["test_fns"],
             "items": items,
         }
+        if toolchain_note:
+            out["toolchain_note"] = toolchain_note
+        return out
 
     with TemporaryDirectory(prefix="tf-cargo-work-") as tmp:
         work = Path(tmp)
         vendor_dir = work / "vendor"
-        ok, vendor_out = vendor_cargo_deps(manifest_dir, vendor_dir, image=image)
+        ok, vendor_out = vendor_cargo_deps(
+            manifest_dir, vendor_dir, image=image, vendor_cache_dir=vendor_cache_dir,
+        )
         if not ok:
             return _fail_all(f"cargo vendor failed: {vendor_out}")
+        if vendor_cache_dir is not None:
+            vendor_dir = vendor_cache_dir.resolve() / _vendor_cache_key(manifest_dir) / "vendor"
 
+        stage_root = _find_stage_root(manifest_dir)
+        rel_manifest_dir = manifest_dir.relative_to(stage_root).as_posix()
         crate_copy = work / "crate"
-        _copy_crate_disposable(manifest_dir, crate_copy)
-        cargo_cfg_dir = crate_copy / ".cargo"
+        _copy_crate_disposable(stage_root, crate_copy)
+        manifest_copy = crate_copy if rel_manifest_dir == "." else crate_copy / rel_manifest_dir
+        work_dir = "/crate" if rel_manifest_dir == "." else f"/crate/{rel_manifest_dir}"
+        cargo_cfg_dir = manifest_copy / ".cargo"
         mkdir(cargo_cfg_dir)
         cargo_cfg = (
             vendor_out.replace("/out/vendor", "/vendor")
@@ -283,7 +517,7 @@ def evaluate_cargo_root(
                 "    *\" --crate-type proc-macro \"*|*\" build_script_build \"*|*\" --print \"*) ;;\n"
                 "    *)\n"
                 "      SYSROOT=$(rustc --print sysroot)\n"
-                "      LD_LIBRARY_PATH=\"$SYSROOT/lib\" TRANSFUSION_IR_OUT_DIR=/ir_out /tmp/rustc_ir \"$@\" >/dev/null 2>&1 || true\n"
+                "      LD_LIBRARY_PATH=\"$SYSROOT/lib\" TRANSFUSION_IR_OUT_DIR=/ir_out /tmp/rustc_ir \"$@\" >/dev/null 2>/ir_out/err_$$.log || true\n"
                 "      ;;\n"
                 "  esac\n"
                 "fi\n"
@@ -297,59 +531,76 @@ def evaluate_cargo_root(
             "chmod +x /tmp/rustc_wrapper.sh && "
             "rustc /tools/rustc_ir.rs -o /tmp/rustc_ir && "
             "CARGO_TARGET_DIR=/tmp/ir_target RUSTC_WRAPPER=/tmp/rustc_wrapper.sh cargo check --offline --workspace --lib --bins && "
-            "cargo build --offline --workspace --lib"
+            "if cargo build --offline --workspace --lib; then true; else echo 'NO_LIB_OR_BUILD_FAIL' >&2; fi"
         )
         proc = subprocess.run(
             [
                 "docker", "run", "--rm", "--network=none",
+                "-e", f"RUSTUP_TOOLCHAIN={PINNED_TOOLCHAIN}",
                 "-v", f"{crate_copy.resolve()}:/crate",
                 "-v", f"{vendor_dir.resolve()}:/vendor:ro",
                 "-v", f"{ir_out_dir.resolve()}:/ir_out",
                 "-v", f"{tools_dir.resolve()}:/tools",
-                "-w", "/crate",
+                "-w", work_dir,
                 image, "sh", "-c", cmd,
             ],
-            capture_output=True, text=True, timeout=600,
+            capture_output=True, text=True, timeout=900,
         )
         if proc.returncode != 0:
             return _fail_all(proc.stderr + "\n" + proc.stdout)
 
+        ir_errors: list[str] = []
+        for ef in sorted(ir_out_dir.glob("err_*.log")):
+            txt = ef.read_text(encoding="utf-8", errors="replace")
+            if "unexpected sort of node" in txt or "panicked" in txt or "error[E" in txt:
+                ir_errors.append(_normalize_error(txt))
+
         ir_files = sorted(ir_out_dir.glob("*.json"))
         if not ir_files:
-            return _fail_all("RUSTC_WRAPPER produced no IR JSON files")
+            extra = f" ({ir_errors[0]})" if ir_errors else ""
+            return _fail_all(f"RUSTC_WRAPPER produced no IR JSON files{extra}")
 
-        edition = detect_rust_edition(crate_copy / "Cargo.toml")
+        # Process lib targets before bin targets so lib takes priority on duplicate crate names.
+        loaded_irs = [json.loads(f.read_text(encoding="utf-8")) for f in ir_files]
+        loaded_irs.sort(key=lambda d: (0 if d.get("crate_type") == "lib" else 1, d.get("crate", "")))
+
         items: list[dict[str, Any]] = []
         seen_names: set[str] = set()
+        seen_keys: set[tuple[str, str]] = set()
+        rlib_crates: set[str] = set()
+        for rlib in (crate_copy / "target").rglob("lib*.rlib"):
+            m = re.match(r"^lib([a-zA-Z0-9_]+)(?:-[0-9a-f]+)?\.rlib$", rlib.name)
+            if m:
+                rlib_crates.add(m.group(1))
 
-        for ir_file in ir_files:
-            ir = json.loads(ir_file.read_text(encoding="utf-8"))
+        for ir in loaded_irs:
             cname = ir.get("crate", "")
-            rlib_candidates = (
-                sorted((crate_copy / "target" / "debug").glob(f"lib{cname}.rlib"))
-                or sorted((crate_copy / "target").rglob(f"lib{cname}-*.rlib"))
-                or sorted((crate_copy / "target").rglob(f"lib{cname}.rlib"))
-            )
-            rlib_path = rlib_candidates[0] if rlib_candidates else None
+            ctype = ir.get("crate_type", "lib")
+            has_lib = ctype == "lib" and cname in rlib_crates
             lowered = lower_rust_ir_to_blood(ir, allow_enums=True)
             ir_structs = {s["name"]: s for s in ir.get("structs", [])}
             ir_enums = {e["name"]: e for e in ir.get("enums", [])}
             blocked_map = {b["name"]: b["reason"] for b in lowered.get("blocked", [])}
 
-            # Evaluate free functions and inherent methods
-            all_targets: list[tuple[str, dict[str, Any] | None, str]] = []
+            all_targets: list[tuple[str, bool, dict[str, Any] | None, str]] = []
             for fn in ir.get("functions", []):
                 fpath = fn.get("path") or fn["name"]
                 seen_names.add(fn["name"])
+                if (cname, fpath) in seen_keys:
+                    continue
+                seen_keys.add((cname, fpath))
                 entry = lowered["functions"].get(fpath) or lowered["functions"].get(fn["name"])
-                all_targets.append((fpath, entry, blocked_map.get(fpath, blocked_map.get(fn["name"], ""))))
+                all_targets.append((fpath, False, entry, blocked_map.get(fpath, blocked_map.get(fn["name"], ""))))
             for m in ir.get("methods", []):
                 full = f"{m['type']}.{m['name']}"
                 seen_names.add(m["name"])
+                if (cname, full) in seen_keys:
+                    continue
+                seen_keys.add((cname, full))
                 entry = lowered["methods"].get(full)
-                all_targets.append((full, entry, blocked_map.get(full, "")))
+                all_targets.append((full, True, entry, blocked_map.get(full, "")))
 
-            for idx, (tkey, entry, breason) in enumerate(all_targets):
+            for idx, (tkey, is_method, entry, breason) in enumerate(all_targets):
                 if entry is None:
                     items.append({
                         "crate": crate_label,
@@ -360,7 +611,7 @@ def evaluate_cargo_root(
                         "reason": _normalize_error(breason or "unsupported by deterministic lowering"),
                     })
                     continue
-                if rlib_path is None:
+                if ctype != "lib" or not has_lib:
                     items.append({
                         "crate": crate_label,
                         "file": cname,
@@ -381,21 +632,44 @@ def evaluate_cargo_root(
                     })
                     continue
 
-                pkg_dir = work / "blood_pkgs" / f"{cname}_{idx}"
+                # Extract minimal reachable slice for this function (no unrelated broken helpers).
+                sub_ir = _slice_ir_for_target(ir, tkey, is_method)
+                sub_low = lower_rust_ir_to_blood(sub_ir, allow_enums=True)
+                sub_entry = (
+                    sub_low["methods"].get(tkey) if is_method
+                    else (sub_low["functions"].get(tkey) or sub_low["functions"].get(entry["name"]))
+                )
+                if sub_entry is None:
+                    sub_reason = next(
+                        (b["reason"] for b in sub_low.get("blocked", []) if b["name"] == tkey),
+                        "dependency in reachable slice blocked",
+                    )
+                    items.append({
+                        "crate": crate_label,
+                        "file": cname,
+                        "name": tkey,
+                        "status": "blocked",
+                        "category": "unsupported_feature",
+                        "reason": _normalize_error(sub_reason),
+                    })
+                    continue
+
+                pkg_dir = work / "blood_pkgs" / f"{cname}_{ctype}_{idx}"
                 mkdir(pkg_dir)
                 atomic(pkg_dir / "package.blood", b'Package {\n    name: "port"\n    version: "0.1.0"\n}\n')
-                atomic(pkg_dir / "port.blood", lowered["blood_code"].encode("utf-8"))
+                atomic(pkg_dir / "port.blood", sub_low["blood_code"].encode("utf-8"))
                 try:
                     inputs = _generate_inputs_for_ir(
-                        entry["params"], ir_structs, ir_enums, 16, 42, -100, 100,
+                        sub_entry["params"], ir_structs, ir_enums, 16, 42, -100, 100,
                     )
-                    fn_oracle_path = tkey if "." in tkey else entry.get("path", tkey)
+                    fn_oracle_path = tkey if is_method else sub_entry.get("path", tkey)
+                    oracle_params = sub_entry.get("orig_params") or sub_entry["params"]
                     recorded = _record_crate_oracle_cases(
-                        crate_copy, cname, fn_oracle_path,
-                        entry["params"], entry["result"], inputs, ir_structs, ir_enums, image=image,
+                        crate_copy, manifest_copy, vendor_dir, cname, fn_oracle_path,
+                        oracle_params, sub_entry["result"], inputs, ir_structs, ir_enums, image=image,
                     )
                     ok_blood, diag = _verify_blood_package(
-                        pkg_dir, entry["symbol"], entry["params"], entry["result"], recorded, image=image,
+                        pkg_dir, sub_entry["symbol"], sub_entry["params"], sub_entry["result"], recorded, image=image,
                     )
                     if ok_blood:
                         items.append({
@@ -424,7 +698,7 @@ def evaluate_cargo_root(
                         "reason": _normalize_error(str(exc)),
                     })
 
-        # Account for AST-discovered functions not compiled in Linux --lib (e.g. bin-only or #[cfg(windows)])
+        # Account for AST-discovered functions not compiled in Linux --lib/--bins (e.g. #[cfg(windows)], benches)
         if len(items) < total:
             for fn in prod_fns:
                 if fn["name"] not in seen_names and len(items) < total:
@@ -434,17 +708,22 @@ def evaluate_cargo_root(
                         "name": f"{fn['impl_type']}.{fn['name']}" if fn["impl_type"] else fn["name"],
                         "status": "blocked",
                         "category": "unsupported_feature",
-                        "reason": "not compiled in Linux --lib target (bin-only or target-cfg)",
+                        "reason": "not compiled in Linux --lib/--bins target (cfg/bench/example)",
                     })
 
         verified = sum(1 for it in items if it["status"] == "verified")
-        return {
+        out = {
             "crate": crate_label,
             "verified": verified,
             "total": total,
             "test_fns": counts["test_fns"],
             "items": items,
         }
+        if toolchain_note:
+            out["toolchain_note"] = toolchain_note
+        if ir_errors:
+            out["ir_errors"] = ir_errors[:10]
+        return out
 
 
 def group_blocked_errors(items: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:

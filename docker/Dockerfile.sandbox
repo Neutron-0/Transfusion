@@ -6,7 +6,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PATH=/opt/cargo/bin:/opt/blood/bin:/opt/blood:$PATH
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl clang lld gcc libc6-dev binutils && \
+    ca-certificates curl git pkg-config cmake clang lld gcc libc6-dev binutils \
+    libssl-dev libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev \
+    libayatana-appindicator3-dev librsvg2-dev && \
     rm -rf /var/lib/apt/lists/*
 
 RUN mkdir -p /opt/blood && \

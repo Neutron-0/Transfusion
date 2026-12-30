@@ -28,27 +28,43 @@ def _git_short_sha(crate_root: Path) -> str:
     return "unknown"
 
 
-def evaluate_crate(crate_label: str, crate_root: Path, *, image: str = DEFAULT_SANDBOX_IMAGE) -> dict:
+def evaluate_crate(
+    crate_label: str,
+    crate_root: Path,
+    *,
+    image: str = DEFAULT_SANDBOX_IMAGE,
+    vendor_cache_dir: Path | None = None,
+) -> dict:
     crate_root = crate_root.resolve()
     sha = _git_short_sha(crate_root)
     cargo_roots = find_cargo_roots(crate_root)
     all_items = []
+    notes = []
+    ir_errors = []
     verified = 0
     total = 0
     test_fns = 0
     for croot in cargo_roots:
         sub_label = crate_label if len(cargo_roots) == 1 else f"{crate_label}/{croot.relative_to(crate_root).as_posix()}"
-        res = evaluate_cargo_root(sub_label, croot, image=image)
+        res = evaluate_cargo_root(
+            sub_label, croot, image=image, vendor_cache_dir=vendor_cache_dir,
+        )
         verified += res["verified"]
         total += res["total"]
         test_fns += res["test_fns"]
         all_items.extend(res["items"])
+        if res.get("toolchain_note"):
+            notes.append(f"{sub_label}: {res['toolchain_note']}")
+        for err in res.get("ir_errors", []):
+            ir_errors.append(f"{sub_label}: {err}")
     return {
         "crate": crate_label,
         "sha": sha,
         "verified": verified,
         "total": total,
         "test_fns": test_fns,
+        "toolchain_notes": notes,
+        "ir_errors": ir_errors,
         "items": all_items,
     }
 
@@ -59,6 +75,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rustrict", type=Path, default=ROOT.parent.parent / "Rustrict")
     parser.add_argument("--spine", type=Path, default=ROOT.parent.parent / "Spine")
     parser.add_argument("--dex", type=Path, default=ROOT.parent.parent / "Dex" / "src-tauri")
+    parser.add_argument("--vendor-cache", type=Path, default=None)
+    parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
 
     crates = [
@@ -69,22 +87,36 @@ def main(argv: list[str] | None = None) -> int:
     ]
     summary = []
     all_items = []
+    verified_list = []
     for label, path in crates:
-        res = evaluate_crate(label, path)
-        summary.append({
+        res = evaluate_crate(label, path, vendor_cache_dir=args.vendor_cache)
+        entry = {
             "crate": res["crate"],
             "sha": res["sha"],
             "verified": res["verified"],
             "total": res["total"],
             "test_fns": res["test_fns"],
-        })
+        }
+        if res["toolchain_notes"]:
+            entry["toolchain_notes"] = res["toolchain_notes"]
+        if res["ir_errors"]:
+            entry["ir_errors"] = res["ir_errors"]
+        summary.append(entry)
         all_items.extend(res["items"])
+        for it in res["items"]:
+            if it["status"] == "verified":
+                verified_list.append(f"{it['crate']}::{it['file']}::{it['name']} ({it.get('cases_passed', 0)} cases)")
 
     output = {
         "summary": summary,
+        "verified_functions": verified_list,
         "grouped_errors": group_blocked_errors(all_items),
     }
-    print(json.dumps(output, indent=2))
+    text = json.dumps(output, indent=2)
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text + "\n", encoding="utf-8")
+    print(text)
     return 0
 
 

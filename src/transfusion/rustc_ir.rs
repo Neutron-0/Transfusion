@@ -28,6 +28,17 @@ fn esc(s: &str) -> String {
     out
 }
 
+fn orig_ty_str<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> String {
+    match ty.kind() {
+        ty::Int(ty::IntTy::Isize) => "isize".to_string(),
+        ty::Uint(ty::UintTy::Usize) => "usize".to_string(),
+        ty::Ref(_, inner, ast::Mutability::Not) if !matches!(inner.kind(), ty::Str) && !matches!(inner.kind(), ty::Slice(_)) => {
+            orig_ty_str(tcx, inner)
+        }
+        _ => ty_str(tcx, ty),
+    }
+}
+
 fn ty_str<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> String {
     match ty.kind() {
         ty::Int(ty::IntTy::Isize) => "i64".to_string(),
@@ -379,7 +390,7 @@ impl rustc_driver::Callbacks for Extract {
                             ),
                             _ => ("_".to_string(), false),
                         };
-                        format!("{{\"name\":{},\"ty\":{},\"mut_param\":{}}}", esc(&pname), esc(&ty_str(tcx, *t)), is_mut)
+                        format!("{{\"name\":{},\"ty\":{},\"orig_ty\":{},\"mut_param\":{}}}", esc(&pname), esc(&ty_str(tcx, *t)), esc(&orig_ty_str(tcx, *t)), is_mut)
                     }).collect();
                     let ret = ty_str(tcx, fn_sig.output());
                     let body_json = expr_json(tcx, typeck, body.value);
@@ -390,9 +401,28 @@ impl rustc_driver::Callbacks for Extract {
                     ));
                 }
                 hir::ItemKind::Impl(imp) if imp.of_trait.is_none() => {
+                    if !imp.generics.params.is_empty() {
+                        let self_ty = ty_str(tcx, tcx.type_of(def_id).skip_binder());
+                        for item_ref in imp.items {
+                            let m_def = item_ref.owner_id.def_id;
+                            if !matches!(tcx.def_kind(m_def), hir::def::DefKind::AssocFn) {
+                                continue;
+                            }
+                            let m_name = tcx.item_name(m_def.to_def_id()).to_string();
+                            let public = tcx.visibility(m_def).is_public();
+                            methods.push(format!(
+                                "{{\"type\":{},\"name\":{},\"public\":{},\"blocked_reason\":\"generic impl\"}}",
+                                esc(&self_ty), esc(&m_name), public
+                            ));
+                        }
+                        continue;
+                    }
                     let self_ty = ty_str(tcx, tcx.type_of(def_id).skip_binder());
                     for item_ref in imp.items {
                         let m_def = item_ref.owner_id.def_id;
+                        if !matches!(tcx.def_kind(m_def), hir::def::DefKind::AssocFn) {
+                            continue;
+                        }
                         let m_name = tcx.item_name(m_def.to_def_id()).to_string();
                         let public = tcx.visibility(m_def).is_public();
                         let generics = tcx.generics_of(m_def);
@@ -411,7 +441,7 @@ impl rustc_driver::Callbacks for Extract {
                                 hir::PatKind::Binding(_, _, ident, None) => ident.name.as_str().to_string(),
                                 _ => "_".to_string(),
                             };
-                            format!("{{\"name\":{},\"ty\":{}}}", esc(&pname), esc(&ty_str(tcx, *t)))
+                            format!("{{\"name\":{},\"ty\":{},\"orig_ty\":{}}}", esc(&pname), esc(&ty_str(tcx, *t)), esc(&orig_ty_str(tcx, *t)))
                         }).collect();
                         let ret = ty_str(tcx, fn_sig.output());
                         let body_json = expr_json(tcx, typeck, body.value);
@@ -426,12 +456,18 @@ impl rustc_driver::Callbacks for Extract {
             }
         }
         let crate_name = tcx.crate_name(rustc_span::def_id::LOCAL_CRATE).to_string();
+        let raw_args: Vec<String> = env::args().collect();
+        let crate_type = raw_args
+            .windows(2)
+            .find(|w| w[0] == "--crate-type")
+            .map(|w| w[1].clone())
+            .unwrap_or_else(|| "lib".to_string());
         let json_out = format!(
-            "{{\"crate\":{},\"structs\":[{}],\"enums\":[{}],\"functions\":[{}],\"methods\":[{}]}}",
-            esc(&crate_name), structs.join(","), enums.join(","), functions.join(","), methods.join(",")
+            "{{\"crate\":{},\"crate_type\":{},\"structs\":[{}],\"enums\":[{}],\"functions\":[{}],\"methods\":[{}]}}",
+            esc(&crate_name), esc(&crate_type), structs.join(","), enums.join(","), functions.join(","), methods.join(",")
         );
         if let Ok(out_dir) = env::var("TRANSFUSION_IR_OUT_DIR") {
-            let out_path = std::path::Path::new(&out_dir).join(format!("{}_{}.json", crate_name, std::process::id()));
+            let out_path = std::path::Path::new(&out_dir).join(format!("{}_{}_{}.json", crate_name, crate_type, std::process::id()));
             let _ = std::fs::write(out_path, json_out);
             rustc_driver::Compilation::Continue
         } else {
