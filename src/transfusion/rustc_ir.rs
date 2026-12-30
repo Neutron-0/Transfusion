@@ -518,6 +518,28 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
                     esc(seg.ident.name.as_str()), esc(&ty), expr_json(tcx, typeck, recv), a_json.join(","))
         }
         hir::ExprKind::DropTemps(inner) => expr_json(tcx, typeck, inner),
+        hir::ExprKind::Closure(cl) => {
+            let body = tcx.hir_body(cl.body);
+            let mut params_json = Vec::new();
+            for p in body.params {
+                let mut pat_cur = p.pat;
+                while let hir::PatKind::Ref(inner, _, _) = pat_cur.kind {
+                    pat_cur = inner;
+                }
+                let pname = match pat_cur.kind {
+                    hir::PatKind::Binding(_, _, ident, None) => Some(ident.name.as_str().to_string()),
+                    hir::PatKind::Wild => Some("_".to_string()),
+                    _ => None,
+                };
+                match pname {
+                    Some(n) => params_json.push(esc(&n)),
+                    None => return "{\"kind\":\"unsupported\",\"reason\":\"unsupported closure parameter pattern\"}".to_string(),
+                }
+            }
+            let body_s = expr_json(tcx, typeck, body.value);
+            format!("{{\"kind\":\"closure\",\"ty\":{},\"params\":[{}],\"body\":{}}}",
+                    esc(&ty), params_json.join(","), body_s)
+        }
         hir::ExprKind::Loop(blk, _, _, _) => {
             let body = expr_json(tcx, typeck, &hir::Expr {
                 hir_id: expr.hir_id,

@@ -420,7 +420,14 @@ def _collect_moved_locals(node: dict[str, Any] | None, *, in_move_pos: bool) -> 
             moved |= (arm_moved - binds)
         moved |= _collect_moved_locals(scrut, in_move_pos=scrut_moved)
         return moved
+    if kind == "closure":
+        params = ", ".join(node.get("params", []))
+        body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        return f"{{ {params} => {body_s} }}"
     if kind == "method_call":
+        iter_res = _try_lower_iter_pipeline(node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        if iter_res is not None:
+            return iter_res
         meth = node.get("method", "")
         if meth in ("len", "is_empty", "contains", "contains_key", "first", "last", "get"):
             moved |= _collect_moved_locals(node.get("recv"), in_move_pos=False)
@@ -620,6 +627,162 @@ def _extract_pat_bindings(pat: dict[str, Any]) -> list[str]:
             out.extend(_extract_pat_bindings(f["pat"]))
         return out
     return []
+
+
+def _lower_closure_inline(
+    clos: dict[str, Any],
+    arg_exprs: list[str],
+    known_types: set[str],
+    known_enums: dict[str, dict[str, Any]],
+    fn_map: dict[str, str],
+    allow_enums: bool,
+    type_params: set[str],
+    moved_fn_params: dict[str, list[bool]] | None,
+) -> str:
+    params = clos.get("params", [])
+    if len(params) != len(arg_exprs):
+        raise Problem("closure arity mismatch")
+    bindings = [f"let {p} = {a}" for p, a in zip(params, arg_exprs) if p != "_"]
+    body_s = _lower_expr(clos["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+    if not bindings:
+        return body_s
+    return "{\n    " + "\n    ".join(bindings) + f"\n    {body_s}\n}}"
+
+
+def _try_lower_iter_pipeline(
+    node: dict[str, Any],
+    known_types: set[str],
+    known_enums: dict[str, dict[str, Any]],
+    fn_map: dict[str, str],
+    allow_enums: bool,
+    type_params: set[str],
+    moved_fn_params: dict[str, list[bool]] | None,
+) -> str | None:
+    term_meth = node.get("method", "")
+    term_args = node.get("args", [])
+    if term_meth not in ("any", "all", "find", "count", "sum", "fold", "collect"):
+        return None
+    if term_meth in ("any", "all", "find"):
+        if len(term_args) != 1 or term_args[0].get("kind") != "closure":
+            return None
+    elif term_meth in ("count", "sum", "collect"):
+        if term_args:
+            return None
+    elif term_meth == "fold":
+        if len(term_args) != 2 or term_args[1].get("kind") != "closure":
+            return None
+
+    stages: list[tuple[str, dict[str, Any] | None]] = []
+    cur = node.get("recv")
+    while isinstance(cur, dict) and cur.get("kind") == "method_call":
+        m = cur.get("method", "")
+        a = cur.get("args", [])
+        if m in ("map", "filter"):
+            if len(a) != 1 or a[0].get("kind") != "closure":
+                return None
+            stages.append((m, a[0]))
+            cur = cur.get("recv")
+        elif m in ("cloned", "copied") and not a:
+            cur = cur.get("recv")
+        elif m in ("iter", "into_iter") and not a:
+            cur = cur.get("recv")
+            break
+        else:
+            return None
+    stages.reverse()
+
+    if not isinstance(cur, dict):
+        return None
+
+    is_range = cur.get("kind") == "struct_lit" and cur.get("path", "").endswith("::Range")
+    cur_ty = cur.get("ty", "")
+    is_seq = parse_vec_type(cur_ty) is not None or parse_slice_type(cur_ty) is not None or _is_fixed_array(cur_ty) is not None
+    if not (is_range or is_seq):
+        return None
+
+    # Build loop body for element `_cur_el`
+    step_lines = ["let _cur_el = _src_el"]
+    for sm, sclos in stages:
+        assert sclos is not None
+        if sm == "map":
+            mapped = _lower_closure_inline(sclos, ["_cur_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            step_lines.append(f"let _cur_el = {mapped}")
+        elif sm == "filter":
+            pred = _lower_closure_inline(sclos, ["_cur_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            step_lines.append(f"if !({pred}) {{ continue }}")
+
+    res_ty = _check_ty(node["ty"], known_types, type_params=type_params)
+    if term_meth == "any":
+        init_line = "let _res = false"
+        pred = _lower_closure_inline(term_args[0], ["_cur_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        step_lines.append(f"if {pred} {{\n    _res = true\n    break\n}}")
+        ret_line = "_res"
+    elif term_meth == "all":
+        init_line = "let _res = true"
+        pred = _lower_closure_inline(term_args[0], ["_cur_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        step_lines.append(f"if !({pred}) {{\n    _res = false\n    break\n}}")
+        ret_line = "_res"
+    elif term_meth == "find":
+        init_line = f"let _res: {res_ty} = .None"
+        pred = _lower_closure_inline(term_args[0], ["_cur_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        step_lines.append(f"if {pred} {{\n    _res = .Some(_cur_el)\n    break\n}}")
+        ret_line = "_res"
+    elif term_meth == "count":
+        init_line = "let _res = 0u64"
+        step_lines.append("_res = _res + 1u64")
+        ret_line = "_res"
+    elif term_meth == "sum":
+        zero_lit = f"0{res_ty}" if res_ty in _INT_TYPES else "0"
+        init_line = f"let _res: {res_ty} = {zero_lit}"
+        step_lines.append("_res = _res + _cur_el")
+        ret_line = "_res"
+    elif term_meth == "fold":
+        init_s = _lower_expr(term_args[0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        init_line = f"let _res: {res_ty} = {init_s}"
+        folded = _lower_closure_inline(term_args[1], ["_res", "_cur_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        step_lines.append(f"_res = {folded}")
+        ret_line = "_res"
+    else:  # collect -> Vec
+        vec_in = parse_vec_type(node["ty"])
+        if vec_in is None:
+            return None
+        elem_blood = _check_ty(vec_in, known_types, type_params=type_params)
+        init_line = f"let _res = Vec.new<{elem_blood}>()"
+        step_lines.append("_res.push(_cur_el)")
+        ret_line = "_res"
+
+    body_block = "\n        ".join(step_lines)
+    if is_range:
+        fmap = {f["name"]: f["expr"] for f in cur.get("fields", [])}
+        if "start" not in fmap or "end" not in fmap:
+            return None
+        start_s = _lower_expr(fmap["start"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        end_s = _lower_expr(fmap["end"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        return (
+            "{\n"
+            f"    {init_line}\n"
+            f"    for _src_el in {start_s}..{end_s} {{\n"
+            f"        {body_block}\n"
+            "    }\n"
+            f"    {ret_line}\n"
+            "}"
+        )
+
+    src_s = _lower_expr(cur, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+    return (
+        "{\n"
+        f"    {init_line}\n"
+        f"    let _col = {src_s}\n"
+        "    let _len = _col.len()\n"
+        "    let _idx = 0u64\n"
+        "    while _idx < _len {\n"
+        "        let _src_el = _col[_idx]\n"
+        "        _idx = _idx + 1u64\n"
+        f"        {body_block}\n"
+        "    }\n"
+        f"    {ret_line}\n"
+        "}"
+    )
 
 
 def _lower_expr(
@@ -901,7 +1064,14 @@ def _lower_expr(
             return f"{base}[0u64..{end}]"
         idx = _lower_expr(idx_node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         return f"{base}[{idx}]"
+    if kind == "closure":
+        params = ", ".join(node.get("params", []))
+        body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        return f"{{ {params} => {body_s} }}"
     if kind == "method_call":
+        iter_res = _try_lower_iter_pipeline(node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        if iter_res is not None:
+            return iter_res
         meth = node["method"]
         recv = _lower_expr(node["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params) for a in node["args"]]

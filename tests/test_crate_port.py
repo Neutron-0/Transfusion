@@ -448,6 +448,50 @@ pub fn bad_for_step(n: u32) -> u32 {
             self.assertEqual(by_name["bad_for_step"]["category"], "unsupported_feature")
 
     @unittest.skipUnless(READY, "Docker sandbox image unavailable")
+    def test_closures_and_iterators_verify(self):
+        with TemporaryDirectory(prefix="tf-iter-3c-") as tmp:
+            root = Path(tmp) / "crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "iter_3c"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text(
+                """
+pub fn iter_any_all(xs: &[i32], thresh: i32) -> bool {
+    let has_big = xs.iter().any(|&x| x > thresh);
+    let all_pos = xs.iter().all(|&x| x >= 0);
+    has_big && all_pos
+}
+pub fn iter_map_filter_sum(xs: &[i32]) -> i32 {
+    xs.iter().copied().filter(|&x| x > 0).map(|x| x * 2).sum()
+}
+pub fn iter_fold_count_find(xs: &[i32], target: i32) -> Option<i32> {
+    let cnt = xs.iter().filter(|&&x| x > 0).count();
+    let acc = xs.iter().fold(0i32, |a, &b| a + b);
+    if cnt == 0 {
+        return None;
+    }
+    match xs.iter().copied().find(|&x| x == target) {
+        Some(v) => Some(v),
+        None => Some(acc),
+    }
+}
+pub fn bad_iter_zip(xs: &[i32], ys: &[i32]) -> usize {
+    xs.iter().zip(ys.iter()).count()
+}
+""",
+                encoding="utf-8",
+            )
+            res = evaluate_cargo_root("iter_3c", root)
+            by_name = {it["name"]: it for it in res["items"]}
+            self.assertEqual(by_name["iter_any_all"]["status"], "verified", by_name.get("iter_any_all"))
+            self.assertEqual(by_name["iter_map_filter_sum"]["status"], "verified", by_name.get("iter_map_filter_sum"))
+            self.assertEqual(by_name["iter_fold_count_find"]["status"], "verified", by_name.get("iter_fold_count_find"))
+            self.assertEqual(by_name["bad_iter_zip"]["status"], "blocked")
+            self.assertEqual(by_name["bad_iter_zip"]["category"], "unsupported_feature")
+
+    @unittest.skipUnless(READY, "Docker sandbox image unavailable")
     def test_private_field_struct_without_public_ctor_is_harness_blocker(self):
         with TemporaryDirectory(prefix="tf-priv-struct-") as tmp:
             root = Path(tmp) / "crate"
