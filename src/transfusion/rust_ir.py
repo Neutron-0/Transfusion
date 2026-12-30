@@ -451,9 +451,20 @@ def _check_ty(
         return ty
     if ty in _SCALARS or ty in known_types or ty == "()" or _is_fixed_array(ty) is not None:
         return ty
+    if "::" in ty:
+        short = ty.split("::")[-1]
+        if short in known_types:
+            return short
     opt_inner = parse_option_type(ty)
     if opt_inner is not None:
-        inner_checked = _check_ty(_normalize_inner_ty(opt_inner), known_types, allow_string=allow_string, type_params=type_params)
+        norm_opt = _normalize_inner_ty(opt_inner)
+        if norm_opt.startswith("&") and not norm_opt.startswith("&mut "):
+            deref = _normalize_inner_ty(norm_opt[1:].strip())
+            if deref in known_types or deref in _SCALARS or _is_fixed_array(deref) is not None or deref in type_params:
+                norm_opt = deref
+            elif "::" in deref and deref.split("::")[-1] in known_types:
+                norm_opt = deref.split("::")[-1]
+        inner_checked = _check_ty(norm_opt, known_types, allow_string=allow_string, type_params=type_params)
         return f"Option<{inner_checked}>"
     res_pair = parse_result_type(ty)
     if res_pair is not None:

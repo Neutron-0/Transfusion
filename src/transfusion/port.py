@@ -16,7 +16,10 @@ from .rust_ir import (
     detect_rust_edition,
     extract_rust_ir,
     lower_rust_ir_to_blood,
+    parse_map_type,
     parse_option_type,
+    parse_result_type,
+    parse_set_type,
     parse_slice_type,
     parse_vec_type,
 )
@@ -41,8 +44,33 @@ def _blood_literal(value: Any, kind: str) -> str:
         if value["__result__"] == "Ok":
             return f".Ok({_blood_literal(value['value'], value['ty'])})"
         return f".Err({_blood_literal(value['value'], value['ty'])})"
+    if isinstance(value, dict) and "__map__" in value:
+        k_ty = _blood_ty_name(value["kty"])
+        v_ty = _blood_ty_name(value["vty"])
+        entries = value["__map__"]
+        if not entries:
+            return f"Map.new<{k_ty}, {v_ty}>()"
+        inserts = "\n    ".join(
+            f"__m.replace(move {_blood_literal(k, value['kty'])}, move {_blood_literal(v, value['vty'])})"
+            for k, v in entries
+        )
+        return f"{{\n    let __m = Map.new<{k_ty}, {v_ty}>()\n    {inserts}\n    __m\n}}"
+    if isinstance(value, dict) and "__set__" in value:
+        e_ty = _blood_ty_name(value["ty"])
+        entries = value["__set__"]
+        if not entries:
+            return f"Set.new<{e_ty}>()"
+        inserts = "\n    ".join(
+            f"__s.insert(move {_blood_literal(x, value['ty'])})"
+            for x in entries
+        )
+        return f"{{\n    let __s = Set.new<{e_ty}>()\n    {inserts}\n    __s\n}}"
     if isinstance(value, dict) and "__enum__" in value:
         fields = value.get("fields")
+        named = value.get("named_fields")
+        if named is not None:
+            args = ", ".join(f"{k}: {_blood_literal(v, t)}" for k, (v, t) in named.items())
+            return f"{value['__enum__']}.{value['variant']} {{ {args} }}"
         if fields:
             args = ", ".join(_blood_literal(v, t) for v, t in fields)
             return f"{value['__enum__']}.{value['variant']}({args})"
@@ -80,6 +108,60 @@ def _blood_literal(value: Any, kind: str) -> str:
     if slice_inner is not None:
         items = ", ".join(_blood_literal(x, slice_inner) for x in value)
         return f"[{items}]"
+    map_pair = parse_map_type(kind)
+    if map_pair is not None:
+        k_ty, v_ty = map_pair
+        items = value["__map__"] if isinstance(value, dict) and "__map__" in value else value
+        if not items:
+            return f"Map.new<{_blood_ty_name(k_ty)}, {_blood_ty_name(v_ty)}>()"
+        inserts = "\n    ".join(
+            f"__m.replace(move {_blood_literal(k, k_ty)}, move {_blood_literal(v, v_ty)})"
+            for k, v in items
+        )
+        return f"{{\n    let __m = Map.new<{_blood_ty_name(k_ty)}, {_blood_ty_name(v_ty)}>()\n    {inserts}\n    __m\n}}"
+    set_inner = parse_set_type(kind)
+    if set_inner is not None:
+        items = value["__set__"] if isinstance(value, dict) and "__set__" in value else value
+        if not items:
+            return f"Set.new<{_blood_ty_name(set_inner)}>()"
+        inserts = "\n    ".join(
+            f"__s.insert(move {_blood_literal(x, set_inner)})"
+            for x in items
+        )
+        return f"{{\n    let __s = Set.new<{_blood_ty_name(set_inner)}>()\n    {inserts}\n    __s\n}}"
+    if kind.startswith("Map<") and kind.endswith(">"):
+        inner = kind[4:-1]
+        depth = 0
+        split_at = -1
+        for i, ch in enumerate(inner):
+            if ch == "<":
+                depth += 1
+            elif ch == ">":
+                depth -= 1
+            elif ch == "," and depth == 0:
+                split_at = i
+                break
+        if split_at != -1:
+            k_ty = inner[:split_at].strip()
+            v_ty = inner[split_at + 1:].strip()
+            items = value["__map__"] if isinstance(value, dict) and "__map__" in value else value
+            if not items:
+                return f"Map.new<{_blood_ty_name(k_ty)}, {_blood_ty_name(v_ty)}>()"
+            inserts = "\n    ".join(
+                f"__m.replace(move {_blood_literal(k, k_ty)}, move {_blood_literal(v, v_ty)})"
+                for k, v in items
+            )
+            return f"{{\n    let __m = Map.new<{_blood_ty_name(k_ty)}, {_blood_ty_name(v_ty)}>()\n    {inserts}\n    __m\n}}"
+    if kind.startswith("Set<") and kind.endswith(">"):
+        e_ty = kind[4:-1].strip()
+        items = value["__set__"] if isinstance(value, dict) and "__set__" in value else value
+        if not items:
+            return f"Set.new<{_blood_ty_name(e_ty)}>()"
+        inserts = "\n    ".join(
+            f"__s.insert(move {_blood_literal(x, e_ty)})"
+            for x in items
+        )
+        return f"{{\n    let __s = Set.new<{_blood_ty_name(e_ty)}>()\n    {inserts}\n    __s\n}}"
     if kind == "()":
         return "()"
     raise Problem(f"unsupported Blood literal type: {kind}")
@@ -92,12 +174,44 @@ def _blood_ty_name(rust_ty: str) -> str:
         return "u64"
     if rust_ty == "isize":
         return "i64"
+    if "::" in rust_ty and not rust_ty.startswith(("std::", "core::", "alloc::")):
+        return rust_ty.split("::")[-1]
     return rust_ty
 
 
 def _rust_literal(value: Any, kind: str) -> str:
+    if isinstance(value, dict) and "__option__" in value:
+        if value["__option__"] == "None":
+            return "None"
+        return f"Some({_rust_literal(value['value'], value['ty'])})"
+    if isinstance(value, dict) and "__result__" in value:
+        if value["__result__"] == "Ok":
+            return f"Ok({_rust_literal(value['value'], value['ty'])})"
+        return f"Err({_rust_literal(value['value'], value['ty'])})"
+    if isinstance(value, dict) and "__map__" in value:
+        entries = value["__map__"]
+        if not entries:
+            return "std::collections::HashMap::new()"
+        inserts = " ".join(
+            f"__m.insert({_rust_literal(k, value['kty'])}, {_rust_literal(v, value['vty'])});"
+            for k, v in entries
+        )
+        return f"{{ let mut __m = std::collections::HashMap::new(); {inserts} __m }}"
+    if isinstance(value, dict) and "__set__" in value:
+        entries = value["__set__"]
+        if not entries:
+            return "std::collections::HashSet::new()"
+        inserts = " ".join(
+            f"__s.insert({_rust_literal(x, value['ty'])});"
+            for x in entries
+        )
+        return f"{{ let mut __s = std::collections::HashSet::new(); {inserts} __s }}"
     if isinstance(value, dict) and "__enum__" in value:
         fields = value.get("fields")
+        named = value.get("named_fields")
+        if named is not None:
+            args = ", ".join(f"{k}: {_rust_literal(v, t)}" for k, (v, t) in named.items())
+            return f"{value['__enum__']}::{value['variant']} {{ {args} }}"
         if fields:
             args = ", ".join(_rust_literal(v, t) for v, t in fields)
             return f"{value['__enum__']}::{value['variant']}({args})"
@@ -131,6 +245,27 @@ def _rust_literal(value: Any, kind: str) -> str:
     if slice_inner is not None:
         items = ", ".join(_rust_literal(x, slice_inner) for x in value)
         return f"&[{items}]"
+    map_pair = parse_map_type(kind)
+    if map_pair is not None:
+        k_ty, v_ty = map_pair
+        entries = value["__map__"] if isinstance(value, dict) and "__map__" in value else value
+        if not entries:
+            return "std::collections::HashMap::new()"
+        inserts = " ".join(
+            f"__m.insert({_rust_literal(k, k_ty)}, {_rust_literal(v, v_ty)});"
+            for k, v in entries
+        )
+        return f"{{ let mut __m = std::collections::HashMap::new(); {inserts} __m }}"
+    set_inner = parse_set_type(kind)
+    if set_inner is not None:
+        entries = value["__set__"] if isinstance(value, dict) and "__set__" in value else value
+        if not entries:
+            return "std::collections::HashSet::new()"
+        inserts = " ".join(
+            f"__s.insert({_rust_literal(x, set_inner)});"
+            for x in entries
+        )
+        return f"{{ let mut __s = std::collections::HashSet::new(); {inserts} __s }}"
     if kind == "()":
         return "()"
     raise Problem(f"unsupported Rust literal type: {kind}")
@@ -206,6 +341,15 @@ def _generate_inputs_for_ir(
         batch, = generate_cases({"fn": {"params": param_types}}, count, seed, low, high)
         return batch["inputs"]
 
+    def _resolve_known(ty: str, table: dict[str, Any]) -> str | None:
+        if ty in table:
+            return ty
+        if "::" in ty and not ty.startswith(("std::", "core::", "alloc::")):
+            short = ty.split("::")[-1]
+            if short in table:
+                return short
+        return None
+
     def _pool(ty: str, depth: int = 0) -> list[Any]:
         if depth > 3:
             raise Problem(f"recursive type depth exceeded for case generation: {ty}")
@@ -217,7 +361,7 @@ def _generate_inputs_for_ir(
             return [-10, -1, 0, 1, 42]
         if ty == "f64":
             return [-1.5, 0.0, 1.0, 3.25]
-        if ty in ("str", "String"):
+        if ty in ("str", "String", "&str", "std::string::String", "alloc::string::String"):
             return ["", "a", "hello", "café", "🦀"]
         if ty == "&[u8]":
             return [[], [0], [65, 66, 67], [65, 0, 67], [255, 0, 128], [1, 2, 3, 4, 5]]
@@ -225,6 +369,19 @@ def _generate_inputs_for_ir(
         if fm and int(fm.group(2)) <= 64:
             n = int(fm.group(2))
             return [[0] * n, [1] * n, [i % 127 for i in range(n)]]
+        opt_inner = parse_option_type(ty)
+        if opt_inner is not None:
+            ep = _pool(opt_inner, depth + 1)
+            return [{"__option__": "None"}] + [{"__option__": "Some", "value": x, "ty": opt_inner} for x in ep[:3]]
+        res_pair = parse_result_type(ty)
+        if res_pair is not None:
+            ok_ty, err_ty = res_pair
+            okp = _pool(ok_ty, depth + 1)
+            errp = _pool(err_ty, depth + 1)
+            return (
+                [{"__result__": "Ok", "value": x, "ty": ok_ty} for x in okp[:2]]
+                + [{"__result__": "Err", "value": x, "ty": err_ty} for x in errp[:2]]
+            )
         vec_inner = parse_vec_type(ty)
         if vec_inner is not None:
             ep = _pool(vec_inner, depth + 1)
@@ -233,20 +390,67 @@ def _generate_inputs_for_ir(
         if slice_inner is not None:
             ep = _pool(slice_inner, depth + 1)
             return [[], [ep[0]], [ep[0], ep[0]], [ep[i % len(ep)] for i in range(5)]]
-        if ty in enums:
-            e = enums[ty]
+        map_pair = parse_map_type(ty)
+        if map_pair is not None:
+            k_ty, v_ty = map_pair
+            kp = _pool(k_ty, depth + 1)
+            vp = _pool(v_ty, depth + 1)
+            return [
+                {"__map__": [], "kty": k_ty, "vty": v_ty},
+                {"__map__": [(kp[0], vp[0])], "kty": k_ty, "vty": v_ty},
+                {"__map__": [(kp[i % len(kp)], vp[i % len(vp)]) for i in range(min(3, len(kp)))], "kty": k_ty, "vty": v_ty},
+            ]
+        set_inner = parse_set_type(ty)
+        if set_inner is not None:
+            ep = _pool(set_inner, depth + 1)
+            return [
+                {"__set__": [], "ty": set_inner},
+                {"__set__": [ep[0]], "ty": set_inner},
+                {"__set__": ep[:min(3, len(ep))], "ty": set_inner},
+            ]
+        if ty == "()":
+            return [None]
+        ekey = _resolve_known(ty, enums)
+        if ekey is not None:
+            e = enums[ekey]
             variants = e.get("variants", [])
-            if variants and all(not v.get("fields") for v in variants):
-                return [{"__enum__": ty, "variant": v["name"]} for v in variants]
-        if ty in structs:
-            s = structs[ty]
+            if variants:
+                out: list[Any] = []
+                for v in variants:
+                    vkind = v.get("kind", "unit")
+                    vfields = v.get("fields", [])
+                    if not vfields:
+                        out.append({"__enum__": ekey, "variant": v["name"]})
+                    elif vkind == "tuple":
+                        f_pools = [_pool(f["ty"], depth + 1)[:2] for f in vfields]
+                        for idx in range(min(2, max(len(p) for p in f_pools))):
+                            out.append({
+                                "__enum__": ekey,
+                                "variant": v["name"],
+                                "fields": [(p[idx % len(p)], f["ty"]) for f, p in zip(vfields, f_pools)],
+                            })
+                    elif vkind == "struct":
+                        f_pools = [_pool(f["ty"], depth + 1)[:2] for f in vfields]
+                        for idx in range(min(2, max(len(p) for p in f_pools))):
+                            out.append({
+                                "__enum__": ekey,
+                                "variant": v["name"],
+                                "named_fields": {
+                                    f["name"]: (p[idx % len(p)], f["ty"]) for f, p in zip(vfields, f_pools)
+                                },
+                            })
+                if out:
+                    return out
+        skey = _resolve_known(ty, structs)
+        if skey is not None:
+            s = structs[skey]
             fields = s.get("fields", [])
             if fields:
                 f_pools = [_pool(f["ty"], depth + 1)[:3] for f in fields]
                 out = []
                 for idx in range(min(4, max(len(p) for p in f_pools))):
                     fmap = {f["name"]: (p[idx % len(p)], f["ty"]) for f, p in zip(fields, f_pools)}
-                    out.append({"__struct__": ty, "fields": fmap})
+                    out.append({"__struct__": skey, "fields": fmap})
                 return out
         raise Problem(f"unsupported parameter type for automatic case generation: {ty}")
 
@@ -361,37 +565,165 @@ def _verify_blood_package(
         target_file = blood_files[0]
         base_code = target_file.read_text(encoding="utf-8")
 
+        counter = [0]
+
+        def _next_tmp(prefix: str) -> str:
+            counter[0] += 1
+            return f"_{prefix}{counter[0]}"
+
+        def _emit_blood_asserts(expr: str, expected: Any, ty: str, indent: str = "    ") -> list[str]:
+            if ty == "()":
+                return []
+            if isinstance(expected, dict) and "__option__" in expected:
+                rv = _next_tmp("opt")
+                if expected["__option__"] == "None":
+                    return [
+                        f"{indent}let {rv} = {expr}",
+                        f"{indent}assert match {rv} {{ .None => true, .Some(_) => false, }}",
+                    ]
+                vv = _next_tmp("v")
+                sub = _emit_blood_bool(vv, expected["value"], expected["ty"])
+                return [
+                    f"{indent}let {rv} = {expr}",
+                    f"{indent}assert match {rv} {{ .Some({vv}) => {sub}, .None => false, }}",
+                ]
+            if isinstance(expected, dict) and "__result__" in expected:
+                rv = _next_tmp("res")
+                if expected["__result__"] == "Ok":
+                    vv = _next_tmp("ok")
+                    sub = "true" if expected["ty"] == "()" else _emit_blood_bool(vv, expected["value"], expected["ty"])
+                    return [
+                        f"{indent}let {rv} = {expr}",
+                        f"{indent}assert match {rv} {{ .Ok({vv}) => {sub}, .Err(_) => false, }}",
+                    ]
+                ev = _next_tmp("err")
+                sub = "true" if expected["ty"] == "()" else _emit_blood_bool(ev, expected["value"], expected["ty"])
+                return [
+                    f"{indent}let {rv} = {expr}",
+                    f"{indent}assert match {rv} {{ .Err({ev}) => {sub}, .Ok(_) => false, }}",
+                ]
+            if isinstance(expected, dict) and "__map__" in expected:
+                rv = _next_tmp("map")
+                entries = expected["__map__"]
+                out = [
+                    f"{indent}let {rv} = {expr}",
+                    f"{indent}assert {rv}.len() == {len(entries)}u64",
+                ]
+                for k, v in entries:
+                    k_lit = _blood_literal(k, expected["kty"])
+                    mv = _next_tmp("mv")
+                    sub = _emit_blood_bool(mv, v, expected["vty"])
+                    out.append(f"{indent}assert match {rv}.lookup({k_lit}) {{ .Some({mv}) => {sub}, .None => false, }}")
+                return out
+            if isinstance(expected, dict) and "__set__" in expected:
+                rv = _next_tmp("set")
+                entries = expected["__set__"]
+                out = [
+                    f"{indent}let {rv} = {expr}",
+                    f"{indent}assert {rv}.len() == {len(entries)}u64",
+                ]
+                for x in entries:
+                    x_lit = _blood_literal(x, expected["ty"])
+                    out.append(f"{indent}assert {rv}.contains({x_lit})")
+                return out
+            if isinstance(expected, dict) and "__vec__" in expected:
+                rv = _next_tmp("vec")
+                items = expected["__vec__"]
+                out = [
+                    f"{indent}let {rv} = {expr}",
+                    f"{indent}assert {rv}.len() == {len(items)}u64",
+                ]
+                for i, x in enumerate(items):
+                    ev = _next_tmp("ve")
+                    sub = _emit_blood_bool(ev, x, expected["ty"])
+                    out.append(f"{indent}assert match {rv}.get_cloned({i}u64) {{ .Some({ev}) => {sub}, .None => false, }}")
+                return out
+            if isinstance(expected, dict) and "__struct__" in expected:
+                rv = _next_tmp("st")
+                out = [f"{indent}let {rv} = {expr}"]
+                for fname, (fval, fty) in expected["fields"].items():
+                    out.extend(_emit_blood_asserts(f"{rv}.{fname}", fval, fty, indent))
+                return out
+            if isinstance(expected, dict) and "__enum__" in expected:
+                rv = _next_tmp("en")
+                return [
+                    f"{indent}let {rv} = {expr}",
+                    f"{indent}assert {_emit_blood_bool(rv, expected, ty)}",
+                ]
+            return [f"{indent}assert {expr} == {_blood_literal(expected, ty)}"]
+
+        def _emit_blood_bool(expr: str, expected: Any, ty: str) -> str:
+            if ty == "()":
+                return "true"
+            if isinstance(expected, dict) and "__option__" in expected:
+                if expected["__option__"] == "None":
+                    return f"(match {expr} {{ .None => true, .Some(_) => false, }})"
+                vv = _next_tmp("v")
+                return f"(match {expr} {{ .Some({vv}) => {_emit_blood_bool(vv, expected['value'], expected['ty'])}, .None => false, }})"
+            if isinstance(expected, dict) and "__result__" in expected:
+                if expected["__result__"] == "Ok":
+                    vv = _next_tmp("ok")
+                    sub = "true" if expected["ty"] == "()" else _emit_blood_bool(vv, expected["value"], expected["ty"])
+                    return f"(match {expr} {{ .Ok({vv}) => {sub}, .Err(_) => false, }})"
+                ev = _next_tmp("err")
+                sub = "true" if expected["ty"] == "()" else _emit_blood_bool(ev, expected["value"], expected["ty"])
+                return f"(match {expr} {{ .Err({ev}) => {sub}, .Ok(_) => false, }})"
+            if isinstance(expected, dict) and "__map__" in expected:
+                entries = expected["__map__"]
+                checks = [f"({expr}.len() == {len(entries)}u64)"]
+                for k, v in entries:
+                    k_lit = _blood_literal(k, expected["kty"])
+                    mv = _next_tmp("mv")
+                    sub = _emit_blood_bool(mv, v, expected["vty"])
+                    checks.append(f"(match {expr}.lookup({k_lit}) {{ .Some({mv}) => {sub}, .None => false, }})")
+                return "(" + " && ".join(checks) + ")"
+            if isinstance(expected, dict) and "__set__" in expected:
+                entries = expected["__set__"]
+                checks = [f"({expr}.len() == {len(entries)}u64)"]
+                for x in entries:
+                    checks.append(f"{expr}.contains({_blood_literal(x, expected['ty'])})")
+                return "(" + " && ".join(checks) + ")"
+            if isinstance(expected, dict) and "__vec__" in expected:
+                items = expected["__vec__"]
+                checks = [f"({expr}.len() == {len(items)}u64)"]
+                for i, x in enumerate(items):
+                    ev = _next_tmp("ve")
+                    sub = _emit_blood_bool(ev, x, expected["ty"])
+                    checks.append(f"(match {expr}.get_cloned({i}u64) {{ .Some({ev}) => {sub}, .None => false, }})")
+                return "(" + " && ".join(checks) + ")"
+            if isinstance(expected, dict) and "__struct__" in expected:
+                checks = [
+                    _emit_blood_bool(f"{expr}.{fname}", fval, fty)
+                    for fname, (fval, fty) in expected["fields"].items()
+                ]
+                return "(" + " && ".join(checks) + ")" if checks else "true"
+            if isinstance(expected, dict) and "__enum__" in expected:
+                ename = expected["__enum__"]
+                vname = expected["variant"]
+                named = expected.get("named_fields")
+                fields = expected.get("fields")
+                if named is not None:
+                    bmap = {k: _next_tmp("ef") for k in named}
+                    pats = ", ".join(f"{k}: {bmap[k]}" for k in named)
+                    checks = [_emit_blood_bool(bmap[k], v, t) for k, (v, t) in named.items()]
+                    body = " && ".join(checks) if checks else "true"
+                    return f"(match {expr} {{ {ename}.{vname} {{ {pats} }} => {body}, _ => false, }})"
+                if fields:
+                    binds = [_next_tmp("ef") for _ in fields]
+                    checks = [_emit_blood_bool(b, v, t) for b, (v, t) in zip(binds, fields)]
+                    body = " && ".join(checks) if checks else "true"
+                    return f"(match {expr} {{ {ename}.{vname}({', '.join(binds)}) => {body}, _ => false, }})"
+                return f"(match {expr} {{ {ename}.{vname} => true, _ => false, }})"
+            return f"({expr} == {_blood_literal(expected, ty)})"
+
         assertions = []
         for idx, case in enumerate(cases):
             call_lits = [_blood_literal(v, t) for v, t in zip(case.args, param_types)]
             call = _format_blood_call(symbol, call_lits, case.args, moved_params=moved_params)
             if result_type == "()":
                 assertions.append(f"    {call}")
-            elif isinstance(case.expected, dict) and "__option__" in case.expected:
-                assertions.append(f"    let _r{idx} = {call}")
-                if case.expected["__option__"] == "None":
-                    assertions.append(f"    assert match _r{idx} {{ .None => true, .Some(_) => false, }}")
-                else:
-                    inner_lit = _blood_literal(case.expected["value"], case.expected["ty"])
-                    assertions.append(f"    assert match _r{idx} {{ .Some(_v) => _v == {inner_lit}, .None => false, }}")
-            elif isinstance(case.expected, dict) and "__result__" in case.expected:
-                assertions.append(f"    let _r{idx} = {call}")
-                if case.expected["__result__"] == "Ok":
-                    ok_lit = _blood_literal(case.expected["value"], case.expected["ty"])
-                    if case.expected["ty"] == "()":
-                        assertions.append(f"    assert match _r{idx} {{ .Ok(_) => true, .Err(_) => false, }}")
-                    else:
-                        assertions.append(f"    assert match _r{idx} {{ .Ok(_v) => _v == {ok_lit}, .Err(_) => false, }}")
-                else:
-                    err_lit = _blood_literal(case.expected["value"], case.expected["ty"])
-                    assertions.append(f"    assert match _r{idx} {{ .Err(_e) => _e == {err_lit}, .Ok(_) => false, }}")
-            elif isinstance(case.expected, dict) and "__struct__" in case.expected:
-                assertions.append(f"    let _r{idx} = {call}")
-                for fname, (fval, fty) in case.expected["fields"].items():
-                    assertions.append(f"    assert _r{idx}.{fname} == {_blood_literal(fval, fty)}")
             else:
-                exp = _blood_literal(case.expected, result_type)
-                assertions.append(f"    assert {call} == {exp}")
+                assertions.extend(_emit_blood_asserts(call, case.expected, result_type))
 
         test_code = base_code + '\n\ntest "rust_oracle_cases" {\n' + "\n".join(assertions) + "\n}\n"
         target_file.write_text(test_code, encoding="utf-8")

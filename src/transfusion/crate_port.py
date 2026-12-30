@@ -28,8 +28,12 @@ from .rust_ir import (
     count_crate_functions,
     detect_rust_edition,
     lower_rust_ir_to_blood,
+    parse_map_type,
     parse_option_type,
     parse_result_type,
+    parse_set_type,
+    parse_slice_type,
+    parse_vec_type,
 )
 
 
@@ -288,6 +292,10 @@ def _find_public_field_getters(
         if len(params) != 1 or params[0].get("name") != "self":
             continue
         body = _unwrap_plain_block_node(m.get("body"))
+        is_ref_getter = False
+        if isinstance(body, dict) and body.get("kind") == "ref":
+            body = _unwrap_plain_block_node(body.get("expr"))
+            is_ref_getter = True
         if not isinstance(body, dict) or body.get("kind") != "field":
             continue
         base = body.get("base")
@@ -298,7 +306,8 @@ def _find_public_field_getters(
         fobj = next((f for f in st.get("fields", []) if f.get("name") == fname), None)
         if not fobj or fobj.get("public"):
             continue
-        if m.get("result") != fobj.get("ty"):
+        res_ty = m.get("result", "")
+        if res_ty != fobj.get("ty") and not (is_ref_getter and res_ty == f"&{fobj.get('ty')}"):
             continue
         getters.setdefault((mtype, fname), m["name"])
     return getters
@@ -312,9 +321,51 @@ def _crate_rust_literal(
     ir_enums: dict[str, Any],
     public_ctors: dict[str, str] | None = None,
 ) -> str:
+    if isinstance(value, dict) and "__option__" in value:
+        if value["__option__"] == "None":
+            return "None"
+        return f"Some({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors)})"
+    if isinstance(value, dict) and "__result__" in value:
+        if value["__result__"] == "Ok":
+            return f"Ok({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors)})"
+        return f"Err({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors)})"
+    if isinstance(value, dict) and "__map__" in value:
+        entries = value["__map__"]
+        if not entries:
+            return "std::collections::HashMap::new()"
+        inserts = " ".join(
+            f"__m.insert("
+            f"{_crate_rust_literal(k, value['kty'], crate_name, ir_structs, ir_enums, public_ctors)}, "
+            f"{_crate_rust_literal(v, value['vty'], crate_name, ir_structs, ir_enums, public_ctors)});"
+            for k, v in entries
+        )
+        return f"{{ let mut __m = std::collections::HashMap::new(); {inserts} __m }}"
+    if isinstance(value, dict) and "__set__" in value:
+        entries = value["__set__"]
+        if not entries:
+            return "std::collections::HashSet::new()"
+        inserts = " ".join(
+            f"__s.insert({_crate_rust_literal(x, value['ty'], crate_name, ir_structs, ir_enums, public_ctors)});"
+            for x in entries
+        )
+        return f"{{ let mut __s = std::collections::HashSet::new(); {inserts} __s }}"
     if isinstance(value, dict) and "__enum__" in value:
         en = ir_enums.get(value["__enum__"], {})
         epath = en.get("path") or value["__enum__"]
+        named = value.get("named_fields")
+        fields = value.get("fields")
+        if named is not None:
+            args = ", ".join(
+                f"{k}: {_crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors)}"
+                for k, (v, t) in named.items()
+            )
+            return f"{crate_name}::{epath}::{value['variant']} {{ {args} }}"
+        if fields:
+            args = ", ".join(
+                _crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors)
+                for v, t in fields
+            )
+            return f"{crate_name}::{epath}::{value['variant']}({args})"
         return f"{crate_name}::{epath}::{value['variant']}"
     if isinstance(value, dict) and "__struct__" in value:
         sname = value["__struct__"]
@@ -338,6 +389,47 @@ def _crate_rust_literal(
             for k, (v, t) in value["fields"].items()
         )
         return f"{crate_name}::{spath} {{ {fields} }}"
+    vec_inner = parse_vec_type(kind)
+    if vec_inner is not None:
+        items = ", ".join(
+            _crate_rust_literal(x, vec_inner, crate_name, ir_structs, ir_enums, public_ctors)
+            for x in value
+        )
+        return f"vec![{items}]"
+    slice_inner = parse_slice_type(kind)
+    if slice_inner is not None:
+        items = ", ".join(
+            _crate_rust_literal(x, slice_inner, crate_name, ir_structs, ir_enums, public_ctors)
+            for x in value
+        )
+        return f"&[{items}]"
+    map_pair = parse_map_type(kind)
+    if map_pair is not None:
+        k_ty, v_ty = map_pair
+        entries = value["__map__"] if isinstance(value, dict) and "__map__" in value else value
+        if not entries:
+            return "std::collections::HashMap::new()"
+        inserts = " ".join(
+            f"__m.insert("
+            f"{_crate_rust_literal(k, k_ty, crate_name, ir_structs, ir_enums, public_ctors)}, "
+            f"{_crate_rust_literal(v, v_ty, crate_name, ir_structs, ir_enums, public_ctors)});"
+            for k, v in entries
+        )
+        return f"{{ let mut __m = std::collections::HashMap::new(); {inserts} __m }}"
+    set_inner = parse_set_type(kind)
+    if set_inner is not None:
+        entries = value["__set__"] if isinstance(value, dict) and "__set__" in value else value
+        if not entries:
+            return "std::collections::HashSet::new()"
+        inserts = " ".join(
+            f"__s.insert({_crate_rust_literal(x, set_inner, crate_name, ir_structs, ir_enums, public_ctors)});"
+            for x in entries
+        )
+        return f"{{ let mut __s = std::collections::HashSet::new(); {inserts} __s }}"
+    if kind in ("std::string::String", "alloc::string::String"):
+        return f"String::from({json.dumps(str(value), ensure_ascii=False)})"
+    if kind == "&str":
+        return json.dumps(str(value), ensure_ascii=False)
     return _rust_literal(value, kind)
 
 
@@ -371,48 +463,141 @@ def _record_crate_oracle_cases(
     opt_inner = parse_option_type(result_type)
     res_pair = parse_result_type(result_type)
     is_opt_res = opt_inner is not None or res_pair is not None
-    ret_struct = ir_structs.get(result_type) if not is_opt_res else None
-    ret_is_struct = ret_struct is not None
-    ret_fields = ret_struct.get("fields", []) if ret_is_struct else []
-    ret_is_tuple = bool(ret_struct.get("is_tuple")) if ret_is_struct else False
-    scalar_field_types = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "usize", "isize", "f64", "bool", "str", "String", "std::string::String", "alloc::string::String"}
-    def _is_printable_oracle_ty(ty: str) -> bool:
-        return ty in scalar_field_types or _is_fixed_array(ty) is not None
+    public_ctors = _find_public_tuple_ctors(ir_structs, ir_methods)
+    public_getters = _find_public_field_getters(ir_structs, ir_methods)
+    scalar_field_types = {
+        "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "usize", "isize",
+        "f64", "bool", "str", "String", "std::string::String", "alloc::string::String",
+    }
 
-    if ret_is_struct and (not ret_fields or any(not _is_printable_oracle_ty(f["ty"]) for f in ret_fields)):
-        raise Problem(f"unsupported struct return type for oracle comparison: {result_type}")
+    def _resolve_struct_name(ty: str) -> str | None:
+        if ty in ir_structs:
+            return ty
+        if "::" in ty and not ty.startswith(("std::", "core::", "alloc::")):
+            short = ty.split("::")[-1]
+            if short in ir_structs:
+                return short
+        return None
+
+    def _resolve_enum_name(ty: str) -> str | None:
+        if ty in ir_enums:
+            return ty
+        if "::" in ty and not ty.startswith(("std::", "core::", "alloc::")):
+            short = ty.split("::")[-1]
+            if short in ir_enums:
+                return short
+        return None
+
+    def _strip_shared_ref(ty: str) -> str:
+        t = ty.strip()
+        if t.startswith("&") and not t.startswith("&mut ") and not t.startswith("&[") and t != "&str":
+            return t[1:].strip()
+        return t
+
+    def _norm_blood_ty(ty: str) -> str:
+        t = _strip_shared_ref(ty)
+        if t in ("&str", "String", "std::string::String", "alloc::string::String"):
+            return "str"
+        if t == "usize":
+            return "u64"
+        if t == "isize":
+            return "i64"
+        if "::" in t and not t.startswith(("std::", "core::", "alloc::")):
+            return t.split("::")[-1]
+        return t
 
     def _emit_print_val(expr: str, ty: str, depth: int = 0) -> list[str]:
-        if depth > 2:
+        if depth > 4:
             raise Problem(f"unsupported nested return type for oracle comparison: {ty}")
+        ty = _strip_shared_ref(ty)
         if ty == "()":
             return ['println!("UNIT");']
         if ty in ("bool", "str", "String", "std::string::String", "alloc::string::String") or _is_fixed_array(ty) is not None:
             return [f'println!("{{:?}}", {expr});']
         if ty in scalar_field_types:
             return [f'println!("{{}}", {expr});']
-        if ty in ir_enums:
-            en = ir_enums[ty]
-            epath = en.get("path") or ty
+        vec_in = parse_vec_type(ty) or parse_slice_type(ty)
+        if vec_in is not None:
+            lv = f"_len{depth}"
+            ev = f"_el{depth}"
+            inner = " ".join(_emit_print_val(ev, vec_in, depth + 1))
+            return [f'let {lv} = ({expr}).len(); println!("VEC {{}}", {lv}); for {ev} in ({expr}).iter() {{ {inner} }}']
+        map_p = parse_map_type(ty)
+        if map_p is not None:
+            k_ty, v_ty = map_p
+            lv = f"_mlen{depth}"
+            kv, vv = f"_mk{depth}", f"_mv{depth}"
+            k_stmts = " ".join(_emit_print_val(kv, k_ty, depth + 1))
+            v_stmts = " ".join(_emit_print_val(vv, v_ty, depth + 1))
+            return [f'let {lv} = ({expr}).len(); println!("MAP {{}}", {lv}); for ({kv}, {vv}) in ({expr}).iter() {{ {k_stmts} {v_stmts} }}']
+        set_in = parse_set_type(ty)
+        if set_in is not None:
+            lv = f"_slen{depth}"
+            ev = f"_se{depth}"
+            inner = " ".join(_emit_print_val(ev, set_in, depth + 1))
+            return [f'let {lv} = ({expr}).len(); println!("SET {{}}", {lv}); for {ev} in ({expr}).iter() {{ {inner} }}']
+        opt_in = parse_option_type(ty)
+        if opt_in is not None:
+            ov = f"_ov{depth}"
+            inner = " ".join(_emit_print_val(ov, opt_in, depth + 1))
+            return [f'match {expr} {{ Some(ref {ov}) => {{ println!("SOME"); {inner} }} None => {{ println!("NONE"); }} }}']
+        res_p = parse_result_type(ty)
+        if res_p is not None:
+            ok_ty, err_ty = res_p
+            ov, ev = f"_rok{depth}", f"_rerr{depth}"
+            ok_s = " ".join(_emit_print_val(ov, ok_ty, depth + 1))
+            err_s = " ".join(_emit_print_val(ev, err_ty, depth + 1))
+            return [f'match {expr} {{ Ok(ref {ov}) => {{ println!("OK"); {ok_s} }} Err(ref {ev}) => {{ println!("ERR"); {err_s} }} }}']
+        sname = _resolve_struct_name(ty)
+        if sname is not None:
+            st = ir_structs[sname]
+            sfields = st.get("fields", [])
+            if not sfields:
+                raise Problem(f"unsupported empty struct return type for oracle comparison: {ty}")
+            is_tup = bool(st.get("is_tuple"))
+            stmts: list[str] = []
+            for fi, f in enumerate(sfields):
+                if f.get("public"):
+                    acc = f"({expr}).{fi}" if is_tup else f"({expr}).{f['name']}"
+                else:
+                    gmeth = public_getters.get((sname, f["name"]))
+                    if not gmeth:
+                        raise Problem(f"struct return type {sname} has private field {f['name']} and no public getter")
+                    acc = f"({expr}).{gmeth}()"
+                stmts.extend(_emit_print_val(acc, f["ty"], depth + 1))
+            return stmts
+        ename = _resolve_enum_name(ty)
+        if ename is not None:
+            en = ir_enums[ename]
+            epath = en.get("path") or ename
             arms = []
             for v in en.get("variants", []):
                 vk = v.get("kind", "unit")
                 vn = v["name"]
                 if vk == "unit":
-                    arms.append(f'{crate_name}::{epath}::{vn} => {{ println!("{ty}::{vn}"); }}')
+                    arms.append(f'{crate_name}::{epath}::{vn} => {{ println!("{ename}::{vn}"); }}')
                 elif vk == "tuple":
                     vfs = v.get("fields", [])
                     binds = [f"_f{depth}_{fi}" for fi in range(len(vfs))]
-                    sub: list[str] = [f'println!("{ty}::{vn}");']
+                    sub: list[str] = [f'println!("{ename}::{vn}");']
                     for bname, vf in zip(binds, vfs):
                         sub.extend(_emit_print_val(bname, vf["ty"], depth + 1))
                     arms.append(f'{crate_name}::{epath}::{vn}({", ".join("ref " + b for b in binds)}) => {{ {" ".join(sub)} }}')
+                elif vk == "struct":
+                    vfs = v.get("fields", [])
+                    binds = [f"_sf{depth}_{fi}" for fi in range(len(vfs))]
+                    pats = ", ".join(f"{vf['name']}: ref {b}" for vf, b in zip(vfs, binds))
+                    sub = [f'println!("{ename}::{vn}");']
+                    for bname, vf in zip(binds, vfs):
+                        sub.extend(_emit_print_val(bname, vf["ty"], depth + 1))
+                    arms.append(f'{crate_name}::{epath}::{vn} {{ {pats} }} => {{ {" ".join(sub)} }}')
                 else:
-                    raise Problem(f"unsupported enum variant kind {vk} in oracle output for {ty}")
+                    raise Problem(f"unsupported enum variant kind {vk} in oracle output for {ename}")
             return [f"match {expr} {{ " + " ".join(arms) + " }"]
         raise Problem(f"unsupported inner return type for oracle comparison: {ty}")
 
     def _parse_val_from_lines(raw: list[str], pos: int, ty: str) -> tuple[Any, int]:
+        ty = _strip_shared_ref(ty)
         if ty == "()":
             if raw[pos].strip() != "UNIT":
                 raise Problem(f"expected UNIT oracle marker, got {raw[pos]!r}")
@@ -421,40 +606,110 @@ def _record_crate_oracle_cases(
             return raw[pos].strip() == "true", pos + 1
         if ty == "f64":
             return float(raw[pos].strip()), pos + 1
-        if ty in ("str", "String", "std::string::String", "alloc::string::String"):
-            return json.loads(raw[pos].strip()), pos + 1
-        if _is_fixed_array(ty) is not None:
+        if ty in ("str", "String", "std::string::String", "alloc::string::String") or _is_fixed_array(ty) is not None:
             return json.loads(raw[pos].strip()), pos + 1
         if ty in scalar_field_types:
             return int(raw[pos].strip()), pos + 1
-        if ty in ir_enums:
+        vec_in = parse_vec_type(ty) or parse_slice_type(ty)
+        if vec_in is not None:
+            hdr = raw[pos].strip()
+            if not hdr.startswith("VEC "):
+                raise Problem(f"expected VEC marker, got {hdr!r}")
+            n = int(hdr[4:])
+            pos += 1
+            items = []
+            for _ in range(n):
+                iv, pos = _parse_val_from_lines(raw, pos, vec_in)
+                items.append(iv)
+            return {"__vec__": items, "ty": _norm_blood_ty(vec_in)}, pos
+        map_p = parse_map_type(ty)
+        if map_p is not None:
+            k_ty, v_ty = map_p
+            hdr = raw[pos].strip()
+            if not hdr.startswith("MAP "):
+                raise Problem(f"expected MAP marker, got {hdr!r}")
+            n = int(hdr[4:])
+            pos += 1
+            pairs = []
+            for _ in range(n):
+                kv, pos = _parse_val_from_lines(raw, pos, k_ty)
+                vv, pos = _parse_val_from_lines(raw, pos, v_ty)
+                pairs.append((kv, vv))
+            return {"__map__": pairs, "kty": _norm_blood_ty(k_ty), "vty": _norm_blood_ty(v_ty)}, pos
+        set_in = parse_set_type(ty)
+        if set_in is not None:
+            hdr = raw[pos].strip()
+            if not hdr.startswith("SET "):
+                raise Problem(f"expected SET marker, got {hdr!r}")
+            n = int(hdr[4:])
+            pos += 1
+            items = []
+            for _ in range(n):
+                iv, pos = _parse_val_from_lines(raw, pos, set_in)
+                items.append(iv)
+            return {"__set__": items, "ty": _norm_blood_ty(set_in)}, pos
+        opt_in = parse_option_type(ty)
+        if opt_in is not None:
             tag = raw[pos].strip()
             pos += 1
-            prefix = f"{ty}::"
+            if tag == "NONE":
+                return {"__option__": "None"}, pos
+            if tag == "SOME":
+                val, pos = _parse_val_from_lines(raw, pos, opt_in)
+                return {"__option__": "Some", "value": val, "ty": _norm_blood_ty(opt_in)}, pos
+            raise Problem(f"unexpected Option oracle marker: {tag!r}")
+        res_p = parse_result_type(ty)
+        if res_p is not None:
+            ok_ty, err_ty = res_p
+            tag = raw[pos].strip()
+            pos += 1
+            if tag == "OK":
+                val, pos = _parse_val_from_lines(raw, pos, ok_ty)
+                return {"__result__": "Ok", "value": val, "ty": _norm_blood_ty(ok_ty)}, pos
+            if tag == "ERR":
+                val, pos = _parse_val_from_lines(raw, pos, err_ty)
+                return {"__result__": "Err", "value": val, "ty": _norm_blood_ty(err_ty)}, pos
+            raise Problem(f"unexpected Result oracle marker: {tag!r}")
+        sname = _resolve_struct_name(ty)
+        if sname is not None:
+            st = ir_structs[sname]
+            fmap = {}
+            for f in st.get("fields", []):
+                fv, pos = _parse_val_from_lines(raw, pos, f["ty"])
+                fmap[f["name"]] = (fv, _norm_blood_ty(f["ty"]))
+            return {"__struct__": sname, "fields": fmap}, pos
+        ename = _resolve_enum_name(ty)
+        if ename is not None:
+            tag = raw[pos].strip()
+            pos += 1
+            prefix = f"{ename}::"
             if not tag.startswith(prefix):
                 raise Problem(f"expected enum marker {prefix}*, got {tag!r}")
             vn = tag[len(prefix):]
-            en = ir_enums[ty]
+            en = ir_enums[ename]
             variant = next((v for v in en.get("variants", []) if v["name"] == vn), None)
             if variant is None:
                 raise Problem(f"unknown enum variant {tag!r}")
-            if variant.get("kind", "unit") == "unit":
-                return {"__enum__": ty, "variant": vn}, pos
+            vk = variant.get("kind", "unit")
+            if vk == "unit":
+                return {"__enum__": ename, "variant": vn}, pos
+            if vk == "struct":
+                named_out = {}
+                for vf in variant.get("fields", []):
+                    fv, pos = _parse_val_from_lines(raw, pos, vf["ty"])
+                    named_out[vf["name"]] = (fv, _norm_blood_ty(vf["ty"]))
+                return {"__enum__": ename, "variant": vn, "named_fields": named_out}, pos
             fields_out = []
             for vf in variant.get("fields", []):
                 fv, pos = _parse_val_from_lines(raw, pos, vf["ty"])
-                fty = "str" if vf["ty"] in ("String", "std::string::String", "alloc::string::String") else vf["ty"]
-                fields_out.append((fv, fty))
-            return {"__enum__": ty, "variant": vn, "fields": fields_out}, pos
+                fields_out.append((fv, _norm_blood_ty(vf["ty"])))
+            return {"__enum__": ename, "variant": vn, "fields": fields_out}, pos
         raise Problem(f"cannot parse oracle output for type {ty}")
 
-    public_ctors = _find_public_tuple_ctors(ir_structs, ir_methods)
-    public_getters = _find_public_field_getters(ir_structs, ir_methods)
     lines = [
         "#![allow(dead_code)]",
         "fn main() {",
     ]
-    fmt = "{:?}" if result_type in ("bool", "str", "String", "std::string::String", "alloc::string::String", "()") or _is_fixed_array(result_type) is not None else "{}"
     for row in inputs:
         lits = [_crate_rust_literal(v, t, crate_name, ir_structs, ir_enums, public_ctors) for v, t in zip(row, param_types)]
         if "." in fn_path:
@@ -467,30 +722,8 @@ def _record_crate_oracle_cases(
                 call = f"{crate_name}::{ty_path}::{meth}({', '.join(lits)})"
         else:
             call = f"{crate_name}::{fn_path}({', '.join(lits)})"
-        if opt_inner is not None:
-            lines.append(f"    let _r = {call};")
-            some_stmts = 'println!("SOME"); ' + " ".join(_emit_print_val("_v", opt_inner))
-            lines.append(f'    match _r {{ Some(ref _v) => {{ {some_stmts} }} None => {{ println!("NONE"); }} }}')
-        elif res_pair is not None:
-            ok_ty, err_ty = res_pair
-            lines.append(f"    let _r = {call};")
-            ok_stmts = 'println!("OK"); ' + " ".join(_emit_print_val("_v", ok_ty))
-            err_stmts = 'println!("ERR"); ' + " ".join(_emit_print_val("_e", err_ty))
-            lines.append(f"    match _r {{ Ok(ref _v) => {{ {ok_stmts} }} Err(ref _e) => {{ {err_stmts} }} }}")
-        elif ret_is_struct:
-            lines.append(f"    let _r = {call};")
-            for fi, f in enumerate(ret_fields):
-                if f.get("public"):
-                    acc = f"_r.{fi}" if ret_is_tuple else f"_r.{f['name']}"
-                else:
-                    gmeth = public_getters.get((result_type, f["name"]))
-                    if not gmeth:
-                        raise Problem(f"struct return type {result_type} has private field {f['name']} and no public getter")
-                    acc = f"_r.{gmeth}()"
-                ffmt = "{:?}" if f["ty"] in ("bool", "str", "String", "std::string::String", "alloc::string::String") or _is_fixed_array(f["ty"]) is not None else "{}"
-                lines.append(f'    println!("{ffmt}", {acc});')
-        else:
-            lines.append(f'    println!("{fmt}", {call});')
+        lines.append(f"    let _r = {call};")
+        lines.extend("    " + s for s in _emit_print_val("_r", result_type))
     lines.append("}")
 
     pkg_dir = _find_pkg_dir(manifest_copy, crate_name)
@@ -519,67 +752,14 @@ def _record_crate_oracle_cases(
             oracle_rs.unlink()
     if proc.returncode != 0:
         raise Problem(f"crate oracle failed: {_first_error_line(proc.stderr + proc.stdout)}")
-    def _parse_scalar(out: str, ty: str) -> Any:
-        s = out.strip()
-        if ty == "bool":
-            return s == "true"
-        if ty == "f64":
-            return float(s)
-        if ty in ("str", "String", "std::string::String", "alloc::string::String") or _is_fixed_array(ty) is not None:
-            return json.loads(s)
-        if ty == "()":
-            return None
-        return int(s)
-
     raw_lines = [ln.rstrip("\r\n") for ln in proc.stdout.splitlines() if ln.strip() != ""]
     recorded: list[PortCase] = []
-    if opt_inner is not None:
-        pos = 0
-        for row in inputs:
-            if pos >= len(raw_lines):
-                raise Problem(f"truncated Option oracle output at row {len(recorded)}")
-            tag = raw_lines[pos].strip()
-            pos += 1
-            if tag == "NONE":
-                recorded.append(PortCase(args=list(row), expected={"__option__": "None"}))
-            elif tag == "SOME":
-                val, pos = _parse_val_from_lines(raw_lines, pos, opt_inner)
-                recorded.append(PortCase(args=list(row), expected={"__option__": "Some", "value": val, "ty": opt_inner}))
-            else:
-                raise Problem(f"unexpected Option oracle marker: {tag!r}")
-    elif res_pair is not None:
-        ok_ty, err_ty = res_pair
-        pos = 0
-        for row in inputs:
-            if pos >= len(raw_lines):
-                raise Problem(f"truncated Result oracle output at row {len(recorded)}")
-            tag = raw_lines[pos].strip()
-            pos += 1
-            if tag == "OK":
-                val, pos = _parse_val_from_lines(raw_lines, pos, ok_ty)
-                recorded.append(PortCase(args=list(row), expected={"__result__": "Ok", "value": val, "ty": ok_ty}))
-            elif tag == "ERR":
-                val, pos = _parse_val_from_lines(raw_lines, pos, err_ty)
-                recorded.append(PortCase(args=list(row), expected={"__result__": "Err", "value": val, "ty": err_ty}))
-            else:
-                raise Problem(f"unexpected Result oracle marker: {tag!r}")
-    elif ret_is_struct:
-        expected_lines = len(inputs) * len(ret_fields)
-        if len(raw_lines) != expected_lines:
-            raise Problem(f"expected {expected_lines} oracle lines, got {len(raw_lines)}")
-        pos = 0
-        for row in inputs:
-            fmap = {}
-            for f in ret_fields:
-                fty = "str" if f["ty"] in ("String", "std::string::String", "alloc::string::String") else f["ty"]
-                fmap[f["name"]] = (_parse_scalar(raw_lines[pos], f["ty"]), fty)
-                pos += 1
-            recorded.append(PortCase(args=list(row), expected={"__struct__": result_type, "fields": fmap}))
-    else:
-        if len(raw_lines) != len(inputs):
-            raise Problem(f"expected {len(inputs)} oracle lines, got {len(raw_lines)}")
-        for row, out in zip(inputs, raw_lines):
-            recorded.append(PortCase(args=list(row), expected=_parse_scalar(out, result_type)))
+    pos = 0
+    for row in inputs:
+        if pos >= len(raw_lines):
+            raise Problem(f"truncated oracle output at row {len(recorded)} for {result_type}")
+        val, pos = _parse_val_from_lines(raw_lines, pos, result_type)
+        recorded.append(PortCase(args=list(row), expected=val))
     return recorded
 
 
@@ -607,21 +787,43 @@ def _slice_ir_for_target(
     def _note_ty(ty: str) -> None:
         if not ty:
             return
-        opt_inner = parse_option_type(ty)
+        t = ty.strip()
+        if t.startswith("&") and not t.startswith("&mut ") and not t.startswith("&[") and t != "&str":
+            _note_ty(t[1:].strip())
+            return
+        opt_inner = parse_option_type(t)
         if opt_inner is not None:
             _note_ty(opt_inner)
             return
-        res_pair = parse_result_type(ty)
+        res_pair = parse_result_type(t)
         if res_pair is not None:
             _note_ty(res_pair[0])
             _note_ty(res_pair[1])
             return
-        if ty in by_s and ty not in used_ss:
-            used_ss.add(ty)
-            queue.append(("s", ty))
-        if ty in by_e and ty not in used_es:
-            used_es.add(ty)
-            queue.append(("e", ty))
+        vec_inner = parse_vec_type(t)
+        if vec_inner is not None:
+            _note_ty(vec_inner)
+            return
+        slice_inner = parse_slice_type(t)
+        if slice_inner is not None:
+            _note_ty(slice_inner)
+            return
+        map_pair = parse_map_type(t)
+        if map_pair is not None:
+            _note_ty(map_pair[0])
+            _note_ty(map_pair[1])
+            return
+        set_inner = parse_set_type(t)
+        if set_inner is not None:
+            _note_ty(set_inner)
+            return
+        short = t.split("::")[-1] if ("::" in t and not t.startswith(("std::", "core::", "alloc::"))) else t
+        if short in by_s and short not in used_ss:
+            used_ss.add(short)
+            queue.append(("s", short))
+        if short in by_e and short not in used_es:
+            used_es.add(short)
+            queue.append(("e", short))
 
     def _walk(node: Any) -> None:
         if isinstance(node, list):
