@@ -10,10 +10,14 @@ from transfusion.core import Problem
 from transfusion.crate_port import _crate_rust_literal
 from transfusion.port import (
     DEFAULT_SANDBOX_IMAGE,
+    MIN_NONFINITE_CASES,
     PortCase,
     _check_docker,
+    _escape_rust_str,
     _generate_inputs_for_ir,
     _verify_blood_package,
+    extract_ir_constants,
+    generate_inputs_with_meta,
 )
 from transfusion.rust_ir import _check_ty
 
@@ -141,6 +145,72 @@ class OracleHarnessUnitTests(unittest.TestCase):
                 {"__struct__": "PrivNoCtor", "fields": {"f0": (7, "u64")}},
                 "PrivNoCtor", "my_crate", structs, enums, {},
             )
+
+    def test_exhaustive_finite_domains_and_nonfinite_64_with_constants(self) -> None:
+        # 1. Finite enum domain: every variant tested and labeled exhaustive
+        enums = {
+            "State": {
+                "name": "State",
+                "variants": [
+                    {"name": "Idle", "kind": "unit", "fields": []},
+                    {"name": "Run", "kind": "unit", "fields": []},
+                    {"name": "Done", "kind": "unit", "fields": []},
+                ],
+            },
+        }
+        rows, meta = generate_inputs_with_meta(["State", "bool"], {}, enums, 64, 42, -10, 10)
+        self.assertTrue(meta["exhaustive"])
+        self.assertEqual(len(rows), 6)  # 3 variants * 2 bools
+        self.assertEqual(meta["domain_size"], 6)
+
+        # 2. Finite zero-arg function
+        zrows, zmeta = generate_inputs_with_meta([], {}, {}, 64, 42, -10, 10)
+        self.assertTrue(zmeta["exhaustive"])
+        self.assertEqual(zrows, [[]])
+
+        # 3. Finite u8 domain -> all 256 values
+        urows, umeta = generate_inputs_with_meta(["u8"], {}, {}, 64, 42, -10, 10)
+        self.assertTrue(umeta["exhaustive"])
+        self.assertEqual(len(urows), 256)
+        self.assertEqual({r[0] for r in urows}, set(range(256)))
+
+        # 4. Non-finite domain with IR constant -> >= 64 distinct cases including c-1, c, c+1 sizes
+        fake_ir = {
+            "kind": "binary",
+            "left": {"kind": "local", "name": "n"},
+            "right": {"kind": "lit", "ty": "usize", "value": 12},
+        }
+        consts = extract_ir_constants(fake_ir)
+        self.assertEqual(consts, [12])
+
+        brows, bmeta = generate_inputs_with_meta(["&[u8]"], {}, {}, 64, 42, -10, 10, constants=consts)
+        self.assertFalse(bmeta["exhaustive"])
+        self.assertGreaterEqual(len(brows), MIN_NONFINITE_CASES)
+        lens = {len(r[0]) for r in brows}
+        self.assertTrue({11, 12, 13}.issubset(lens), f"expected sizes 11,12,13 in {sorted(lens)}")
+
+        # 5. Seeded random inside structs and enums gives >= 64 distinct cases & is deterministic
+        structs = {
+            "Cfg": {
+                "name": "Cfg",
+                "fields": [
+                    {"name": "count", "ty": "u64", "public": True},
+                    {"name": "flag", "ty": "bool", "public": True},
+                ],
+            },
+        }
+        srows1, smeta1 = generate_inputs_with_meta(["Cfg"], structs, {}, 64, 7, -100, 100, constants=[50])
+        srows2, _ = generate_inputs_with_meta(["Cfg"], structs, {}, 64, 7, -100, 100, constants=[50])
+        self.assertFalse(smeta1["exhaustive"])
+        self.assertGreaterEqual(len(srows1), 64)
+        self.assertEqual(srows1, srows2)
+        counts = {r[0]["fields"]["count"][0] for r in srows1}
+        self.assertTrue({49, 50, 51}.issubset(counts), f"expected 49,50,51 in {sorted(counts)[:15]}")
+
+    def test_escape_rust_str_handles_null_and_control(self) -> None:
+        self.assertEqual(_escape_rust_str("a\0b\n\t\r\"\\"), '"a\\0b\\n\\t\\r\\"\\\\"')
+        self.assertEqual(_escape_rust_str("\x01"), '"\\u{1}"')
+        self.assertNotIn("\\u0000", _escape_rust_str("\0"))
 
 
 @unittest.skipUnless(_docker_ok(), "Docker sandbox unavailable")

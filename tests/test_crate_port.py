@@ -100,12 +100,33 @@ class MultiFileCrateTests(unittest.TestCase):
             {"crate": "c1", "file": "a.rs", "name": "f2", "status": "blocked", "category": "project_loading", "reason": "missing lib"},
             {"crate": "c2", "file": "b.rs", "name": "g1", "status": "blocked", "category": "unsupported_feature", "reason": "generic function"},
             {"crate": "c2", "file": "b.rs", "name": "g2", "status": "verified", "cases_passed": 4},
+            {"crate": "c2", "file": "b.rs", "name": "g3", "status": "tested, limited", "cases_passed": 10},
         ]
         grouped = group_blocked_errors(items)
         self.assertEqual(len(grouped["project_loading"]), 1)
         self.assertEqual(grouped["project_loading"][0]["count"], 2)
         self.assertEqual(len(grouped["unsupported_feature"]), 1)
         self.assertEqual(grouped["unsupported_feature"][0]["count"], 1)
+
+    def test_lost_function_check_detects_dropouts_ignoring_case_labels(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "crate_coverage", Path(__file__).resolve().parents[1] / "scripts" / "crate_coverage.py",
+        )
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        prev = [
+            "c::m::a (4 cases)",
+            "c::m::b (16 cases)",
+        ]
+        curr_ok = [
+            "c::m::a (4 cases, exhaustive)",
+            "c::m::b (64 cases, sampled)",
+            "c::m::c (2 cases, exhaustive)",
+        ]
+        self.assertEqual(mod.find_lost_functions(prev, curr_ok), [])
+        curr_lost = ["c::m::a (4 cases, exhaustive)"]
+        self.assertEqual(mod.find_lost_functions(prev, curr_lost), ["c::m::b"])
 
     def test_private_tuple_struct_uses_public_passthrough_ctor(self):
         ir_structs = {

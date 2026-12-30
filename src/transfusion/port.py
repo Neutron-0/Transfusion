@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import product
 import json
+import math
 import os
 from pathlib import Path
+import random
 import re
 import shutil
 import subprocess
@@ -33,6 +36,75 @@ DEFAULT_SANDBOX_IMAGE = os.environ.get("TRANSFUSION_SANDBOX_IMAGE") or "tf-sandb
 class PortCase:
     args: list[Any]
     expected: Any
+
+
+def _parse_rust_debug_str(raw: str) -> str:
+    """Decode a Rust Debug-formatted string literal (handles \\0, \\', \\xHH, \\u{...})."""
+    s = raw.strip()
+    if len(s) < 2 or s[0] != '"' or s[-1] != '"':
+        return json.loads(s)
+    out: list[str] = []
+    i = 1
+    end = len(s) - 1
+    while i < end:
+        ch = s[i]
+        if ch != "\\":
+            out.append(ch)
+            i += 1
+            continue
+        i += 1
+        if i >= end:
+            raise Problem(f"truncated escape in Rust debug string: {raw!r}")
+        esc = s[i]
+        if esc == "n":
+            out.append("\n")
+        elif esc == "r":
+            out.append("\r")
+        elif esc == "t":
+            out.append("\t")
+        elif esc == "\\":
+            out.append("\\")
+        elif esc == '"':
+            out.append('"')
+        elif esc == "'":
+            out.append("'")
+        elif esc == "0":
+            out.append("\0")
+        elif esc == "x" and i + 2 < end:
+            out.append(chr(int(s[i + 1:i + 3], 16)))
+            i += 2
+        elif esc == "u" and i + 1 < end and s[i + 1] == "{":
+            close = s.index("}", i + 2)
+            out.append(chr(int(s[i + 2:close], 16)))
+            i = close
+        else:
+            out.append(esc)
+        i += 1
+    return "".join(out)
+
+
+def _escape_rust_str(s: str) -> str:
+    """Format a Python string as a valid Rust/Blood string literal (using \\0 and \\u{...})."""
+    out = ['"']
+    for ch in s:
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == '"':
+            out.append('\\"')
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ch == "\t":
+            out.append("\\t")
+        elif ch == "\0":
+            out.append("\\0")
+        elif ord(ch) < 0x20 or ord(ch) == 0x7F:
+            out.append(f"\\u{{{ord(ch):x}}}")
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
 
 
 def _blood_literal(value: Any, kind: str) -> str:
@@ -89,7 +161,7 @@ def _blood_literal(value: Any, kind: str) -> str:
     if kind == "f64":
         return f"{float(value)}f64"
     if kind in ("str", "String"):
-        return json.dumps(str(value), ensure_ascii=False)
+        return _escape_rust_str(str(value))
     if kind == "&[u8]":
         items = ", ".join(f"{int(b)}u8" for b in value)
         return f"[{items}]"
@@ -226,9 +298,9 @@ def _rust_literal(value: Any, kind: str) -> str:
     if kind == "f64":
         return f"{float(value)}_f64"
     if kind == "str":
-        return json.dumps(str(value), ensure_ascii=False)
+        return _escape_rust_str(str(value))
     if kind == "String":
-        return f"String::from({json.dumps(str(value), ensure_ascii=False)})"
+        return f"String::from({_escape_rust_str(str(value))})"
     if kind == "&[u8]":
         items = ", ".join(f"{int(b)}_u8" for b in value)
         return f"&[{items}]"
@@ -326,20 +398,86 @@ def _format_blood_call(
     return f"{symbol}({', '.join(args_lits)})"
 
 
-def _generate_inputs_for_ir(
+MIN_NONFINITE_CASES = 64
+MAX_EXHAUSTIVE_CASES = 256
+_MAX_SIZE_FROM_CONST = 256
+_SAFE_INT = 2**53 - 1
+_INT_BOUNDS: dict[str, tuple[int, int]] = {
+    "i8": (-128, 127),
+    "u8": (0, 255),
+    "i16": (-32768, 32767),
+    "u16": (0, 65535),
+    "i32": (-2**31, 2**31 - 1),
+    "u32": (0, 2**32 - 1),
+    "i64": (-_SAFE_INT, _SAFE_INT),
+    "u64": (0, _SAFE_INT),
+    "isize": (-_SAFE_INT, _SAFE_INT),
+    "usize": (0, _SAFE_INT),
+}
+
+
+def extract_ir_constants(ir_or_node: Any) -> list[int]:
+    """Extract integer literal constants from a rustc_ir dict or AST node."""
+    found: set[int] = set()
+
+    def _walk(node: Any) -> None:
+        if isinstance(node, list):
+            for x in node:
+                _walk(x)
+            return
+        if not isinstance(node, dict):
+            return
+        if node.get("kind") == "lit" and node.get("ty") in _INT_BOUNDS:
+            raw = node.get("value")
+            try:
+                if isinstance(raw, bool):
+                    return
+                found.add(int(raw))
+            except (TypeError, ValueError):
+                pass
+            return
+        for v in node.values():
+            if isinstance(v, (dict, list)):
+                _walk(v)
+
+    _walk(ir_or_node)
+    return sorted(found)
+
+
+def _row_key(row: list[Any]) -> str:
+    return json.dumps(row, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
+def _dedupe_vals(vals: list[Any]) -> list[Any]:
+    seen: set[str] = set()
+    out: list[Any] = []
+    for v in vals:
+        k = json.dumps(v, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        if k not in seen:
+            seen.add(k)
+            out.append(v)
+    return out
+
+
+def generate_inputs_with_meta(
     param_types: list[str],
     structs: dict[str, Any],
     enums: dict[str, Any],
-    count: int,
-    seed: int,
-    low: int,
-    high: int,
-) -> list[list[Any]]:
-    """Generate deterministic test inputs from resolved rustc_driver parameter types."""
-    scalar_types = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "usize", "isize", "f64", "bool"}
-    if all(t in scalar_types for t in param_types):
-        batch, = generate_cases({"fn": {"params": param_types}}, count, seed, low, high)
-        return batch["inputs"]
+    count: int = MIN_NONFINITE_CASES,
+    seed: int = 42,
+    low: int = -1000,
+    high: int = 1000,
+    constants: list[int] | None = None,
+) -> tuple[list[list[Any]], dict[str, Any]]:
+    """Generate deterministic test inputs with domain metadata (exhaustive vs sampled/limited)."""
+    consts = sorted(set(constants or []))
+    size_consts = sorted({
+        s
+        for c in consts
+        if 0 <= c <= _MAX_SIZE_FROM_CONST
+        for s in (c - 1, c, c + 1)
+        if 0 <= s <= _MAX_SIZE_FROM_CONST
+    })
 
     def _resolve_known(ty: str, table: dict[str, Any]) -> str | None:
         if ty in table:
@@ -350,66 +488,206 @@ def _generate_inputs_for_ir(
                 return short
         return None
 
-    def _pool(ty: str, depth: int = 0) -> list[Any]:
+    def _finite_domain(ty: str, depth: int = 0) -> list[Any] | None:
+        """Return every value in ty if it is finite and <= MAX_EXHAUSTIVE_CASES, else None."""
+        if depth > 4:
+            return None
+        if ty == "()":
+            return [None]
+        if ty == "bool":
+            return [False, True]
+        if ty in ("u8", "i8"):
+            lo, hi = _INT_BOUNDS[ty]
+            return list(range(lo, hi + 1))
+        opt_inner = parse_option_type(ty)
+        if opt_inner is not None:
+            inner = _finite_domain(opt_inner, depth + 1)
+            if inner is None or 1 + len(inner) > MAX_EXHAUSTIVE_CASES:
+                return None
+            return [{"__option__": "None"}] + [{"__option__": "Some", "value": x, "ty": opt_inner} for x in inner]
+        res_pair = parse_result_type(ty)
+        if res_pair is not None:
+            ok_ty, err_ty = res_pair
+            ok_d = _finite_domain(ok_ty, depth + 1)
+            err_d = _finite_domain(err_ty, depth + 1)
+            if ok_d is None or err_d is None or len(ok_d) + len(err_d) > MAX_EXHAUSTIVE_CASES:
+                return None
+            return (
+                [{"__result__": "Ok", "value": x, "ty": ok_ty} for x in ok_d]
+                + [{"__result__": "Err", "value": x, "ty": err_ty} for x in err_d]
+            )
+        ekey = _resolve_known(ty, enums)
+        if ekey is not None:
+            e = enums[ekey]
+            variants = e.get("variants", [])
+            if not variants:
+                return None
+            out: list[Any] = []
+            for v in variants:
+                vkind = v.get("kind", "unit")
+                vfields = v.get("fields", [])
+                if not vfields:
+                    out.append({"__enum__": ekey, "variant": v["name"]})
+                else:
+                    f_doms: list[list[Any]] = []
+                    for f in vfields:
+                        fd = _finite_domain(f["ty"], depth + 1)
+                        if fd is None:
+                            return None
+                        f_doms.append(fd)
+                    if math.prod(len(d) for d in f_doms) + len(out) > MAX_EXHAUSTIVE_CASES:
+                        return None
+                    for combo in product(*f_doms):
+                        if vkind == "tuple":
+                            out.append({
+                                "__enum__": ekey,
+                                "variant": v["name"],
+                                "fields": [(val, f["ty"]) for val, f in zip(combo, vfields)],
+                            })
+                        elif vkind == "struct":
+                            out.append({
+                                "__enum__": ekey,
+                                "variant": v["name"],
+                                "named_fields": {
+                                    f["name"]: (val, f["ty"]) for val, f in zip(combo, vfields)
+                                },
+                            })
+                        else:
+                            return None
+            return out if len(out) <= MAX_EXHAUSTIVE_CASES else None
+        skey = _resolve_known(ty, structs)
+        if skey is not None:
+            s = structs[skey]
+            fields = s.get("fields", [])
+            if not fields:
+                return None
+            f_doms = []
+            for f in fields:
+                fd = _finite_domain(f["ty"], depth + 1)
+                if fd is None:
+                    return None
+                f_doms.append(fd)
+            if math.prod(len(d) for d in f_doms) > MAX_EXHAUSTIVE_CASES:
+                return None
+            return [
+                {"__struct__": skey, "fields": {f["name"]: (val, f["ty"]) for val, f in zip(combo, fields)}}
+                for combo in product(*f_doms)
+            ]
+        return None
+
+    # 1. Exhaustive enumeration for small finite domains.
+    if not param_types:
+        return [[]], {"exhaustive": True, "target": 1, "domain_size": 1}
+
+    finite_doms = [_finite_domain(t) for t in param_types]
+    if all(d is not None for d in finite_doms):
+        total_size = math.prod(len(d) for d in finite_doms if d is not None)
+        if total_size <= MAX_EXHAUSTIVE_CASES:
+            rows = [list(combo) for combo in product(*(d for d in finite_doms if d is not None))]
+            return rows, {"exhaustive": True, "target": total_size, "domain_size": total_size}
+
+    # 2. Non-finite (or large finite) domain: boundaries + constant±1 sizes + seeded random.
+    target = max(count, MIN_NONFINITE_CASES)
+    rng = random.Random(f"tf-ir:{seed}:{','.join(param_types)}")
+
+    def _boundaries(ty: str, depth: int = 0) -> list[Any]:
         if depth > 3:
             raise Problem(f"recursive type depth exceeded for case generation: {ty}")
         if ty == "bool":
             return [False, True]
-        if ty in ("u8", "u16", "u32", "u64", "usize"):
-            return [0, 1, 2, 7, 100]
-        if ty in ("i8", "i16", "i32", "i64", "isize"):
-            return [-10, -1, 0, 1, 42]
+        if ty in _INT_BOUNDS:
+            lo, hi = _INT_BOUNDS[ty]
+            eff_lo = max(lo, low)
+            eff_hi = min(hi, high)
+            if eff_lo > eff_hi:
+                eff_lo, eff_hi = lo, hi
+            base = [
+                0, 1, -1, 2, -2, 7, -10, 15, 16, 31, 32, 42, 63, 64,
+                100, -100, 127, -127, 128, -128, 255, 256,
+                eff_lo, eff_lo + 1, eff_hi - 1, eff_hi,
+            ]
+            near_c = [v for c in consts for v in (c - 1, c, c + 1)]
+            return _dedupe_vals([v for v in (base + near_c) if eff_lo <= v <= eff_hi])
         if ty == "f64":
-            return [-1.5, 0.0, 1.0, 3.25]
+            base = [-1.5, -1.0, -0.5, -0.0, 0.0, 0.5, 1.0, 3.25, float(low), float(high)]
+            near_c = [float(v) for c in consts for v in (c - 1, c, c + 1)]
+            return _dedupe_vals(base + near_c)
         if ty in ("str", "String", "&str", "std::string::String", "alloc::string::String"):
-            return ["", "a", "hello", "café", "🦀"]
+            base = ["", "a", "ab", "hello", "café", "🦀", "\0", "a\0b", " \t\n", "x" * 31, "x" * 32, "x" * 33]
+            near_s = ["x" * s for s in size_consts]
+            return _dedupe_vals(base + near_s)
         if ty == "&[u8]":
-            return [[], [0], [65, 65, 65], [65, 66, 67], [65, 0, 67], [255, 0, 128], [1, 2, 3, 4, 5]]
+            base = [[], [0], [1], [65], [65, 65], [65, 65, 65], [65, 66, 67], [65, 0, 67], [255, 0, 128], [1, 2, 3, 4, 5]]
+            near_s: list[list[int]] = []
+            for s in size_consts:
+                if s <= 128:
+                    near_s.append([65] * s)
+                    if s > 0:
+                        near_s.append([65] * (s - 1) + [0])
+            return _dedupe_vals(base + near_s)
         fm = re.fullmatch(r"\[(i8|u8|i16|u16|i32|u32|i64|u64); (\d+)\]", ty)
         if fm and int(fm.group(2)) <= 64:
-            n = int(fm.group(2))
-            return [[0] * n, [1] * n, [i % 127 for i in range(n)]]
+            elem_ty, n = fm.group(1), int(fm.group(2))
+            elo, ehi = _INT_BOUNDS[elem_ty]
+            base = [
+                [0] * n,
+                [1] * n,
+                [i % min(127, ehi) for i in range(n)],
+                [ehi] * n if elem_ty == "u8" else [max(elo, -1)] * n,
+                [(ehi if i % 2 == 0 else elo) for i in range(n)] if n > 0 else [],
+            ]
+            return _dedupe_vals(base)
         opt_inner = parse_option_type(ty)
         if opt_inner is not None:
-            ep = _pool(opt_inner, depth + 1)
-            return [{"__option__": "None"}] + [{"__option__": "Some", "value": x, "ty": opt_inner} for x in ep[:3]]
+            ep = _boundaries(opt_inner, depth + 1)
+            return [{"__option__": "None"}] + [{"__option__": "Some", "value": x, "ty": opt_inner} for x in ep[:6]]
         res_pair = parse_result_type(ty)
         if res_pair is not None:
             ok_ty, err_ty = res_pair
-            okp = _pool(ok_ty, depth + 1)
-            errp = _pool(err_ty, depth + 1)
+            okp = _boundaries(ok_ty, depth + 1)
+            errp = _boundaries(err_ty, depth + 1)
             return (
-                [{"__result__": "Ok", "value": x, "ty": ok_ty} for x in okp[:2]]
-                + [{"__result__": "Err", "value": x, "ty": err_ty} for x in errp[:2]]
+                [{"__result__": "Ok", "value": x, "ty": ok_ty} for x in okp[:4]]
+                + [{"__result__": "Err", "value": x, "ty": err_ty} for x in errp[:4]]
             )
         vec_inner = parse_vec_type(ty)
         if vec_inner is not None:
-            ep = _pool(vec_inner, depth + 1)
-            return [[], [ep[0]], [ep[0], ep[0]], [ep[i % len(ep)] for i in range(5)]]
+            ep = _boundaries(vec_inner, depth + 1)
+            base = [[], [ep[0]], [ep[0], ep[0]], [ep[i % len(ep)] for i in range(5)]]
+            for s in size_consts:
+                if s <= 64:
+                    base.append([ep[i % len(ep)] for i in range(s)])
+            return _dedupe_vals(base)
         slice_inner = parse_slice_type(ty)
         if slice_inner is not None:
-            ep = _pool(slice_inner, depth + 1)
-            return [[], [ep[0]], [ep[0], ep[0]], [ep[i % len(ep)] for i in range(5)]]
+            ep = _boundaries(slice_inner, depth + 1)
+            base = [[], [ep[0]], [ep[0], ep[0]], [ep[i % len(ep)] for i in range(5)]]
+            for s in size_consts:
+                if s <= 64:
+                    base.append([ep[i % len(ep)] for i in range(s)])
+            return _dedupe_vals(base)
         map_pair = parse_map_type(ty)
         if map_pair is not None:
             k_ty, v_ty = map_pair
-            kp = _pool(k_ty, depth + 1)
-            vp = _pool(v_ty, depth + 1)
-            return [
+            kp = _boundaries(k_ty, depth + 1)
+            vp = _boundaries(v_ty, depth + 1)
+            base = [
                 {"__map__": [], "kty": k_ty, "vty": v_ty},
                 {"__map__": [(kp[0], vp[0])], "kty": k_ty, "vty": v_ty},
                 {"__map__": [(kp[0], vp[0]), (kp[0], vp[1 % len(vp)])], "kty": k_ty, "vty": v_ty},
-                {"__map__": [(kp[i], vp[i % len(vp)]) for i in range(min(4, len(kp)))], "kty": k_ty, "vty": v_ty},
+                {"__map__": [(kp[i % len(kp)], vp[i % len(vp)]) for i in range(min(4, len(kp)))], "kty": k_ty, "vty": v_ty},
             ]
+            return _dedupe_vals(base)
         set_inner = parse_set_type(ty)
         if set_inner is not None:
-            ep = _pool(set_inner, depth + 1)
-            return [
+            ep = _boundaries(set_inner, depth + 1)
+            base = [
                 {"__set__": [], "ty": set_inner},
                 {"__set__": [ep[0]], "ty": set_inner},
                 {"__set__": [ep[0], ep[0]], "ty": set_inner},
                 {"__set__": ep[:min(4, len(ep))], "ty": set_inner},
             ]
+            return _dedupe_vals(base)
         if ty == "()":
             return [None]
         ekey = _resolve_known(ty, enums)
@@ -424,16 +702,18 @@ def _generate_inputs_for_ir(
                     if not vfields:
                         out.append({"__enum__": ekey, "variant": v["name"]})
                     elif vkind == "tuple":
-                        f_pools = [_pool(f["ty"], depth + 1)[:4] for f in vfields]
-                        for idx in range(min(4, max(len(p) for p in f_pools))):
+                        f_pools = [_boundaries(f["ty"], depth + 1) for f in vfields]
+                        limit = min(8, max(len(p) for p in f_pools))
+                        for idx in range(limit):
                             out.append({
                                 "__enum__": ekey,
                                 "variant": v["name"],
                                 "fields": [(p[idx % len(p)], f["ty"]) for f, p in zip(vfields, f_pools)],
                             })
                     elif vkind == "struct":
-                        f_pools = [_pool(f["ty"], depth + 1)[:4] for f in vfields]
-                        for idx in range(min(4, max(len(p) for p in f_pools))):
+                        f_pools = [_boundaries(f["ty"], depth + 1) for f in vfields]
+                        limit = min(8, max(len(p) for p in f_pools))
+                        for idx in range(limit):
                             out.append({
                                 "__enum__": ekey,
                                 "variant": v["name"],
@@ -442,27 +722,160 @@ def _generate_inputs_for_ir(
                                 },
                             })
                 if out:
-                    return out
+                    return _dedupe_vals(out)
         skey = _resolve_known(ty, structs)
         if skey is not None:
             s = structs[skey]
             fields = s.get("fields", [])
             if fields:
-                f_pools = [_pool(f["ty"], depth + 1)[:4] for f in fields]
+                f_pools = [_boundaries(f["ty"], depth + 1) for f in fields]
+                limit = min(12, max(len(p) for p in f_pools))
                 out = []
-                for idx in range(min(6, max(len(p) for p in f_pools))):
+                for idx in range(limit):
                     fmap = {f["name"]: (p[idx % len(p)], f["ty"]) for f, p in zip(fields, f_pools)}
                     out.append({"__struct__": skey, "fields": fmap})
-                return out
+                return _dedupe_vals(out)
         raise Problem(f"unsupported parameter type for automatic case generation: {ty}")
 
-    pools = [_pool(t) for t in param_types]
-    if not pools:
-        return [[]]
-    max_len = max(len(p) for p in pools)
+    def _rand_len(cap: int = 32) -> int:
+        if size_consts and rng.random() < 0.35:
+            c = rng.choice(size_consts)
+            if c <= cap:
+                return c
+        r = rng.random()
+        if r < 0.1:
+            return 0
+        if r < 0.6:
+            return rng.randint(1, min(8, cap))
+        return rng.randint(1, cap)
+
+    def _random_val(ty: str, depth: int = 0) -> Any:
+        if depth > 3:
+            raise Problem(f"recursive type depth exceeded for case generation: {ty}")
+        if ty == "()":
+            return None
+        if ty == "bool":
+            return rng.choice((False, True))
+        if ty in _INT_BOUNDS:
+            lo, hi = _INT_BOUNDS[ty]
+            eff_lo = max(lo, low)
+            eff_hi = min(hi, high)
+            if eff_lo > eff_hi:
+                eff_lo, eff_hi = lo, hi
+            if consts and rng.random() < 0.25:
+                c = rng.choice(consts)
+                cand = c + rng.randint(-2, 2)
+                if eff_lo <= cand <= eff_hi:
+                    return cand
+            return rng.randint(eff_lo, eff_hi)
+        if ty == "f64":
+            return rng.uniform(float(low), float(high))
+        if ty in ("str", "String", "&str", "std::string::String", "alloc::string::String"):
+            alphabet = "aAbBcC0123456789 _-\t\n\0é文🦀"
+            return "".join(rng.choices(alphabet, k=_rand_len(48)))
+        if ty == "&[u8]":
+            n = _rand_len(64)
+            return [rng.randint(0, 255) for _ in range(n)]
+        fm = re.fullmatch(r"\[(i8|u8|i16|u16|i32|u32|i64|u64); (\d+)\]", ty)
+        if fm and int(fm.group(2)) <= 64:
+            elem_ty, n = fm.group(1), int(fm.group(2))
+            elo, ehi = _INT_BOUNDS[elem_ty]
+            return [rng.randint(elo, ehi) for _ in range(n)]
+        opt_inner = parse_option_type(ty)
+        if opt_inner is not None:
+            if rng.random() < 0.25:
+                return {"__option__": "None"}
+            return {"__option__": "Some", "value": _random_val(opt_inner, depth + 1), "ty": opt_inner}
+        res_pair = parse_result_type(ty)
+        if res_pair is not None:
+            ok_ty, err_ty = res_pair
+            if rng.random() < 0.5:
+                return {"__result__": "Ok", "value": _random_val(ok_ty, depth + 1), "ty": ok_ty}
+            return {"__result__": "Err", "value": _random_val(err_ty, depth + 1), "ty": err_ty}
+        vec_inner = parse_vec_type(ty)
+        if vec_inner is not None:
+            return [_random_val(vec_inner, depth + 1) for _ in range(_rand_len(24))]
+        slice_inner = parse_slice_type(ty)
+        if slice_inner is not None:
+            return [_random_val(slice_inner, depth + 1) for _ in range(_rand_len(24))]
+        map_pair = parse_map_type(ty)
+        if map_pair is not None:
+            k_ty, v_ty = map_pair
+            entries = [(_random_val(k_ty, depth + 1), _random_val(v_ty, depth + 1)) for _ in range(_rand_len(8))]
+            return {"__map__": entries, "kty": k_ty, "vty": v_ty}
+        set_inner = parse_set_type(ty)
+        if set_inner is not None:
+            entries = [_random_val(set_inner, depth + 1) for _ in range(_rand_len(8))]
+            return {"__set__": entries, "ty": set_inner}
+        ekey = _resolve_known(ty, enums)
+        if ekey is not None:
+            e = enums[ekey]
+            variants = e.get("variants", [])
+            if variants:
+                v = rng.choice(variants)
+                vkind = v.get("kind", "unit")
+                vfields = v.get("fields", [])
+                if not vfields:
+                    return {"__enum__": ekey, "variant": v["name"]}
+                if vkind == "tuple":
+                    return {
+                        "__enum__": ekey,
+                        "variant": v["name"],
+                        "fields": [(_random_val(f["ty"], depth + 1), f["ty"]) for f in vfields],
+                    }
+                if vkind == "struct":
+                    return {
+                        "__enum__": ekey,
+                        "variant": v["name"],
+                        "named_fields": {
+                            f["name"]: (_random_val(f["ty"], depth + 1), f["ty"]) for f in vfields
+                        },
+                    }
+        skey = _resolve_known(ty, structs)
+        if skey is not None:
+            s = structs[skey]
+            fields = s.get("fields", [])
+            if fields:
+                return {
+                    "__struct__": skey,
+                    "fields": {f["name"]: (_random_val(f["ty"], depth + 1), f["ty"]) for f in fields},
+                }
+        raise Problem(f"unsupported parameter type for automatic case generation: {ty}")
+
+    pools = [_boundaries(t) for t in param_types]
     rows: list[list[Any]] = []
-    for i in range(max_len):
-        rows.append([p[i % len(p)] for p in pools])
+    seen: set[str] = set()
+
+    def _add(row: list[Any]) -> None:
+        k = _row_key(row)
+        if k not in seen:
+            seen.add(k)
+            rows.append(row)
+
+    max_pool = max(len(p) for p in pools)
+    for i in range(max_pool):
+        _add([p[i % len(p)] for p in pools])
+
+    max_attempts = max(target * 20, 500)
+    attempts = 0
+    while len(rows) < target and attempts < max_attempts:
+        attempts += 1
+        _add([_random_val(t) for t in param_types])
+
+    return rows, {"exhaustive": False, "target": target, "domain_size": None}
+
+
+def _generate_inputs_for_ir(
+    param_types: list[str],
+    structs: dict[str, Any],
+    enums: dict[str, Any],
+    count: int,
+    seed: int,
+    low: int,
+    high: int,
+) -> list[list[Any]]:
+    """Generate deterministic test inputs from resolved rustc_driver parameter types."""
+    rows, _ = generate_inputs_with_meta(param_types, structs, enums, count, seed, low, high)
     return rows
 
 
@@ -522,7 +935,7 @@ def record_rust_cases(
                 elif opt_inner == "f64":
                     ival = float(inner_s)
                 elif opt_inner in ("str", "String"):
-                    ival = json.loads(inner_s)
+                    ival = _parse_rust_debug_str(inner_s)
                 elif opt_inner == "()":
                     ival = None
                 else:
@@ -535,7 +948,7 @@ def record_rust_cases(
         elif result_type == "f64":
             val = float(s)
         elif result_type in ("str", "String"):
-            val = json.loads(s)
+            val = _parse_rust_debug_str(s)
         elif result_type == "()":
             val = None
         else:
@@ -718,16 +1131,22 @@ def _verify_blood_package(
                 return f"(match {expr} {{ {ename}.{vname} => true, _ => false, }})"
             return f"({expr} == {_blood_literal(expected, ty)})"
 
-        assertions = []
-        for idx, case in enumerate(cases):
-            call_lits = [_blood_literal(v, t) for v, t in zip(case.args, param_types)]
-            call = _format_blood_call(symbol, call_lits, case.args, moved_params=moved_params)
-            if result_type == "()":
-                assertions.append(f"    {call}")
-            else:
-                assertions.extend(_emit_blood_asserts(call, case.expected, result_type))
+        chunk_size = 16
+        test_blocks: list[str] = []
+        for ci in range(0, len(cases), chunk_size):
+            chunk = cases[ci:ci + chunk_size]
+            assertions: list[str] = []
+            for case in chunk:
+                call_lits = [_blood_literal(v, t) for v, t in zip(case.args, param_types)]
+                call = _format_blood_call(symbol, call_lits, case.args, moved_params=moved_params)
+                if result_type == "()":
+                    assertions.append(f"    {call}")
+                else:
+                    assertions.extend(_emit_blood_asserts(call, case.expected, result_type))
+            tname = "rust_oracle_cases" if len(cases) <= chunk_size else f"rust_oracle_cases_{ci // chunk_size}"
+            test_blocks.append(f'test "{tname}" {{\n' + "\n".join(assertions) + "\n}")
 
-        test_code = base_code + '\n\ntest "rust_oracle_cases" {\n' + "\n".join(assertions) + "\n}\n"
+        test_code = base_code + "\n\n" + "\n\n".join(test_blocks) + "\n"
         target_file.write_text(test_code, encoding="utf-8")
         proc = _run_in_sandbox(work, "blood check && blood test", image=image)
         if proc.returncode != 0:

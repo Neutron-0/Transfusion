@@ -229,7 +229,7 @@ Totals are counted by `rustc_parse` AST analysis (`scripts/crate_coverage.py`), 
 | `Spine` | `92efabd` | `33 / 2301` |
 | `Dex (src-tauri)` | `81d3ed9` | `0 / 1425` |
 
-*(Numbers from [docs/reports/round10.json](docs/reports/round10.json): `rewind` 9/274, `Spine` 33/2301, `Rustrict` 0/1330, `Dex` 0/1425 — **42 verified total**. Fixed the `E0716` temporary-borrow regression that dropped `ObjectId.as_bytes` and `GitOid.as_bytes` in [round9.json](docs/reports/round9.json), and expanded case generation to cover empty, single, duplicate, and many values for collections, structs, and enum variants. See [docs/reports/scope.md](docs/reports/scope.md) and [docs/reports/round5-notes.md](docs/reports/round5-notes.md) for the blocker analysis and audits.)*
+*(Numbers from [docs/reports/round11.json](docs/reports/round11.json): `rewind` 9/274 (7 exhaustive), `Spine` 33/2301 (13 exhaustive), `Rustrict` 0/1330, `Dex` 0/1425 — **42 verified total**, **20 exhaustive**, **0 limited**. Non-finite domains now generate ≥64 cases with boundary values, constant±1 sizes, and seeded random inputs including inside structs/enums; finite domains are tested exhaustively; and `scripts/crate_coverage.py` enforces a lost-function check against the prior report. See [docs/reports/scope.md](docs/reports/scope.md) and [docs/reports/round5-notes.md](docs/reports/round5-notes.md) for the blocker analysis and audits.)*
 
 ### Rust vs. Blood `0.0.25` Microbenchmarks (`--network=none`, `2 × 20` runs)
 

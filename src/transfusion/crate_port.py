@@ -15,12 +15,16 @@ from typing import Any
 from .core import Problem, atomic, mkdir
 from .port import (
     DEFAULT_SANDBOX_IMAGE,
+    MIN_NONFINITE_CASES,
     PortCase,
     _blood_literal,
+    _escape_rust_str,
     _format_blood_call,
-    _generate_inputs_for_ir,
+    _parse_rust_debug_str,
     _rust_literal,
     _verify_blood_package,
+    extract_ir_constants,
+    generate_inputs_with_meta,
 )
 from .rust_ir import (
     RUSTC_IR_RS,
@@ -427,9 +431,9 @@ def _crate_rust_literal(
         )
         return f"{{ let mut __s = std::collections::HashSet::new(); {inserts} __s }}"
     if kind in ("std::string::String", "alloc::string::String"):
-        return f"String::from({json.dumps(str(value), ensure_ascii=False)})"
+        return f"String::from({_escape_rust_str(str(value))})"
     if kind == "&str":
-        return json.dumps(str(value), ensure_ascii=False)
+        return _escape_rust_str(str(value))
     return _rust_literal(value, kind)
 
 
@@ -606,7 +610,9 @@ def _record_crate_oracle_cases(
             return raw[pos].strip() == "true", pos + 1
         if ty == "f64":
             return float(raw[pos].strip()), pos + 1
-        if ty in ("str", "String", "std::string::String", "alloc::string::String") or _is_fixed_array(ty) is not None:
+        if ty in ("str", "String", "std::string::String", "alloc::string::String"):
+            return _parse_rust_debug_str(raw[pos].strip()), pos + 1
+        if _is_fixed_array(ty) is not None:
             return json.loads(raw[pos].strip()), pos + 1
         if ty in scalar_field_types:
             return int(raw[pos].strip()), pos + 1
@@ -1141,8 +1147,11 @@ def evaluate_cargo_root(
                 atomic(pkg_dir / "package.blood", b'Package {\n    name: "port"\n    version: "0.1.0"\n}\n')
                 atomic(pkg_dir / "port.blood", sub_low["blood_code"].encode("utf-8"))
                 try:
-                    inputs = _generate_inputs_for_ir(
-                        sub_entry["params"], ir_structs, ir_enums, 16, 42, -100, 100,
+                    ir_consts = extract_ir_constants(sub_ir)
+                    inputs, case_meta = generate_inputs_with_meta(
+                        sub_entry["params"], ir_structs, ir_enums,
+                        MIN_NONFINITE_CASES, 42, -100, 100,
+                        constants=ir_consts,
                     )
                     fn_oracle_path = tkey if is_method else sub_entry.get("path", tkey)
                     oracle_params = sub_entry.get("orig_params") or sub_entry["params"]
@@ -1155,13 +1164,35 @@ def evaluate_cargo_root(
                         pkg_dir, sub_entry["symbol"], sub_entry["params"], sub_entry["result"], recorded, image=image,
                     )
                     if ok_blood:
-                        items.append({
-                            "crate": crate_label,
-                            "file": cname,
-                            "name": tkey,
-                            "status": "verified",
-                            "cases_passed": len(recorded),
-                        })
+                        is_exhaustive = bool(case_meta.get("exhaustive"))
+                        if is_exhaustive:
+                            items.append({
+                                "crate": crate_label,
+                                "file": cname,
+                                "name": tkey,
+                                "status": "verified",
+                                "coverage_kind": "exhaustive",
+                                "cases_passed": len(recorded),
+                            })
+                        elif len(recorded) >= MIN_NONFINITE_CASES:
+                            items.append({
+                                "crate": crate_label,
+                                "file": cname,
+                                "name": tkey,
+                                "status": "verified",
+                                "coverage_kind": "sampled",
+                                "cases_passed": len(recorded),
+                            })
+                        else:
+                            items.append({
+                                "crate": crate_label,
+                                "file": cname,
+                                "name": tkey,
+                                "status": "tested, limited",
+                                "coverage_kind": "limited",
+                                "cases_passed": len(recorded),
+                                "reason": f"only {len(recorded)} valid cases generated (minimum {MIN_NONFINITE_CASES} required for non-finite domain)",
+                            })
                     else:
                         items.append({
                             "crate": crate_label,
@@ -1195,9 +1226,13 @@ def evaluate_cargo_root(
                     })
 
         verified = sum(1 for it in items if it["status"] == "verified")
+        exhaustive = sum(1 for it in items if it["status"] == "verified" and it.get("coverage_kind") == "exhaustive")
+        limited = sum(1 for it in items if it["status"] == "tested, limited")
         out = {
             "crate": crate_label,
             "verified": verified,
+            "exhaustive": exhaustive,
+            "limited": limited,
             "total": total,
             "test_fns": counts["test_fns"],
             "items": items,
@@ -1213,7 +1248,7 @@ def group_blocked_errors(items: list[dict[str, Any]]) -> dict[str, list[dict[str
     """Group blocked items by category (project_loading vs unsupported_feature) and first real error."""
     buckets: dict[tuple[str, str], list[str]] = defaultdict(list)
     for it in items:
-        if it["status"] == "verified":
+        if it["status"] in ("verified", "tested, limited"):
             continue
         cat = it.get("category", "unsupported_feature")
         reason = it.get("reason") or "unknown error"
