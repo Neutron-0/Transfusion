@@ -137,10 +137,20 @@ def _format_rust_call(function_name: str, args_lits: list[str], param_types: lis
     return f"{function_name}({', '.join(args_lits)})"
 
 
-def _format_blood_call(symbol: str, args_lits: list[str], raw_args: list[Any]) -> str:
+def _format_blood_call(
+    symbol: str,
+    args_lits: list[str],
+    raw_args: list[Any],
+    moved_params: list[bool] | None = None,
+) -> str:
+    if moved_params:
+        args_lits = [
+            (f"move {lit}" if i < len(moved_params) and moved_params[i] else lit)
+            for i, lit in enumerate(args_lits)
+        ]
     if "." in symbol:
         ty_name, meth = symbol.split(".", 1)
-        if raw_args and isinstance(raw_args[0], dict) and ("__enum__" in raw_args[0] or "__struct__" in raw_args[0]):
+        if raw_args and isinstance(raw_args[0], dict) and ("__enum__" in raw_args[0] or "__struct__" in raw_args[0]) and not (moved_params and moved_params[0]):
             return f"({args_lits[0]}).{meth}({', '.join(args_lits[1:])})"
         return f"{ty_name}.{meth}({', '.join(args_lits)})"
     return f"{symbol}({', '.join(args_lits)})"
@@ -273,6 +283,7 @@ def _verify_blood_package(
     cases: list[PortCase],
     *,
     image: str = DEFAULT_SANDBOX_IMAGE,
+    moved_params: list[bool] | None = None,
 ) -> tuple[bool, str]:
     """Run blood check + blood test inside --network=none container."""
     require(cases, "at least one test case is required")
@@ -290,7 +301,7 @@ def _verify_blood_package(
         assertions = []
         for idx, case in enumerate(cases):
             call_lits = [_blood_literal(v, t) for v, t in zip(case.args, param_types)]
-            call = _format_blood_call(symbol, call_lits, case.args)
+            call = _format_blood_call(symbol, call_lits, case.args, moved_params=moved_params)
             if result_type == "()":
                 assertions.append(f"    {call}")
             elif isinstance(case.expected, dict) and "__option__" in case.expected:

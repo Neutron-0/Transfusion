@@ -208,21 +208,212 @@ def _normalize_inner_ty(ty: str) -> str:
     return ty
 
 
-def _check_ty(ty: str, known_types: set[str], *, allow_string: bool = True) -> str:
+def _parse_generic_app(ty: str) -> tuple[str, list[str]] | None:
+    """Return (base_name, [arg1, ...]) for simple generic type applications like Wrap<T>."""
+    lt = ty.find("<")
+    if lt is None or not ty.endswith(">"):
+        return None
+    base = ty[:lt].strip()
+    if not base or not base.replace("::", "").replace("_", "").isalnum():
+        return None
+    inner = ty[lt + 1:-1].strip()
+    if not inner:
+        return None
+    args = _split_top_level_type_args(inner)
+    if not all(args):
+        return None
+    return base, args
+
+
+def _format_type_params(type_params: list[dict[str, Any]]) -> str:
+    if not type_params:
+        return ""
+    parts = []
+    for tp in type_params:
+        bounds = tp.get("bounds") or []
+        if bounds:
+            parts.append(f"{tp['name']}: {' + '.join(bounds)}")
+        else:
+            parts.append(tp["name"])
+    return "<" + ", ".join(parts) + ">"
+
+
+def _mentions_any_type_param(ty: str, tparams: set[str]) -> bool:
+    if not tparams:
+        return False
+    if ty in tparams:
+        return True
+    opt_inner = parse_option_type(ty)
+    if opt_inner is not None:
+        return _mentions_any_type_param(opt_inner, tparams)
+    res_pair = parse_result_type(ty)
+    if res_pair is not None:
+        return _mentions_any_type_param(res_pair[0], tparams) or _mentions_any_type_param(res_pair[1], tparams)
+    gen = _parse_generic_app(ty)
+    if gen is not None:
+        return any(_mentions_any_type_param(a, tparams) for a in gen[1])
+    return False
+
+
+def _pat_bindings(pat: dict[str, Any]) -> set[str]:
+    kind = pat.get("kind")
+    if kind == "bind":
+        return {pat["name"]}
+    out: set[str] = set()
+    for p in pat.get("pats", []):
+        out |= _pat_bindings(p)
+    for f in pat.get("fields", []):
+        out |= _pat_bindings(f.get("pat", {}))
+    return out
+
+
+def _root_local(node: dict[str, Any]) -> str | None:
+    while node.get("kind") in ("field", "addr_of"):
+        if node["kind"] == "addr_of" and node.get("mut"):
+            return None
+        node = node["base"] if node["kind"] == "field" else node["expr"]
+    if node.get("kind") == "local":
+        return "me" if node["name"] == "self" else node["name"]
+    return None
+
+
+def _collect_moved_locals(node: dict[str, Any] | None, *, in_move_pos: bool) -> set[str]:
+    """Conservatively identify local bindings whose value is moved into a return/container/call."""
+    if not isinstance(node, dict):
+        return set()
+    kind = node.get("kind")
+    moved: set[str] = set()
+    if kind == "local":
+        if in_move_pos:
+            moved.add("me" if node["name"] == "self" else node["name"])
+        return moved
+    if kind == "field":
+        if in_move_pos:
+            root = _root_local(node)
+            if root is not None:
+                moved.add(root)
+        moved |= _collect_moved_locals(node.get("base"), in_move_pos=False)
+        return moved
+    if kind == "addr_of":
+        return _collect_moved_locals(node.get("expr"), in_move_pos=in_move_pos)
+    if kind == "if":
+        moved |= _collect_moved_locals(node.get("cond"), in_move_pos=False)
+        moved |= _collect_moved_locals(node.get("then"), in_move_pos=in_move_pos)
+        moved |= _collect_moved_locals(node.get("else"), in_move_pos=in_move_pos)
+        return moved
+    if kind == "return":
+        moved |= _collect_moved_locals(node.get("expr"), in_move_pos=True)
+        return moved
+    if kind == "block":
+        let_deps: list[tuple[str, dict[str, Any]]] = []
+        for st in node.get("stmts", []):
+            if st.get("kind") == "let":
+                init = st.get("init")
+                moved |= _collect_moved_locals(init, in_move_pos=False)
+                if isinstance(init, dict):
+                    let_deps.append((st["name"], init))
+            elif st.get("kind") == "expr_stmt":
+                moved |= _collect_moved_locals(st.get("expr"), in_move_pos=False)
+        moved |= _collect_moved_locals(node.get("tail"), in_move_pos=in_move_pos)
+        changed = True
+        while changed:
+            changed = False
+            for name, init in let_deps:
+                if name in moved:
+                    new_m = _collect_moved_locals(init, in_move_pos=True) - moved
+                    if new_m:
+                        moved |= new_m
+                        changed = True
+        return moved
+    if kind == "struct_lit":
+        for f in node.get("fields", []):
+            moved |= _collect_moved_locals(f.get("expr"), in_move_pos=True)
+        return moved
+    if kind == "call":
+        callee = node.get("callee", {})
+        is_ctor = callee.get("kind") == "ctor" or (
+            callee.get("kind") == "path" and _builtin_opt_res_ctor(callee.get("path", "")) is not None
+        )
+        moved |= _collect_moved_locals(callee, in_move_pos=False)
+        for a in node.get("args", []):
+            moved |= _collect_moved_locals(a, in_move_pos=True if is_ctor or in_move_pos else True)
+        return moved
+    if kind == "match":
+        scrut = node.get("scrut")
+        scrut_moved = False
+        for arm in node.get("arms", []):
+            arm_moved = _collect_moved_locals(arm.get("body"), in_move_pos=in_move_pos)
+            binds = _pat_bindings(arm.get("pat", {}))
+            if binds & arm_moved:
+                scrut_moved = True
+            moved |= (arm_moved - binds)
+        moved |= _collect_moved_locals(scrut, in_move_pos=scrut_moved)
+        return moved
+    if kind == "method_call":
+        meth = node.get("method", "")
+        if meth in ("len", "is_empty", "contains"):
+            moved |= _collect_moved_locals(node.get("recv"), in_move_pos=False)
+            for a in node.get("args", []):
+                moved |= _collect_moved_locals(a, in_move_pos=False)
+        else:
+            moved |= _collect_moved_locals(node.get("recv"), in_move_pos=True)
+            for a in node.get("args", []):
+                moved |= _collect_moved_locals(a, in_move_pos=True)
+        return moved
+    if kind in ("bin",):
+        moved |= _collect_moved_locals(node.get("left"), in_move_pos=False)
+        moved |= _collect_moved_locals(node.get("right"), in_move_pos=False)
+        return moved
+    if kind in ("unary", "cast"):
+        moved |= _collect_moved_locals(node.get("expr"), in_move_pos=False)
+        return moved
+    if kind == "index":
+        moved |= _collect_moved_locals(node.get("base"), in_move_pos=False)
+        moved |= _collect_moved_locals(node.get("idx"), in_move_pos=False)
+        return moved
+    if kind in ("assign", "assign_op"):
+        moved |= _collect_moved_locals(node.get("lhs"), in_move_pos=False)
+        moved |= _collect_moved_locals(node.get("rhs"), in_move_pos=True)
+        return moved
+    if kind == "loop":
+        moved |= _collect_moved_locals(node.get("body"), in_move_pos=False)
+        return moved
+    return moved
+
+
+def _check_ty(
+    ty: str,
+    known_types: set[str],
+    *,
+    allow_string: bool = True,
+    type_params: frozenset[str] | set[str] = frozenset(),
+) -> str:
     if ty in ("String", "std::string::String", "alloc::string::String") and allow_string:
         return "str"
+    if ty in type_params:
+        return ty
     if ty in _SCALARS or ty in known_types or ty == "()" or _is_fixed_array(ty) is not None:
         return ty
     opt_inner = parse_option_type(ty)
     if opt_inner is not None:
-        inner_checked = _check_ty(_normalize_inner_ty(opt_inner), known_types, allow_string=allow_string)
+        inner_checked = _check_ty(_normalize_inner_ty(opt_inner), known_types, allow_string=allow_string, type_params=type_params)
         return f"Option<{inner_checked}>"
     res_pair = parse_result_type(ty)
     if res_pair is not None:
         ok_ty, err_ty = res_pair
-        ok_checked = _check_ty(_normalize_inner_ty(ok_ty), known_types, allow_string=allow_string)
-        err_checked = _check_ty(_normalize_inner_ty(err_ty), known_types, allow_string=allow_string)
+        ok_checked = _check_ty(_normalize_inner_ty(ok_ty), known_types, allow_string=allow_string, type_params=type_params)
+        err_checked = _check_ty(_normalize_inner_ty(err_ty), known_types, allow_string=allow_string, type_params=type_params)
         return f"Result<{ok_checked}, {err_checked}>"
+    gen = _parse_generic_app(ty)
+    if gen is not None:
+        base, args = gen
+        short_base = base.split("::")[-1]
+        if short_base in known_types:
+            checked_args = [
+                _check_ty(_normalize_inner_ty(a), known_types, allow_string=allow_string, type_params=type_params)
+                for a in args
+            ]
+            return f"{short_base}<{', '.join(checked_args)}>"
     raise Problem(f"unsupported Rust type {ty}")
 
 
@@ -321,12 +512,14 @@ def _lower_expr(
     known_enums: dict[str, dict[str, Any]],
     fn_map: dict[str, str],
     allow_enums: bool,
+    type_params: frozenset[str] | set[str] = frozenset(),
+    moved_fn_params: dict[str, list[bool]] | None = None,
 ) -> str:
     kind = node["kind"]
     if kind == "unsupported":
         raise Problem(node.get("reason", "unsupported Rust expression"))
     if kind == "lit":
-        ty = _check_ty(node["ty"], known_types)
+        ty = _check_ty(node["ty"], known_types, type_params=type_params)
         val = node["value"]
         if ty in _INT_TYPES:
             return f"{val}{ty}"
@@ -367,55 +560,55 @@ def _lower_expr(
         op = node["op"]
         if op not in ("-", "!"):
             raise Problem(f"unsupported unary op {op}")
-        inner = _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums)
+        inner = _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         return f"({op}{inner})"
     if kind == "bin":
         op = node["op"]
         if op not in _BIN_OPS:
             raise Problem(f"unsupported binary op {op}")
-        left = _lower_expr(node["left"], known_types, known_enums, fn_map, allow_enums)
-        right = _lower_expr(node["right"], known_types, known_enums, fn_map, allow_enums)
+        left = _lower_expr(node["left"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        right = _lower_expr(node["right"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         if op in ("<<", ">>") and node["ty"] in _INT_TYPES and node["right"].get("ty") != node["ty"]:
             right = f"({right}).to_{node['ty']}()"
         return f"({left} {op} {right})"
     if kind == "if":
-        cond = _lower_expr(node["cond"], known_types, known_enums, fn_map, allow_enums)
-        then_s = _lower_expr(node["then"], known_types, known_enums, fn_map, allow_enums)
+        cond = _lower_expr(node["cond"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        then_s = _lower_expr(node["then"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         if node["else"] is None:
             return f"if {cond} {{ {then_s} }}"
-        else_s = _lower_expr(node["else"], known_types, known_enums, fn_map, allow_enums)
+        else_s = _lower_expr(node["else"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         return f"if {cond} {{ {then_s} }} else {{ {else_s} }}"
     if kind == "block":
         lines = []
         for st in node["stmts"]:
             if st["kind"] == "let":
-                _check_ty(st["ty"], known_types)
-                init = _lower_expr(st["init"], known_types, known_enums, fn_map, allow_enums)
-                lines.append(f"let {st['name']}: {st['ty']} = {init}")
+                lty = _check_ty(st["ty"], known_types, type_params=type_params)
+                init = _lower_expr(st["init"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                lines.append(f"let {st['name']}: {lty} = {init}")
             elif st["kind"] == "expr_stmt":
-                lines.append(_lower_expr(st["expr"], known_types, known_enums, fn_map, allow_enums))
+                lines.append(_lower_expr(st["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params))
             else:
                 raise Problem("unsupported statement")
         if node["tail"] is not None:
-            lines.append(_lower_expr(node["tail"], known_types, known_enums, fn_map, allow_enums))
+            lines.append(_lower_expr(node["tail"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params))
         if not lines:
             return "()"
         return "{\n    " + "\n    ".join(lines) + "\n}"
     if kind == "struct_lit" and node["path"].endswith("RangeTo"):
-        end = _lower_expr(node["fields"][0]["expr"], known_types, known_enums, fn_map, allow_enums)
+        end = _lower_expr(node["fields"][0]["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         return f"0u64..{end}"
     if kind == "struct_lit":
-        _check_ty(node["ty"], known_types)
+        _check_ty(node["ty"], known_types, type_params=type_params)
         raw_path = node["path"].replace("::", ".")
         short_name = raw_path.split(".")[-1]
         path = short_name if short_name in known_types else raw_path
         fs = ", ".join(
-            f"{f['name']}: {_lower_expr(f['expr'], known_types, known_enums, fn_map, allow_enums)}"
+            f"{f['name']}: {_lower_expr(f['expr'], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)}"
             for f in node["fields"]
         )
         return f"{path} {{ {fs} }}"
     if kind == "field":
-        base = _lower_expr(node["base"], known_types, known_enums, fn_map, allow_enums)
+        base = _lower_expr(node["base"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         fname = f"f{node['field']}" if node["field"].isdigit() else node["field"]
         return f"{base}.{fname}"
     if kind == "call":
@@ -423,19 +616,22 @@ def _lower_expr(
             cpath = node["callee"]["path"].replace("::", ".")
             cname = cpath.split(".")[-1]
             if cname in known_types and cname not in known_enums:
-                args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums) for a in node["args"]]
+                args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params) for a in node["args"]]
                 fs = ", ".join(f"f{i}: {a}" for i, a in enumerate(args))
                 return f"{cname} {{ {fs} }}"
-        callee = _lower_expr(node["callee"], known_types, known_enums, fn_map, allow_enums)
-        args = ", ".join(
-            _lower_expr(a, known_types, known_enums, fn_map, allow_enums)
-            for a in node["args"]
-        )
-        return f"{callee}({args})"
+        callee = _lower_expr(node["callee"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        flags = (moved_fn_params or {}).get(callee) or []
+        rendered_args = []
+        for i, a in enumerate(node["args"]):
+            arg_s = _lower_expr(a, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if i < len(flags) and flags[i]:
+                arg_s = f"move {arg_s}"
+            rendered_args.append(arg_s)
+        return f"{callee}({', '.join(rendered_args)})"
     if kind == "match":
         if not allow_enums:
             raise Problem("unsupported Rust match")
-        scrut = _lower_expr(node["scrut"], known_types, known_enums, fn_map, allow_enums)
+        scrut = _lower_expr(node["scrut"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         arms = []
 
         def _has_bind(p: dict[str, Any]) -> bool:
@@ -452,7 +648,7 @@ def _lower_expr(
         for arm in node["arms"]:
             if arm["body"] is None:
                 raise Problem("unsupported match guard")
-            body = _lower_expr(arm["body"], known_types, known_enums, fn_map, allow_enums)
+            body = _lower_expr(arm["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             raw_pat = arm["pat"]
             if raw_pat.get("kind") == "or":
                 if _has_bind(raw_pat):
@@ -465,7 +661,7 @@ def _lower_expr(
                 arms.append(f"        {pat} => {body},")
         return "match " + scrut + " {\n" + "\n".join(arms) + "\n    }"
     if kind == "loop":
-        body = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums)
+        body = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         if not body.startswith("{"):
             body = "{ " + body + " }"
         return f"while true {body}"
@@ -476,33 +672,33 @@ def _lower_expr(
     if kind == "return":
         if node["expr"] is None:
             return "return"
-        return "return " + _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums)
+        return "return " + _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
     if kind == "assign":
-        lhs = _lower_expr(node["lhs"], known_types, known_enums, fn_map, allow_enums)
-        rhs = _lower_expr(node["rhs"], known_types, known_enums, fn_map, allow_enums)
+        lhs = _lower_expr(node["lhs"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        rhs = _lower_expr(node["rhs"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         return f"{lhs} = {rhs}"
     if kind == "cast":
-        tgt = _check_ty(node["ty"], known_types)
+        tgt = _check_ty(node["ty"], known_types, type_params=type_params)
         if tgt not in _INT_TYPES:
             raise Problem(f"unsupported cast target {tgt}")
-        inner = _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums)
+        inner = _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         return f"({inner}).to_{tgt}()"
     if kind == "addr_of":
         if node.get("mut"):
             raise Problem("unsupported &mut borrow expression")
-        return _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums)
+        return _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
     if kind == "index":
-        base = _lower_expr(node["base"], known_types, known_enums, fn_map, allow_enums)
+        base = _lower_expr(node["base"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         idx_node = node["idx"]
         if idx_node["kind"] == "struct_lit" and idx_node["path"].endswith("RangeTo"):
-            end = _lower_expr(idx_node["fields"][0]["expr"], known_types, known_enums, fn_map, allow_enums)
+            end = _lower_expr(idx_node["fields"][0]["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             return f"{base}[0u64..{end}]"
-        idx = _lower_expr(idx_node, known_types, known_enums, fn_map, allow_enums)
+        idx = _lower_expr(idx_node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         return f"{base}[{idx}]"
     if kind == "method_call":
         meth = node["method"]
-        recv = _lower_expr(node["recv"], known_types, known_enums, fn_map, allow_enums)
-        args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums) for a in node["args"]]
+        recv = _lower_expr(node["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params) for a in node["args"]]
         if meth == "len" and not args:
             return f"{recv}.len()"
         if meth == "is_empty" and not args and node["recv"].get("ty") in ("str", "String", "&[u8]", "[u8]"):
@@ -517,17 +713,24 @@ def _lower_expr(
             return f"_slice_contains_u8({recv}, {args[0]})"
         if meth in ("wrapping_mul", "wrapping_add", "wrapping_sub") and len(args) == 1 and node["ty"] == "u64":
             return f"_{meth}_u64({recv}, {args[0]})"
-        if f"{node['recv'].get('ty')}.{meth}" in fn_map:
-            mfn = fn_map[f"{node['recv'].get('ty')}.{meth}"]
-            all_args = ", ".join([recv, *args])
+        recv_ty = node["recv"].get("ty", "")
+        recv_base = recv_ty.split("<", 1)[0]
+        if f"{recv_base}.{meth}" in fn_map:
+            mfn = fn_map[f"{recv_base}.{meth}"]
+            flags = (moved_fn_params or {}).get(mfn) or []
+            raw_all = [recv, *args]
+            all_args = ", ".join(
+                (f"move {a}" if i < len(flags) and flags[i] else a)
+                for i, a in enumerate(raw_all)
+            )
             return f"{mfn}({all_args})"
         raise Problem(f"unsupported method call {meth}")
     if kind == "assign_op":
         op = node["op"].removesuffix("=")
         if op not in _BIN_OPS:
             raise Problem(f"unsupported assign op {node['op']}")
-        lhs = _lower_expr(node["lhs"], known_types, known_enums, fn_map, allow_enums)
-        rhs = _lower_expr(node["rhs"], known_types, known_enums, fn_map, allow_enums)
+        lhs = _lower_expr(node["lhs"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        rhs = _lower_expr(node["rhs"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         return f"{lhs} = ({lhs} {op} {rhs})"
     raise Problem(f"unsupported expression kind {kind}")
 
@@ -551,11 +754,13 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
         next_pending = []
         progressed = False
         for st in pending_structs:
+            st_tps = st.get("type_params") or []
+            st_tp_names = frozenset(tp["name"] for tp in st_tps)
             try:
                 fields_src = []
-                is_copy = True
+                is_copy = not st_tps
                 for f in st["fields"]:
-                    fty = _check_ty(f["ty"], known_structs)
+                    fty = _check_ty(f["ty"], known_structs, type_params=st_tp_names)
                     if fty == "str" or fty in non_copy_structs:
                         is_copy = False
                     vis = "pub " if f.get("public") else ""
@@ -564,16 +769,19 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 if not is_copy:
                     non_copy_structs.add(st["name"])
                 vis = "pub " if st.get("public") else ""
-                derive = "@derive(Copy, std.Eq, std.Show)" if is_copy else "@derive(std.Eq, std.Show)"
-                decls.append(f"{derive}\n{vis}struct {st['name']} {{\n" + "\n".join(fields_src) + "\n}")
+                derive = "@derive(Copy, std.Eq, std.Show)" if is_copy else ("@derive(std.Eq)" if st_tps else "@derive(std.Eq, std.Show)")
+                tp_str = _format_type_params(st_tps)
+                decls.append(f"{derive}\n{vis}struct {st['name']}{tp_str} {{\n" + "\n".join(fields_src) + "\n}")
                 progressed = True
             except Problem:
                 next_pending.append(st)
         if not progressed:
             for st in next_pending:
+                st_tps = st.get("type_params") or []
+                st_tp_names = frozenset(tp["name"] for tp in st_tps)
                 try:
                     for f in st["fields"]:
-                        _check_ty(f["ty"], known_structs)
+                        _check_ty(f["ty"], known_structs, type_params=st_tp_names)
                 except Problem as exc:
                     blocked_items.append({"kind": "struct", "name": st["name"], "reason": str(exc)})
             break
@@ -585,16 +793,18 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             if en.get("blocked_reason"):
                 blocked_items.append({"kind": "enum", "name": en["name"], "reason": en["blocked_reason"]})
                 continue
+            en_tps = en.get("type_params") or []
+            en_tp_names = frozenset(tp["name"] for tp in en_tps)
             try:
                 vars_src = []
-                is_copy = True
+                is_copy = not en_tps
                 for v in en["variants"]:
                     if v["kind"] == "unit":
                         vars_src.append(f"    {v['name']}")
                     elif v["kind"] == "tuple":
                         ftys_list = []
                         for f in v["fields"]:
-                            fty = _check_ty(f["ty"], known_structs)
+                            fty = _check_ty(f["ty"], known_structs, type_params=en_tp_names)
                             if fty == "str" or fty in non_copy_structs or fty in non_copy_enums:
                                 is_copy = False
                             ftys_list.append(fty)
@@ -602,7 +812,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                     else:
                         fs_list = []
                         for f in v["fields"]:
-                            fty = _check_ty(f["ty"], known_structs)
+                            fty = _check_ty(f["ty"], known_structs, type_params=en_tp_names)
                             if fty == "str" or fty in non_copy_structs or fty in non_copy_enums:
                                 is_copy = False
                             fs_list.append(f"{f['name']}: {fty}")
@@ -612,7 +822,8 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                     non_copy_enums.add(en["name"])
                 vis = "pub " if en.get("public") else ""
                 derive = "@derive(Copy, std.Eq)" if is_copy else "@derive(std.Eq)"
-                decls.append(f"{derive}\n{vis}enum {en['name']} {{\n" + "\n".join(vars_src) + "\n}")
+                tp_str = _format_type_params(en_tps)
+                decls.append(f"{derive}\n{vis}enum {en['name']}{tp_str} {{\n" + "\n".join(vars_src) + "\n}")
             except Problem as exc:
                 blocked_items.append({"kind": "enum", "name": en["name"], "reason": str(exc)})
     else:
@@ -621,6 +832,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
 
     known_types = known_structs | set(known_enums.keys())
     fn_map: dict[str, str] = {}
+    moved_fn_params: dict[str, list[bool]] = {}
     for fn in ir.get("functions", []):
         if not fn.get("blocked_reason"):
             fpath = fn.get("path") or fn["name"]
@@ -639,31 +851,50 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
         if fn.get("blocked_reason"):
             blocked_items.append({"kind": "fn", "name": fpath, "reason": fn["blocked_reason"]})
             continue
+        tps = fn.get("type_params") or []
+        tp_names = frozenset(tp["name"] for tp in tps)
+        non_copy_tps = {tp["name"] for tp in tps if "Copy" not in (tp.get("bounds") or [])}
         try:
+            if tps and fn.get("result_is_ref"):
+                raise Problem("generic reference return unsupported")
             params = []
             mut_shadows = []
             for p in fn["params"]:
-                pty = _check_ty(p["ty"], known_types)
-                params.append((p["name"], pty))
+                pty = _check_ty(p["ty"], known_types, type_params=tp_names)
+                params.append((p["name"], pty, bool(p.get("is_ref"))))
                 if p.get("mut_param"):
                     mut_shadows.append(f"let {p['name']}: {pty} = {p['name']}")
-            ret = _check_ty(fn["result"], known_types)
-            body_src = _lower_expr(fn["body"], known_types, known_enums, fn_map, allow_enums)
+            ret = _check_ty(fn["result"], known_types, type_params=tp_names)
+            moved_names = _collect_moved_locals(fn["body"], in_move_pos=True) if non_copy_tps else set()
+            moved_flags = [
+                bool(non_copy_tps and pn in moved_names and _mentions_any_type_param(pt, non_copy_tps))
+                for pn, pt, _ in params
+            ]
+            if any(is_ref and mv for (_, _, is_ref), mv in zip(params, moved_flags)):
+                raise Problem("generic borrowed parameter cannot be moved in Blood without changing semantics")
+            body_src = _lower_expr(fn["body"], known_types, known_enums, fn_map, allow_enums, tp_names, moved_fn_params)
             if not body_src.startswith("{"):
                 body_src = "{\n    " + body_src + "\n}"
             if mut_shadows:
                 body_src = "{\n    " + "\n    ".join(mut_shadows) + "\n    " + body_src[1:].lstrip()
-            sig_params = ", ".join(f"{pn}: {'[u8]' if pt == '&[u8]' else pt}" for pn, pt in params)
+            sig_params = ", ".join(
+                f"{'move ' if mv else ''}{pn}: {'[u8]' if pt == '&[u8]' else pt}"
+                for (pn, pt, _), mv in zip(params, moved_flags)
+            )
             symbol = f"port_{fpath.replace('::', '__')}"
-            fn_decls.append(f"pub fn {symbol}({sig_params}) -> {ret} {body_src}")
+            moved_fn_params[symbol] = moved_flags
+            tp_str = _format_type_params(tps)
+            fn_decls.append(f"pub fn {symbol}{tp_str}({sig_params}) -> {ret} {body_src}")
             entry = {
                 "name": name,
                 "path": fpath,
                 "public": bool(fn.get("public", False)),
                 "symbol": symbol,
-                "params": [pt for _, pt in params],
+                "params": [pt for _, pt, _ in params],
                 "orig_params": [p.get("orig_ty", p["ty"]) for p in fn["params"]],
                 "result": ret,
+                "type_params": tps,
+                "moved_params": moved_flags,
             }
             emitted_fns.setdefault(name, entry)
             emitted_fns[fpath] = entry
@@ -694,24 +925,41 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
         if mtype not in known_types:
             blocked_items.append({"kind": "method", "name": full, "reason": f"receiver type {mtype} is blocked"})
             continue
+        tps = m.get("type_params") or []
+        tp_names = frozenset(tp["name"] for tp in tps)
+        non_copy_tps = {tp["name"] for tp in tps if "Copy" not in (tp.get("bounds") or [])}
         try:
+            if tps and m.get("result_is_ref"):
+                raise Problem("generic reference return unsupported")
             params = []
             mut_shadows = []
             for p in m["params"]:
-                pty = _check_ty(p["ty"], known_types)
+                pty = _check_ty(p["ty"], known_types, type_params=tp_names)
                 pname = "me" if p["name"] == "self" else p["name"]
-                params.append((pname, pty))
+                params.append((pname, pty, bool(p.get("is_ref"))))
                 if p.get("mut_param"):
                     mut_shadows.append(f"let {pname}: {pty} = {pname}")
-            ret = _check_ty(m["result"], known_types)
+            ret = _check_ty(m["result"], known_types, type_params=tp_names)
+            moved_names = _collect_moved_locals(m["body"], in_move_pos=True) if non_copy_tps else set()
+            moved_flags = [
+                bool(non_copy_tps and pn in moved_names and _mentions_any_type_param(pt, non_copy_tps))
+                for pn, pt, _ in params
+            ]
+            if any(is_ref and mv for (_, _, is_ref), mv in zip(params, moved_flags)):
+                raise Problem("generic borrowed parameter cannot be moved in Blood without changing semantics")
             if ret == "str":
                 body_src = _lower_str_return(m["body"], known_types, known_enums, fn_map, allow_enums)
             else:
-                body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums)
+                body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums, tp_names, moved_fn_params)
             if not body_src.startswith("{"):
                 body_src = "{\n    " + body_src + "\n}"
-            sig_params = ", ".join(f"{pn}: {'[u8]' if pt == '&[u8]' else pt}" for pn, pt in params)
-            fn_decls.append(f"pub fn {full}({sig_params}) -> {ret} {body_src}")
+            sig_params = ", ".join(
+                f"{'move ' if mv else ''}{pn}: {'[u8]' if pt == '&[u8]' else pt}"
+                for (pn, pt, _), mv in zip(params, moved_flags)
+            )
+            moved_fn_params[full] = moved_flags
+            tp_str = _format_type_params(tps)
+            fn_decls.append(f"pub fn {full}{tp_str}({sig_params}) -> {ret} {body_src}")
             emitted_methods[full] = {
                 "name": full,
                 "path": m.get("path", full),
@@ -719,9 +967,11 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 "type": mtype,
                 "method": mname,
                 "symbol": full,
-                "params": [pt for _, pt in params],
+                "params": [pt for _, pt, _ in params],
                 "orig_params": [p.get("orig_ty", p["ty"]) for p in m["params"]],
                 "result": ret,
+                "type_params": tps,
+                "moved_params": moved_flags,
             }
         except Problem as exc:
             blocked_items.append({"kind": "method", "name": full, "reason": str(exc)})

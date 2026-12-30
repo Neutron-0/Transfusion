@@ -39,6 +39,144 @@ fn orig_ty_str<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> String {
     }
 }
 
+fn is_non_str_ref<'tcx>(ty: Ty<'tcx>) -> bool {
+    matches!(ty.kind(), ty::Ref(_, inner, _) if !matches!(inner.kind(), ty::Str | ty::Slice(_)))
+}
+
+fn format_type_params_json(params: &[(String, Vec<String>)]) -> String {
+    let items: Vec<String> = params
+        .iter()
+        .map(|(name, bounds)| {
+            let bs: Vec<String> = bounds.iter().map(|b| esc(b)).collect();
+            format!("{{\"name\":{},\"bounds\":[{}]}}", esc(name), bs.join(","))
+        })
+        .collect();
+    format!("[{}]", items.join(","))
+}
+
+fn classify_generics<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    def_id: rustc_span::def_id::DefId,
+    is_async: bool,
+    kind_label: &str,
+    only_own: bool,
+) -> Result<(Vec<(String, Vec<String>)>, bool), String> {
+    let generics = tcx.generics_of(def_id);
+    let mut type_params: Vec<(String, Vec<String>)> = Vec::new();
+    let mut has_lifetime = false;
+    let mut has_impl_trait = false;
+    for param in &generics.own_params {
+        match param.kind {
+            ty::GenericParamDefKind::Lifetime => {
+                has_lifetime = true;
+            }
+            ty::GenericParamDefKind::Const { .. } => {
+                return Err(format!("const generic {} unsupported", kind_label));
+            }
+            ty::GenericParamDefKind::Type { .. } => {
+                let pname = param.name.as_str().to_string();
+                if pname.starts_with("impl ") {
+                    has_impl_trait = true;
+                }
+                type_params.push((pname, Vec::new()));
+            }
+        }
+    }
+    if is_async {
+        if !type_params.is_empty() {
+            return Err(format!("async generic {} unsupported", kind_label));
+        }
+        return Err(format!("async {} unsupported", kind_label));
+    }
+    if !only_own && generics.parent.is_some() && type_params.is_empty() {
+        return Ok((type_params, has_lifetime));
+    }
+    if has_lifetime && !type_params.is_empty() {
+        return Err(format!("lifetime-parameterized generic {} unsupported", kind_label));
+    }
+    let predicates = tcx.clauses_of(def_id);
+    for (pred, _span) in predicates.clauses {
+        match pred.kind().skip_binder() {
+            ty::ClauseKind::Trait(tp) => {
+                let trait_did = tp.trait_ref.def_id;
+                if tcx.lang_items().sized_trait() == Some(trait_did) {
+                    continue;
+                }
+                let trait_name = tcx.item_name(trait_did).to_string();
+                let trait_path = tcx.def_path_str(trait_did);
+                if trait_path.contains("::ops::")
+                    && matches!(trait_name.as_str(), "Fn" | "FnMut" | "FnOnce")
+                {
+                    return Err(format!(
+                        "closure-bounded generic {} unsupported (requires {})",
+                        kind_label, trait_name
+                    ));
+                }
+                if matches!(
+                    trait_name.as_str(),
+                    "Future" | "AsyncRead" | "AsyncWrite" | "AsyncSeek" | "AsyncBufRead" | "AsyncIterator" | "Stream"
+                ) {
+                    return Err(format!(
+                        "async generic {} unsupported (requires {})",
+                        kind_label, trait_name
+                    ));
+                }
+                let is_copy = tcx.lang_items().copy_trait() == Some(trait_did);
+                let is_eq = matches!(
+                    trait_path.as_str(),
+                    "core::cmp::PartialEq" | "std::cmp::PartialEq" | "core::cmp::Eq" | "std::cmp::Eq"
+                );
+                let self_ty = tp.trait_ref.self_ty();
+                let simple_eq_rhs = !is_eq
+                    || tp.trait_ref.args.len() == 1
+                    || (tp.trait_ref.args.len() == 2
+                        && tp.trait_ref.args.type_at(1) == self_ty);
+                if (is_copy || (is_eq && simple_eq_rhs)) && !has_impl_trait {
+                    if let ty::Param(p) = self_ty.kind() {
+                        let pname = p.name.as_str();
+                        if let Some((_, bounds)) = type_params.iter_mut().find(|(n, _)| n == pname) {
+                            let bound_name = if is_copy { "Copy" } else { "std.Eq" };
+                            if !bounds.iter().any(|b| b == bound_name) {
+                                bounds.push(bound_name.to_string());
+                            }
+                            continue;
+                        }
+                    }
+                }
+                return Err(format!(
+                    "trait-bounded generic {} unsupported (requires {})",
+                    kind_label, trait_name
+                ));
+            }
+            ty::ClauseKind::RegionOutlives(_) | ty::ClauseKind::TypeOutlives(_) => {
+                if !type_params.is_empty() {
+                    return Err(format!(
+                        "lifetime-bounded generic {} unsupported",
+                        kind_label
+                    ));
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "trait-bounded generic {} unsupported (complex where predicate)",
+                    kind_label
+                ));
+            }
+        }
+    }
+    if has_impl_trait {
+        return Err(format!("trait-bounded generic {} unsupported (impl Trait)", kind_label));
+    }
+    Ok((type_params, has_lifetime))
+}
+
+fn adt_base_name<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<String> {
+    match ty.kind() {
+        ty::Adt(adt, _) => Some(tcx.item_name(adt.did()).to_string()),
+        _ => None,
+    }
+}
+
 fn ty_str<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> String {
     match ty.kind() {
         ty::Int(ty::IntTy::Isize) => "i64".to_string(),
@@ -48,6 +186,7 @@ fn ty_str<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> String {
         ty::Float(f) => f.name_str().to_string(),
         ty::Bool => "bool".to_string(),
         ty::Str => "str".to_string(),
+        ty::Param(p) => p.name.to_string(),
         ty::Ref(_, inner, mutbl) => {
             if matches!(inner.kind(), ty::Str) && matches!(mutbl, ast::Mutability::Not) {
                 "str".to_string()
@@ -69,6 +208,18 @@ fn ty_str<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> String {
                 "String".to_string()
             } else {
                 tcx.item_name(adt.did()).to_string()
+            }
+        }
+        ty::Adt(adt, args) => {
+            let p = tcx.def_path_str(adt.did());
+            if !p.starts_with("std::") && !p.starts_with("core::") && !p.starts_with("alloc::")
+                && args.types().count() == args.len()
+            {
+                let name = tcx.item_name(adt.did()).to_string();
+                let targs: Vec<String> = args.types().map(|a| ty_str(tcx, a)).collect();
+                format!("{}<{}>", name, targs.join(", "))
+            } else {
+                format!("{}", ty)
             }
         }
         _ => format!("{}", ty),
@@ -308,6 +459,9 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
             format!("{{\"kind\":\"assign_op\",\"op\":{},\"ty\":\"()\",\"lhs\":{},\"rhs\":{}}}",
                     esc(op.node.as_str()), expr_json(tcx, typeck, lhs), expr_json(tcx, typeck, rhs))
         }
+        hir::ExprKind::Closure { .. } => {
+            "{\"kind\":\"unsupported\",\"reason\":\"closure expression unsupported\"}".to_string()
+        }
         _ => format!("{{\"kind\":\"unsupported\",\"reason\":{}}}", esc(&format!("unsupported expr {:?}", expr.kind))),
     }
 }
@@ -329,11 +483,19 @@ impl rustc_driver::Callbacks for Extract {
             let item = tcx.hir_item(id);
             let def_id = item.owner_id.def_id;
             match item.kind {
-                hir::ItemKind::Struct(_, generics, _) => {
+                hir::ItemKind::Struct(_, _, _) => {
                     let name = tcx.item_name(def_id.to_def_id()).to_string();
                     let public = tcx.visibility(def_id).is_public();
-                    if !generics.params.is_empty() {
-                        structs.push(format!("{{\"name\":{},\"public\":{},\"blocked_reason\":\"generic struct\"}}",
+                    let (type_params, has_lifetime) = match classify_generics(tcx, def_id.to_def_id(), false, "struct", true) {
+                        Ok(res) => res,
+                        Err(reason) => {
+                            structs.push(format!("{{\"name\":{},\"public\":{},\"blocked_reason\":{}}}",
+                                                 esc(&name), public, esc(&reason)));
+                            continue;
+                        }
+                    };
+                    if has_lifetime {
+                        structs.push(format!("{{\"name\":{},\"public\":{},\"blocked_reason\":\"lifetime-parameterized struct unsupported\"}}",
                                              esc(&name), public));
                         continue;
                     }
@@ -349,14 +511,22 @@ impl rustc_driver::Callbacks for Extract {
                         })
                         .collect();
                     let fpath = tcx.def_path_str(def_id.to_def_id());
-                    structs.push(format!("{{\"name\":{},\"path\":{},\"public\":{},\"is_tuple\":{},\"fields\":[{}],\"blocked_reason\":null}}",
-                                         esc(&name), esc(&fpath), public, is_tuple, fs.join(",")));
+                    structs.push(format!("{{\"name\":{},\"path\":{},\"public\":{},\"is_tuple\":{},\"type_params\":{},\"fields\":[{}],\"blocked_reason\":null}}",
+                                         esc(&name), esc(&fpath), public, is_tuple, format_type_params_json(&type_params), fs.join(",")));
                 }
-                hir::ItemKind::Enum(_, generics, _) => {
+                hir::ItemKind::Enum(_, _, _) => {
                     let name = tcx.item_name(def_id.to_def_id()).to_string();
                     let public = tcx.visibility(def_id).is_public();
-                    if !generics.params.is_empty() {
-                        enums.push(format!("{{\"name\":{},\"public\":{},\"blocked_reason\":\"generic enum\"}}",
+                    let (type_params, has_lifetime) = match classify_generics(tcx, def_id.to_def_id(), false, "enum", true) {
+                        Ok(res) => res,
+                        Err(reason) => {
+                            enums.push(format!("{{\"name\":{},\"public\":{},\"blocked_reason\":{}}}",
+                                               esc(&name), public, esc(&reason)));
+                            continue;
+                        }
+                    };
+                    if has_lifetime {
+                        enums.push(format!("{{\"name\":{},\"public\":{},\"blocked_reason\":\"lifetime-parameterized enum unsupported\"}}",
                                            esc(&name), public));
                         continue;
                     }
@@ -374,18 +544,33 @@ impl rustc_driver::Callbacks for Extract {
                         format!("{{\"name\":{},\"kind\":{},\"fields\":[{}]}}", esc(v.name.as_str()), esc(kind), fs.join(","))
                     }).collect();
                     let fpath = tcx.def_path_str(def_id.to_def_id());
-                    enums.push(format!("{{\"name\":{},\"path\":{},\"public\":{},\"variants\":[{}],\"blocked_reason\":null}}",
-                                       esc(&name), esc(&fpath), public, vs.join(",")));
+                    enums.push(format!("{{\"name\":{},\"path\":{},\"public\":{},\"type_params\":{},\"variants\":[{}],\"blocked_reason\":null}}",
+                                       esc(&name), esc(&fpath), public, format_type_params_json(&type_params), vs.join(",")));
                 }
-                hir::ItemKind::Fn { sig: _, generics, body: body_id, .. } => {
+                hir::ItemKind::Fn { sig: _, generics: _, body: body_id, .. } => {
                     let name = tcx.item_name(def_id.to_def_id()).to_string();
                     let public = tcx.visibility(def_id).is_public();
-                    if generics.params.iter().any(|p| !matches!(p.kind, hir::GenericParamKind::Lifetime { .. })) {
-                        functions.push(format!("{{\"name\":{},\"public\":{},\"blocked_reason\":\"generic function\"}}",
-                                               esc(&name), public));
+                    let is_async = tcx.asyncness(def_id.to_def_id()).is_async();
+                    let (type_params, _has_lifetime) = match classify_generics(tcx, def_id.to_def_id(), is_async, "function", true) {
+                        Ok(res) => res,
+                        Err(reason) => {
+                            functions.push(format!("{{\"name\":{},\"public\":{},\"blocked_reason\":{}}}",
+                                                   esc(&name), public, esc(&reason)));
+                            continue;
+                        }
+                    };
+                    let fn_sig = tcx.fn_sig(def_id).skip_binder().skip_binder();
+                    if matches!(fn_sig.output().kind(), ty::Alias(_, ty::AliasTy { kind: ty::Opaque { .. }, .. })) {
+                        let out_s = format!("{}", fn_sig.output());
+                        let reason = if out_s.contains("Future") {
+                            "async function unsupported (returns impl Future)".to_string()
+                        } else {
+                            format!("trait-bounded generic function unsupported (returns {})", out_s)
+                        };
+                        functions.push(format!("{{\"name\":{},\"public\":{},\"blocked_reason\":{}}}",
+                                               esc(&name), public, esc(&reason)));
                         continue;
                     }
-                    let fn_sig = tcx.fn_sig(def_id).skip_binder().skip_binder();
                     let typeck = tcx.typeck(def_id);
                     let body = tcx.hir_body(body_id);
                     let params: Vec<String> = body.params.iter().zip(fn_sig.inputs().iter()).map(|(p, t)| {
@@ -396,19 +581,41 @@ impl rustc_driver::Callbacks for Extract {
                             ),
                             _ => ("_".to_string(), false),
                         };
-                        format!("{{\"name\":{},\"ty\":{},\"orig_ty\":{},\"mut_param\":{}}}", esc(&pname), esc(&ty_str(tcx, *t)), esc(&orig_ty_str(tcx, *t)), is_mut)
+                        format!("{{\"name\":{},\"ty\":{},\"orig_ty\":{},\"mut_param\":{},\"is_ref\":{}}}",
+                                esc(&pname), esc(&ty_str(tcx, *t)), esc(&orig_ty_str(tcx, *t)), is_mut, is_non_str_ref(*t))
                     }).collect();
                     let ret = ty_str(tcx, fn_sig.output());
+                    let ret_is_ref = is_non_str_ref(fn_sig.output());
                     let body_json = expr_json(tcx, typeck, body.value);
                     let fpath = tcx.def_path_str(def_id.to_def_id());
                     functions.push(format!(
-                        "{{\"name\":{},\"path\":{},\"public\":{},\"params\":[{}],\"result\":{},\"body\":{},\"blocked_reason\":null}}",
-                        esc(&name), esc(&fpath), public, params.join(","), esc(&ret), body_json
+                        "{{\"name\":{},\"path\":{},\"public\":{},\"type_params\":{},\"params\":[{}],\"result\":{},\"result_is_ref\":{},\"body\":{},\"blocked_reason\":null}}",
+                        esc(&name), esc(&fpath), public, format_type_params_json(&type_params), params.join(","), esc(&ret), ret_is_ref, body_json
                     ));
                 }
                 hir::ItemKind::Impl(imp) if imp.of_trait.is_none() => {
-                    if !imp.generics.params.is_empty() {
-                        let self_ty = ty_str(tcx, tcx.type_of(def_id).skip_binder());
+                    let raw_self_ty = tcx.type_of(def_id).skip_binder();
+                    let self_ty = ty_str(tcx, raw_self_ty);
+                    let base_ty = adt_base_name(tcx, raw_self_ty).unwrap_or_else(|| self_ty.clone());
+                    let (impl_type_params, impl_has_lifetime) = match classify_generics(tcx, def_id.to_def_id(), false, "impl", true) {
+                        Ok(res) => res,
+                        Err(reason) => {
+                            for item_ref in imp.items {
+                                let m_def = item_ref.owner_id.def_id;
+                                if !matches!(tcx.def_kind(m_def), hir::def::DefKind::AssocFn) {
+                                    continue;
+                                }
+                                let m_name = tcx.item_name(m_def.to_def_id()).to_string();
+                                let public = tcx.visibility(m_def).is_public();
+                                methods.push(format!(
+                                    "{{\"type\":{},\"name\":{},\"public\":{},\"blocked_reason\":{}}}",
+                                    esc(&base_ty), esc(&m_name), public, esc(&reason)
+                                ));
+                            }
+                            continue;
+                        }
+                    };
+                    if impl_has_lifetime {
                         for item_ref in imp.items {
                             let m_def = item_ref.owner_id.def_id;
                             if !matches!(tcx.def_kind(m_def), hir::def::DefKind::AssocFn) {
@@ -417,13 +624,12 @@ impl rustc_driver::Callbacks for Extract {
                             let m_name = tcx.item_name(m_def.to_def_id()).to_string();
                             let public = tcx.visibility(m_def).is_public();
                             methods.push(format!(
-                                "{{\"type\":{},\"name\":{},\"public\":{},\"blocked_reason\":\"generic impl\"}}",
-                                esc(&self_ty), esc(&m_name), public
+                                "{{\"type\":{},\"name\":{},\"public\":{},\"blocked_reason\":\"lifetime-parameterized impl unsupported\"}}",
+                                esc(&base_ty), esc(&m_name), public
                             ));
                         }
                         continue;
                     }
-                    let self_ty = ty_str(tcx, tcx.type_of(def_id).skip_binder());
                     for item_ref in imp.items {
                         let m_def = item_ref.owner_id.def_id;
                         if !matches!(tcx.def_kind(m_def), hir::def::DefKind::AssocFn) {
@@ -431,15 +637,33 @@ impl rustc_driver::Callbacks for Extract {
                         }
                         let m_name = tcx.item_name(m_def.to_def_id()).to_string();
                         let public = tcx.visibility(m_def).is_public();
-                        let generics = tcx.generics_of(m_def);
-                        if !generics.own_params.is_empty() {
+                        let is_async = tcx.asyncness(m_def.to_def_id()).is_async();
+                        let (own_type_params, _m_has_lifetime) = match classify_generics(tcx, m_def.to_def_id(), is_async, "method", true) {
+                            Ok(res) => res,
+                            Err(reason) => {
+                                methods.push(format!(
+                                    "{{\"type\":{},\"name\":{},\"public\":{},\"blocked_reason\":{}}}",
+                                    esc(&base_ty), esc(&m_name), public, esc(&reason)
+                                ));
+                                continue;
+                            }
+                        };
+                        let mut combined_tp = impl_type_params.clone();
+                        combined_tp.extend(own_type_params);
+                        let fn_sig = tcx.fn_sig(m_def).skip_binder().skip_binder();
+                        if matches!(fn_sig.output().kind(), ty::Alias(_, ty::AliasTy { kind: ty::Opaque { .. }, .. })) {
+                            let out_s = format!("{}", fn_sig.output());
+                            let reason = if out_s.contains("Future") {
+                                "async method unsupported (returns impl Future)".to_string()
+                            } else {
+                                format!("trait-bounded generic method unsupported (returns {})", out_s)
+                            };
                             methods.push(format!(
-                                "{{\"type\":{},\"name\":{},\"public\":{},\"blocked_reason\":\"generic method\"}}",
-                                esc(&self_ty), esc(&m_name), public
+                                "{{\"type\":{},\"name\":{},\"public\":{},\"blocked_reason\":{}}}",
+                                esc(&base_ty), esc(&m_name), public, esc(&reason)
                             ));
                             continue;
                         }
-                        let fn_sig = tcx.fn_sig(m_def).skip_binder().skip_binder();
                         let typeck = tcx.typeck(m_def);
                         let body = tcx.hir_body_owned_by(m_def);
                         let params: Vec<String> = body.params.iter().zip(fn_sig.inputs().iter()).map(|(p, t)| {
@@ -447,14 +671,16 @@ impl rustc_driver::Callbacks for Extract {
                                 hir::PatKind::Binding(_, _, ident, None) => ident.name.as_str().to_string(),
                                 _ => "_".to_string(),
                             };
-                            format!("{{\"name\":{},\"ty\":{},\"orig_ty\":{}}}", esc(&pname), esc(&ty_str(tcx, *t)), esc(&orig_ty_str(tcx, *t)))
+                            format!("{{\"name\":{},\"ty\":{},\"orig_ty\":{},\"is_ref\":{}}}",
+                                    esc(&pname), esc(&ty_str(tcx, *t)), esc(&orig_ty_str(tcx, *t)), is_non_str_ref(*t))
                         }).collect();
                         let ret = ty_str(tcx, fn_sig.output());
+                        let ret_is_ref = is_non_str_ref(fn_sig.output());
                         let body_json = expr_json(tcx, typeck, body.value);
                         let mpath = tcx.def_path_str(m_def.to_def_id());
                         methods.push(format!(
-                            "{{\"type\":{},\"name\":{},\"path\":{},\"public\":{},\"params\":[{}],\"result\":{},\"body\":{},\"blocked_reason\":null}}",
-                            esc(&self_ty), esc(&m_name), esc(&mpath), public, params.join(","), esc(&ret), body_json
+                            "{{\"type\":{},\"self_ty\":{},\"name\":{},\"path\":{},\"public\":{},\"type_params\":{},\"params\":[{}],\"result\":{},\"result_is_ref\":{},\"body\":{},\"blocked_reason\":null}}",
+                            esc(&base_ty), esc(&self_ty), esc(&m_name), esc(&mpath), public, format_type_params_json(&combined_tp), params.join(","), esc(&ret), ret_is_ref, body_json
                         ));
                     }
                 }
