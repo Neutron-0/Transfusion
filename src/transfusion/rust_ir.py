@@ -1338,6 +1338,8 @@ def _lower_expr(
                     return a0_s if res_ty == a0_ty else f"({a0_s}).to_{res_ty}()"
             if cp_norm in ("std::vec::Vec::with_capacity", "alloc::vec::Vec::with_capacity", "Vec::with_capacity"):
                 return "Vec.new()"
+            if cp_norm in ("std::string::String::with_capacity", "alloc::string::String::with_capacity", "String::with_capacity"):
+                return '""'
             if cp_norm in ("std::collections::HashMap::with_capacity", "std::collections::hash_map::HashMap::with_capacity", "HashMap::with_capacity"):
                 return "Map.new()"
             if cp_norm in ("std::collections::HashSet::with_capacity", "std::collections::hash_set::HashSet::with_capacity", "HashSet::with_capacity"):
@@ -1454,8 +1456,12 @@ def _lower_expr(
             body = "{ " + body + " }"
         return f"while true {body}"
     if kind == "break":
+        if node.get("label"):
+            raise Problem(f"unsupported labeled break '{node['label']}'")
         return "break"
     if kind == "continue":
+        if node.get("label"):
+            raise Problem(f"unsupported labeled continue '{node['label']}'")
         return "continue"
     if kind == "return":
         if node["expr"] is None:
@@ -1564,6 +1570,12 @@ def _lower_expr(
                 return f"{recv}.trim().clone()"
             if meth in ("as_str", "to_string") and not args:
                 return recv
+            if meth == "to_owned" and not args:
+                return f"{recv}.clone()"
+            if meth == "push_str" and len(args) == 1 and arg0_is_str:
+                return f"{recv}.push({args[0]})"
+            if meth == "clear" and not args:
+                return f'{recv} = ""'
             if meth == "as_bytes" and not args:
                 return f"std.bytes.of_str({recv}).view_of()"
             if meth == "is_ascii" and not args:
@@ -1583,6 +1595,8 @@ def _lower_expr(
                 return f"(({recv} >= 48u32 && {recv} <= 57u32) || ({recv} >= 65u32 && {recv} <= 90u32) || ({recv} >= 97u32 && {recv} <= 122u32))"
             if meth == "is_ascii_whitespace":
                 return f"({recv} == 32u32 || {recv} == 9u32 || {recv} == 10u32 || {recv} == 12u32 || {recv} == 13u32)"
+        if meth == "to_string" and not args and (recv_ty in _INT_TYPES or recv_ty == "bool"):
+            return f"std.text.show({recv})"
         if meth == "contains_key" and len(args) == 1 and is_map:
             return f"{recv}.contains({args[0]})"
         if meth == "get" and len(args) == 1 and is_map:

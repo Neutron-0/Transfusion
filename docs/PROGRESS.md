@@ -1,5 +1,16 @@
 # Rust-to-Blood Converter Progress
 
+## Round 23 (Stage 4: General Rust Coverage)
+- **Primary crates:** **57 verified** (`Neutron-0/rewind` 10/274, `Spine` 47/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1468 at `a337167-dirty`), **26 exhaustive**, 0 tested-limited, **0 lost**.
+- **Second test set:** **11/195 verified** (`fnv 1.0.7` 4/4, `adler2 2.0.1` 5/16, `strsim 0.11.1` 2/39, `hex 0.4.3` 0/25, `semver 1.0.28` 0/111), 4 exhaustive, 0 tested-limited.
+- **Blood probes & changes:**
+  - Probed Blood: `Box<T>` recursive enums compile and run natively; `str` has no `+` or `.push_str` (uses `s.push(more)` and `std.text.show(x)`); no `'outer:` loop labels; no built-in `VecDeque` or ordered `BTreeMap`.
+  - Soundness fix: `src/transfusion/rustc_ir.rs` now emits loop/break/continue labels, and `src/transfusion/rust_ir.py` explicitly rejects labeled `break`/`continue` instead of silently lowering `break 'outer` to an inner `break`.
+  - Added `String::with_capacity`, `str::push_str` (`s.push`), `str::to_owned`, `String::clear`, and `int`/`bool::to_string` (`std.text.show`).
+  - Kept `VecDeque` and `BTreeMap`/`BTreeSet` honestly blocked.
+  - Added `tests/test_rust_stage4_coverage.py` (positive string building/formatting + negative labeled-break/`VecDeque`/`BTreeMap` blocking).
+- **Reports:** [round23_stage4.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round23_stage4.json), [round23_stage4_second_set.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round23_stage4_second_set.json)
+
 ## Round 22 (Stage 3: Unlock the Second Set)
 - **Primary crates:** **57 verified** (`Neutron-0/rewind` 10/274, `Spine` **47**/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1443), **26 exhaustive**, 0 tested-limited, **0 lost**.
   - Unlocked (+3): `Spine/git-alternative::spine_config::RepositoryConfig.default`, `spine_migration::AttributionPolicy.default`, `spine_migration::ExtractionLimits.default`.

@@ -653,16 +653,32 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
             format!("{{\"kind\":\"closure\",\"ty\":{},\"params\":[{}],\"body\":{}}}",
                     esc(&ty), params_json.join(","), body_s)
         }
-        hir::ExprKind::Loop(blk, _, _, _) => {
+        hir::ExprKind::Loop(blk, opt_label, _, _) => {
             let body = expr_json(tcx, typeck, &hir::Expr {
                 hir_id: expr.hir_id,
                 kind: hir::ExprKind::Block(blk, None),
                 span: expr.span,
             });
-            format!("{{\"kind\":\"loop\",\"ty\":{},\"body\":{}}}", esc(&ty), body)
+            let lbl = match opt_label {
+                Some(l) => esc(l.ident.name.as_str()),
+                None => "null".to_string(),
+            };
+            format!("{{\"kind\":\"loop\",\"ty\":{},\"label\":{},\"body\":{}}}", esc(&ty), lbl, body)
         }
-        hir::ExprKind::Break(_, None) => "{\"kind\":\"break\",\"ty\":\"()\"}".to_string(),
-        hir::ExprKind::Continue(_) => "{\"kind\":\"continue\",\"ty\":\"()\"}".to_string(),
+        hir::ExprKind::Break(dest, None) => {
+            let lbl = match dest.label {
+                Some(l) => esc(l.ident.name.as_str()),
+                None => "null".to_string(),
+            };
+            format!("{{\"kind\":\"break\",\"ty\":\"()\",\"label\":{}}}", lbl)
+        }
+        hir::ExprKind::Continue(dest) => {
+            let lbl = match dest.label {
+                Some(l) => esc(l.ident.name.as_str()),
+                None => "null".to_string(),
+            };
+            format!("{{\"kind\":\"continue\",\"ty\":\"()\",\"label\":{}}}", lbl)
+        }
         hir::ExprKind::Tup([]) => "{\"kind\":\"unit\",\"ty\":\"()\"}".to_string(),
         hir::ExprKind::Ret(opt_e) => {
             let e_s = match opt_e {
