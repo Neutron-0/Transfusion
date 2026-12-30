@@ -1069,18 +1069,20 @@ def evaluate_cargo_root(
     vendor_cache_dir: Path | None = None,
     eval_cache_dir: Path | None = None,
     use_cache: bool = True,
+    include_blood_code: bool = False,
 ) -> dict[str, Any]:
     """Vendor, analyze with RUSTC_WRAPPER, build lib, and port+verify functions on a disposable copy."""
     manifest_dir = manifest_dir.resolve()
     full_key = ""
     src_key = ""
     img_id = ""
+    cache_sub = "eval_code" if include_blood_code else "eval"
     if use_cache and eval_cache_dir is not None:
         eval_cache_dir = eval_cache_dir.resolve()
         src_key = crate_source_key(manifest_dir)
         img_id = _docker_image_id(image)
         full_key = eval_cache_key(crate_label, manifest_dir, image)
-        cached_eval = _read_json_cache(eval_cache_dir / "eval" / f"{full_key}.json", full_key)
+        cached_eval = _read_json_cache(eval_cache_dir / cache_sub / f"{full_key}.json", full_key)
         if isinstance(cached_eval, dict):
             return cached_eval
 
@@ -1114,7 +1116,7 @@ def evaluate_cargo_root(
         if toolchain_note:
             out["toolchain_note"] = toolchain_note
         if use_cache and eval_cache_dir is not None and full_key:
-            _write_json_cache(eval_cache_dir / "eval" / f"{full_key}.json", full_key, out)
+            _write_json_cache(eval_cache_dir / cache_sub / f"{full_key}.json", full_key, out)
         return out
 
     with TemporaryDirectory(prefix="tf-cargo-work-") as tmp:
@@ -1367,23 +1369,31 @@ def evaluate_cargo_root(
                     if ok_blood:
                         is_exhaustive = bool(case_meta.get("exhaustive"))
                         if is_exhaustive:
-                            items.append({
+                            v_item: dict[str, Any] = {
                                 "crate": crate_label,
                                 "file": cname,
                                 "name": tkey,
                                 "status": "verified",
                                 "coverage_kind": "exhaustive",
                                 "cases_passed": len(recorded),
-                            })
+                            }
+                            if include_blood_code:
+                                v_item["symbol"] = sub_entry["symbol"]
+                                v_item["blood_code"] = sub_low["blood_code"]
+                            items.append(v_item)
                         elif len(recorded) >= MIN_NONFINITE_CASES:
-                            items.append({
+                            v_item = {
                                 "crate": crate_label,
                                 "file": cname,
                                 "name": tkey,
                                 "status": "verified",
                                 "coverage_kind": "sampled",
                                 "cases_passed": len(recorded),
-                            })
+                            }
+                            if include_blood_code:
+                                v_item["symbol"] = sub_entry["symbol"]
+                                v_item["blood_code"] = sub_low["blood_code"]
+                            items.append(v_item)
                         else:
                             items.append({
                                 "crate": crate_label,
@@ -1445,7 +1455,7 @@ def evaluate_cargo_root(
         if ir_errors:
             out["ir_errors"] = ir_errors[:10]
         if use_cache and eval_cache_dir is not None and full_key:
-            _write_json_cache(eval_cache_dir / "eval" / f"{full_key}.json", full_key, out)
+            _write_json_cache(eval_cache_dir / cache_sub / f"{full_key}.json", full_key, out)
         return out
 
 
@@ -1493,3 +1503,227 @@ def group_blocked_errors(items: list[dict[str, Any]]) -> dict[str, list[dict[str
             "examples": examples[:3],
         })
     return out
+
+
+def _resolve_crate_dir(crate_path: Path) -> Path:
+    p = crate_path.resolve()
+    if not p.exists():
+        raise Problem(f"crate path not found: {crate_path}")
+    if p.is_file():
+        if p.name == "Cargo.toml":
+            return p.parent
+        raise Problem(f"expected a Cargo crate directory or Cargo.toml, got file: {crate_path}")
+    return p
+
+
+def _split_top_level_blood_blocks(code: str) -> list[str]:
+    blocks: list[str] = []
+    cur: list[str] = []
+    depth = 0
+    for line in code.splitlines():
+        if not line.strip() and depth == 0:
+            if cur:
+                blocks.append("\n".join(cur).strip())
+                cur = []
+            continue
+        cur.append(line)
+        depth += line.count("{") - line.count("}")
+        if depth < 0:
+            depth = 0
+    if cur:
+        blocks.append("\n".join(cur).strip())
+    return [b for b in blocks if b]
+
+
+def _run_blood_check_pkg(pkg_dir: Path, blood_file: Path, *, image: str = DEFAULT_SANDBOX_IMAGE) -> tuple[bool, str]:
+    try:
+        proc = subprocess.run(
+            [
+                "docker", "run", "--rm", "--network=none",
+                "-v", f"{pkg_dir.resolve()}:/work",
+                "-w", "/work",
+                image, "sh", "-c",
+                f"blood check {blood_file.name}",
+            ],
+            capture_output=True, text=True, timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"Docker sandbox unavailable: {exc}"
+    return proc.returncode == 0, (proc.stdout + "\n" + proc.stderr).strip()
+
+
+def _evaluate_crate_dir(
+    crate_dir: Path,
+    *,
+    image: str = DEFAULT_SANDBOX_IMAGE,
+    vendor_cache_dir: Path | None = None,
+    eval_cache_dir: Path | None = None,
+    use_cache: bool = True,
+    partial_dir: Path | None = None,
+    resume: bool = False,
+    include_blood_code: bool = False,
+) -> dict[str, Any]:
+    cargo_roots = find_cargo_roots(crate_dir)
+    if not cargo_roots:
+        raise Problem(f"no Cargo.toml found under {crate_dir}")
+    crate_label = crate_dir.name
+    all_items: list[dict[str, Any]] = []
+    verified = 0
+    exhaustive = 0
+    limited = 0
+    total = 0
+    test_fns = 0
+    toolchain_notes: list[str] = []
+    ir_errors: list[str] = []
+    for croot in cargo_roots:
+        sub_label = crate_label if len(cargo_roots) == 1 else f"{crate_label}/{croot.relative_to(crate_dir).as_posix()}"
+        key = eval_cache_key(sub_label, croot, image) + (":code" if include_blood_code else "")
+        pfile = None
+        if partial_dir is not None:
+            slug = hashlib.sha256(sub_label.encode("utf-8")).hexdigest()[:12]
+            safe = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in sub_label)[:40]
+            pfile = partial_dir / f"{safe}_{slug}.json"
+        res = None
+        if resume and pfile is not None:
+            res = _read_json_cache(pfile, key)
+        if res is None:
+            res = evaluate_cargo_root(
+                sub_label, croot, image=image,
+                vendor_cache_dir=vendor_cache_dir,
+                eval_cache_dir=eval_cache_dir,
+                use_cache=use_cache,
+                include_blood_code=include_blood_code,
+            )
+            if pfile is not None:
+                _write_json_cache(pfile, key, res)
+        verified += res["verified"]
+        exhaustive += res.get("exhaustive", 0)
+        limited += res.get("limited", 0)
+        total += res["total"]
+        test_fns += res["test_fns"]
+        all_items.extend(res["items"])
+        if res.get("toolchain_note"):
+            toolchain_notes.append(f"{sub_label}: {res['toolchain_note']}")
+        for err in res.get("ir_errors", []):
+            ir_errors.append(f"{sub_label}: {err}")
+    return {
+        "crate": crate_label,
+        "source": str(crate_dir),
+        "verified": verified,
+        "exhaustive": exhaustive,
+        "limited": limited,
+        "blocked": total - verified - limited,
+        "total": total,
+        "test_fns": test_fns,
+        "toolchain_notes": toolchain_notes,
+        "ir_errors": ir_errors,
+        "items": all_items,
+        "grouped_errors": group_blocked_errors(all_items),
+    }
+
+
+def analyze_crate(
+    crate_path: Path,
+    *,
+    image: str = DEFAULT_SANDBOX_IMAGE,
+    vendor_cache_dir: Path | None = None,
+    eval_cache_dir: Path | None = None,
+    use_cache: bool = True,
+    partial_dir: Path | None = None,
+    resume: bool = False,
+) -> dict[str, Any]:
+    """Analyze a Rust crate/workspace: report convertible/verified functions and blocked reasons."""
+    crate_dir = _resolve_crate_dir(crate_path)
+    return _evaluate_crate_dir(
+        crate_dir,
+        image=image,
+        vendor_cache_dir=vendor_cache_dir if vendor_cache_dir is not None else default_vendor_cache_dir(),
+        eval_cache_dir=eval_cache_dir if eval_cache_dir is not None else default_eval_cache_dir(),
+        use_cache=use_cache,
+        partial_dir=partial_dir,
+        resume=resume,
+        include_blood_code=False,
+    )
+
+
+def port_crate(
+    crate_path: Path,
+    out_dir: Path,
+    *,
+    image: str = DEFAULT_SANDBOX_IMAGE,
+    vendor_cache_dir: Path | None = None,
+    eval_cache_dir: Path | None = None,
+    use_cache: bool = True,
+    partial_dir: Path | None = None,
+    resume: bool = False,
+) -> dict[str, Any]:
+    """Port verified functions from a Rust crate into one buildable Blood package + report.json."""
+    crate_dir = _resolve_crate_dir(crate_path)
+    out_dir = out_dir.resolve()
+    mkdir(out_dir)
+    if partial_dir is None:
+        partial_dir = out_dir / ".partial"
+
+    ev = _evaluate_crate_dir(
+        crate_dir,
+        image=image,
+        vendor_cache_dir=vendor_cache_dir if vendor_cache_dir is not None else default_vendor_cache_dir(),
+        eval_cache_dir=eval_cache_dir if eval_cache_dir is not None else default_eval_cache_dir(),
+        use_cache=use_cache,
+        partial_dir=partial_dir,
+        resume=resume,
+        include_blood_code=True,
+    )
+
+    pkg_name = re.sub(r"[^a-z0-9_]", "_", crate_dir.name.lower()).strip("_") or "ported_crate"
+    seen_blocks: set[str] = set()
+    ordered_blocks: list[str] = []
+    verified_entries: list[dict[str, Any]] = []
+    report_items: list[dict[str, Any]] = []
+
+    for it in ev["items"]:
+        clean_item = {k: v for k, v in it.items() if k not in ("blood_code",)}
+        report_items.append(clean_item)
+        if it["status"] == "verified" and it.get("blood_code"):
+            verified_entries.append(clean_item)
+            for blk in _split_top_level_blood_blocks(it["blood_code"]):
+                if blk not in seen_blocks:
+                    seen_blocks.add(blk)
+                    ordered_blocks.append(blk)
+
+    blood_src = "\n\n".join(ordered_blocks) + ("\n" if ordered_blocks else "// No verified functions.\n")
+    pkg_manifest = out_dir / "package.blood"
+    blood_file = out_dir / f"{pkg_name}.blood"
+    atomic(pkg_manifest, f'Package {{\n    name: "{pkg_name}"\n    version: "0.1.0"\n}}\n'.encode("utf-8"))
+    atomic(blood_file, blood_src.encode("utf-8"))
+
+    check_ok = True
+    check_diag = ""
+    if ordered_blocks:
+        check_ok, check_diag = _run_blood_check_pkg(out_dir, blood_file, image=image)
+
+    report = {
+        "crate": ev["crate"],
+        "source": ev["source"],
+        "out_dir": str(out_dir),
+        "package_blood": str(pkg_manifest),
+        "blood_file": str(blood_file),
+        "blood_check_ok": check_ok,
+        "blood_check_diag": check_diag,
+        "verified": ev["verified"],
+        "exhaustive": ev["exhaustive"],
+        "limited": ev["limited"],
+        "blocked": ev["blocked"],
+        "total": ev["total"],
+        "test_fns": ev["test_fns"],
+        "verified_functions": [
+            f"{it['file']}::{it['name']} ({it.get('cases_passed', 0)} cases, {it.get('coverage_kind', 'sampled')})"
+            for it in verified_entries
+        ],
+        "grouped_errors": ev["grouped_errors"],
+        "items": report_items,
+    }
+    report_path = out_dir / "report.json"
+    atomic(report_path, (json.dumps(report, indent=2) + "\n").encode("utf-8"))
+    report["report_path"] = str(report_path)
+    return report

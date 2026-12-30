@@ -645,6 +645,55 @@ pub fn bad_trait_display<T: std::fmt::Display>(x: T) -> usize {
             self.assertEqual(by_name["bad_trait_display"]["category"], "unsupported_feature")
 
     @unittest.skipUnless(READY, "Docker sandbox image unavailable")
+    def test_cli_analyze_and_port_crate_with_resume_and_untouched_source(self):
+        from transfusion.cli import main as cli_main
+        with TemporaryDirectory(prefix="tf-cli-crate-") as tmp:
+            crate = Path(tmp) / "sample_crate"
+            mkdir(crate / "src")
+            (crate / "Cargo.toml").write_text(
+                '[package]\nname = "sample_crate"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            lib_rs = crate / "src" / "lib.rs"
+            orig_bytes = (
+                b"pub fn add_pos(x: i32) -> i32 { if x > 0 { x + 1 } else { 0 } }\n"
+                b"pub fn blocked_fn(p: &std::path::Path) -> usize { let _ = p; 1 }\n"
+            )
+            lib_rs.write_bytes(orig_bytes)
+
+            # Positive: analyze
+            rc_an = cli_main(["analyze", str(crate), "--json"])
+            self.assertEqual(rc_an, 0)
+
+            # Positive: port --out DIR
+            out_dir = Path(tmp) / "ported_out"
+            rc_port = cli_main(["port", str(crate), "--out", str(out_dir)])
+            self.assertEqual(rc_port, 0)
+            self.assertTrue((out_dir / "package.blood").is_file())
+            self.assertTrue((out_dir / "sample_crate.blood").is_file())
+            self.assertTrue((out_dir / "report.json").is_file())
+            import json as _json
+            rep = _json.loads((out_dir / "report.json").read_text(encoding="utf-8"))
+            self.assertTrue(rep["blood_check_ok"], rep.get("blood_check_diag"))
+            self.assertEqual(rep["verified"], 1)
+            self.assertEqual(rep["blocked"], 1)
+            # Source untouched
+            self.assertEqual(lib_rs.read_bytes(), orig_bytes)
+            self.assertFalse((crate / "target").exists())
+
+            # Positive: resume reuses partial
+            rc_res = cli_main(["port", str(crate), "--out", str(out_dir), "--resume"])
+            self.assertEqual(rc_res, 0)
+
+            # Negative: missing crate path & non-Cargo dir return exit code 2
+            rc_missing = cli_main(["analyze", str(Path(tmp) / "does_not_exist")])
+            self.assertEqual(rc_missing, 2)
+            empty_dir = Path(tmp) / "empty"
+            mkdir(empty_dir)
+            rc_empty = cli_main(["port", str(empty_dir), "--out", str(Path(tmp) / "o2")])
+            self.assertEqual(rc_empty, 2)
+
+    @unittest.skipUnless(READY, "Docker sandbox image unavailable")
     def test_private_field_struct_without_public_ctor_is_harness_blocker(self):
         with TemporaryDirectory(prefix="tf-priv-struct-") as tmp:
             root = Path(tmp) / "crate"
