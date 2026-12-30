@@ -123,11 +123,106 @@ def _is_fixed_array(ty: str) -> tuple[str, int] | None:
     return None
 
 
+def _split_top_level_type_args(s: str) -> list[str]:
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    for i, ch in enumerate(s):
+        if ch in "<([":
+            depth += 1
+        elif ch in ">)]":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            parts.append(s[start:i].strip())
+            start = i + 1
+    parts.append(s[start:].strip())
+    return parts
+
+
+def parse_option_type(ty: str) -> str | None:
+    """Return inner type if ty is Option<T>, else None."""
+    for prefix in ("std::option::Option<", "core::option::Option<", "Option<"):
+        if ty.startswith(prefix) and ty.endswith(">"):
+            inner = ty[len(prefix):-1].strip()
+            if inner:
+                return inner
+    return None
+
+
+def parse_result_type(ty: str) -> tuple[str, str] | None:
+    """Return (ok_ty, err_ty) if ty is Result<T, E>, else None."""
+    for prefix in ("std::result::Result<", "core::result::Result<", "Result<"):
+        if ty.startswith(prefix) and ty.endswith(">"):
+            inner = ty[len(prefix):-1].strip()
+            parts = _split_top_level_type_args(inner)
+            if len(parts) == 2 and parts[0] and parts[1]:
+                return parts[0], parts[1]
+    return None
+
+
+_BUILTIN_OPT_RES_CTORS = {
+    "std::option::Option::Some": ".Some",
+    "core::option::Option::Some": ".Some",
+    "std::prelude::v1::Some": ".Some",
+    "core::prelude::v1::Some": ".Some",
+    "Option::Some": ".Some",
+    "Some": ".Some",
+    "std::option::Option::None": ".None",
+    "core::option::Option::None": ".None",
+    "std::prelude::v1::None": ".None",
+    "core::prelude::v1::None": ".None",
+    "Option::None": ".None",
+    "None": ".None",
+    "std::result::Result::Ok": ".Ok",
+    "core::result::Result::Ok": ".Ok",
+    "std::prelude::v1::Ok": ".Ok",
+    "core::prelude::v1::Ok": ".Ok",
+    "Result::Ok": ".Ok",
+    "Ok": ".Ok",
+    "std::result::Result::Err": ".Err",
+    "core::result::Result::Err": ".Err",
+    "std::prelude::v1::Err": ".Err",
+    "core::prelude::v1::Err": ".Err",
+    "Result::Err": ".Err",
+    "Err": ".Err",
+}
+
+
+def _builtin_opt_res_ctor(path: str) -> str | None:
+    if path in _BUILTIN_OPT_RES_CTORS:
+        return _BUILTIN_OPT_RES_CTORS[path]
+    if path.startswith(("std::", "core::")):
+        tail = path.split("::")[-1]
+        if tail in ("Some", "None", "Ok", "Err"):
+            return f".{tail}"
+    return None
+
+
+def _normalize_inner_ty(ty: str) -> str:
+    if ty == "&str":
+        return "str"
+    if ty == "usize":
+        return "u64"
+    if ty == "isize":
+        return "i64"
+    return ty
+
+
 def _check_ty(ty: str, known_types: set[str], *, allow_string: bool = True) -> str:
     if ty == "String" and allow_string:
         return "str"
     if ty in _SCALARS or ty in known_types or ty == "()" or _is_fixed_array(ty) is not None:
         return ty
+    opt_inner = parse_option_type(ty)
+    if opt_inner is not None:
+        inner_checked = _check_ty(_normalize_inner_ty(opt_inner), known_types, allow_string=allow_string)
+        return f"Option<{inner_checked}>"
+    res_pair = parse_result_type(ty)
+    if res_pair is not None:
+        ok_ty, err_ty = res_pair
+        ok_checked = _check_ty(_normalize_inner_ty(ok_ty), known_types, allow_string=allow_string)
+        err_checked = _check_ty(_normalize_inner_ty(err_ty), known_types, allow_string=allow_string)
+        return f"Result<{ok_checked}, {err_checked}>"
     raise Problem(f"unsupported Rust type {ty}")
 
 
@@ -148,7 +243,11 @@ def _lower_pat(pat: dict[str, Any], known_enums: dict[str, dict[str, Any]]) -> s
             return json.dumps(val, ensure_ascii=False)
         raise Problem(f"unsupported literal pattern type {ty}")
     if kind == "path":
-        p = pat["path"].replace("::", ".")
+        raw_p = pat["path"]
+        builtin = _builtin_opt_res_ctor(raw_p)
+        if builtin is not None:
+            return builtin
+        p = raw_p.replace("::", ".")
         parts = p.split(".")
         if len(parts) >= 2 and parts[-2] in known_enums:
             return f"{parts[-2]}.{parts[-1]}"
@@ -156,8 +255,13 @@ def _lower_pat(pat: dict[str, Any], known_enums: dict[str, dict[str, Any]]) -> s
             return p
         raise Problem(f"unsupported pattern path {p}")
     if kind == "tuple_struct":
-        # Path is like `Shape::Circle` -> `Shape.Circle`
-        path = pat["path"].replace("::", ".")
+        # Path is like `Shape::Circle` -> `Shape.Circle`, or `Option::Some` -> `.Some`
+        raw_p = pat["path"]
+        builtin = _builtin_opt_res_ctor(raw_p)
+        if builtin is not None:
+            inner = ", ".join(_lower_pat(p, known_enums) for p in pat["pats"])
+            return f"{builtin}({inner})"
+        path = raw_p.replace("::", ".")
         enum_name = path.split(".")[0]
         if enum_name not in known_enums:
             raise Problem(f"unsupported pattern enum {enum_name}")
@@ -233,13 +337,21 @@ def _lower_expr(
         if ty == "str":
             return json.dumps(val, ensure_ascii=False)
         raise Problem(f"unsupported literal type {ty}")
+    if kind == "unit":
+        return "()"
     if kind == "local":
         return "me" if node["name"] == "self" else node["name"]
     if kind == "ctor":
+        builtin = _builtin_opt_res_ctor(node["path"])
+        if builtin is not None:
+            return builtin
         if not allow_enums:
             raise Problem("unsupported Rust enum constructor")
         return node["path"].replace("::", ".")
     if kind == "path":
+        builtin = _builtin_opt_res_ctor(node["path"])
+        if builtin is not None:
+            return builtin
         p = node["path"].replace("::", ".")
         if p in fn_map:
             return fn_map[p]
@@ -468,24 +580,39 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
         pending_structs = next_pending
 
     if allow_enums:
+        non_copy_enums: set[str] = set()
         for en in ir.get("enums", []):
             if en.get("blocked_reason"):
                 blocked_items.append({"kind": "enum", "name": en["name"], "reason": en["blocked_reason"]})
                 continue
             try:
                 vars_src = []
+                is_copy = True
                 for v in en["variants"]:
                     if v["kind"] == "unit":
                         vars_src.append(f"    {v['name']}")
                     elif v["kind"] == "tuple":
-                        ftys = ", ".join(_check_ty(f["ty"], known_structs) for f in v["fields"])
-                        vars_src.append(f"    {v['name']}({ftys})")
+                        ftys_list = []
+                        for f in v["fields"]:
+                            fty = _check_ty(f["ty"], known_structs)
+                            if fty == "str" or fty in non_copy_structs or fty in non_copy_enums:
+                                is_copy = False
+                            ftys_list.append(fty)
+                        vars_src.append(f"    {v['name']}({', '.join(ftys_list)})")
                     else:
-                        fs = ", ".join(f"{f['name']}: {_check_ty(f['ty'], known_structs)}" for f in v["fields"])
-                        vars_src.append(f"    {v['name']} {{ {fs} }}")
+                        fs_list = []
+                        for f in v["fields"]:
+                            fty = _check_ty(f["ty"], known_structs)
+                            if fty == "str" or fty in non_copy_structs or fty in non_copy_enums:
+                                is_copy = False
+                            fs_list.append(f"{f['name']}: {fty}")
+                        vars_src.append(f"    {v['name']} {{ {', '.join(fs_list)} }}")
                 known_enums[en["name"]] = en
+                if not is_copy:
+                    non_copy_enums.add(en["name"])
                 vis = "pub " if en.get("public") else ""
-                decls.append("@derive(Copy, std.Eq)\n" + f"{vis}enum {en['name']} {{\n" + "\n".join(vars_src) + "\n}")
+                derive = "@derive(Copy, std.Eq)" if is_copy else "@derive(std.Eq)"
+                decls.append(f"{derive}\n{vis}enum {en['name']} {{\n" + "\n".join(vars_src) + "\n}")
             except Problem as exc:
                 blocked_items.append({"kind": "enum", "name": en["name"], "reason": str(exc)})
     else:

@@ -26,7 +26,19 @@ class PortCase:
 
 
 def _blood_literal(value: Any, kind: str) -> str:
+    if isinstance(value, dict) and "__option__" in value:
+        if value["__option__"] == "None":
+            return ".None"
+        return f".Some({_blood_literal(value['value'], value['ty'])})"
+    if isinstance(value, dict) and "__result__" in value:
+        if value["__result__"] == "Ok":
+            return f".Ok({_blood_literal(value['value'], value['ty'])})"
+        return f".Err({_blood_literal(value['value'], value['ty'])})"
     if isinstance(value, dict) and "__enum__" in value:
+        fields = value.get("fields")
+        if fields:
+            args = ", ".join(_blood_literal(v, t) for v, t in fields)
+            return f"{value['__enum__']}.{value['variant']}({args})"
         return f"{value['__enum__']}.{value['variant']}"
     if isinstance(value, dict) and "__struct__" in value:
         fields = ", ".join(f"{k}: {_blood_literal(v, t)}" for k, (v, t) in value["fields"].items())
@@ -58,6 +70,10 @@ def _blood_literal(value: Any, kind: str) -> str:
 
 def _rust_literal(value: Any, kind: str) -> str:
     if isinstance(value, dict) and "__enum__" in value:
+        fields = value.get("fields")
+        if fields:
+            args = ", ".join(_rust_literal(v, t) for v, t in fields)
+            return f"{value['__enum__']}::{value['variant']}({args})"
         return f"{value['__enum__']}::{value['variant']}"
     if isinstance(value, dict) and "__struct__" in value:
         fields = ", ".join(f"{k}: {_rust_literal(v, t)}" for k, (v, t) in value["fields"].items())
@@ -277,6 +293,24 @@ def _verify_blood_package(
             call = _format_blood_call(symbol, call_lits, case.args)
             if result_type == "()":
                 assertions.append(f"    {call}")
+            elif isinstance(case.expected, dict) and "__option__" in case.expected:
+                assertions.append(f"    let _r{idx} = {call}")
+                if case.expected["__option__"] == "None":
+                    assertions.append(f"    assert match _r{idx} {{ .None => true, .Some(_) => false, }}")
+                else:
+                    inner_lit = _blood_literal(case.expected["value"], case.expected["ty"])
+                    assertions.append(f"    assert match _r{idx} {{ .Some(_v) => _v == {inner_lit}, .None => false, }}")
+            elif isinstance(case.expected, dict) and "__result__" in case.expected:
+                assertions.append(f"    let _r{idx} = {call}")
+                if case.expected["__result__"] == "Ok":
+                    ok_lit = _blood_literal(case.expected["value"], case.expected["ty"])
+                    if case.expected["ty"] == "()":
+                        assertions.append(f"    assert match _r{idx} {{ .Ok(_) => true, .Err(_) => false, }}")
+                    else:
+                        assertions.append(f"    assert match _r{idx} {{ .Ok(_v) => _v == {ok_lit}, .Err(_) => false, }}")
+                else:
+                    err_lit = _blood_literal(case.expected["value"], case.expected["ty"])
+                    assertions.append(f"    assert match _r{idx} {{ .Err(_e) => _e == {err_lit}, .Ok(_) => false, }}")
             elif isinstance(case.expected, dict) and "__struct__" in case.expected:
                 assertions.append(f"    let _r{idx} = {call}")
                 for fname, (fval, fty) in case.expected["fields"].items():

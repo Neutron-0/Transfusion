@@ -292,6 +292,7 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
         }
         hir::ExprKind::Break(_, None) => "{\"kind\":\"break\",\"ty\":\"()\"}".to_string(),
         hir::ExprKind::Continue(_) => "{\"kind\":\"continue\",\"ty\":\"()\"}".to_string(),
+        hir::ExprKind::Tup([]) => "{\"kind\":\"unit\",\"ty\":\"()\"}".to_string(),
         hir::ExprKind::Ret(opt_e) => {
             let e_s = match opt_e {
                 Some(e) => expr_json(tcx, typeck, e),
