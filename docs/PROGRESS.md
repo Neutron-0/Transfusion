@@ -1,5 +1,14 @@
 # Rust-to-Blood Converter Progress
 
+## Round 26 (Stages 7 & 8: Evidence, Release & Assessment)
+- **Stage 7 (Evidence & Release):**
+  - Re-ran Rust (`rustc -O`) vs. Blood (`blood build --release`) benchmarks inside `--network=none` Docker (`scripts/rust_vs_blood_bench.py`, [benchmarks_rust_vs_blood.json](reports/benchmarks_rust_vs_blood.json)): `is_binary_content_4k` `0.66×`, `from_u8_algo` `0.26×`, `sum_range_1000` `51.58×` (slower), `slice_prefix_64` `4.49×` (slower).
+  - Added `scripts/update_readme_from_reports.py` to generate README coverage (primary, second set, held-out set), Stage 1 audit, and benchmark tables directly from JSON reports.
+  - Updated [docs/how-it-works.md](how-it-works.md) and verified `scripts/demo_60s.py` (`7.2s`).
+  - Credits to `blood-anything` by `nazeeh111`, MIT license, and `THIRD_PARTY.md` / `CREDITS.md` notices preserved.
+  - Draft PR opened from `rust-converter` to `main` (not merged).
+- **Stage 8 (Assessment only):** Updated [docs/reports/next.md](reports/next.md) covering feasibility, design, risks, and unrealistic targets for Windows-only crates, `async`, filesystem effects, network effects, external crates, and FFI bridges.
+
 ## Round 25 (Stage 6: One-Shot Held-Out Evaluation)
 - **Held-out set (5 new pinned crates, converter NOT modified):** **0 verified** (0 exhaustive, 0 limited; 4 completed at `0/200`, 1 crashed).
   - `crc32fast 1.4.2`: `0/47`
@@ -7,7 +16,7 @@
   - `percent-encoding 2.3.1`: `0/21`
   - `itoa 1.0.14`: `0/6`
   - `fastrand 2.3.0`: **crashed** (`NameError: name 'known_types' is not defined` at `src/transfusion/rust_ir.py:441` inside `_collect_moved_locals`, a pre-existing bug where `_lower_expr` code for `try_op`/`closure`/`method_call` sits inside `_collect_moved_locals`).
-- **Rule compliance:** Did NOT modify the converter for held-out crates or rerun them; recorded verbatim in [round25_held_out.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round25_held_out.json).
+- **Rule compliance:** Did NOT modify the converter for held-out crates or rerun them; recorded verbatim in [round25_held_out.json](reports/round25_held_out.json).
 
 ## Round 24 (Stage 5: Whole Package)
 - **Primary crates:** 57 verified (`Neutron-0/rewind` 10/274, `Spine` 47/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1468), 26 exhaustive, 0 tested-limited, 0 lost (converter source unchanged from Round 23).
@@ -16,7 +25,7 @@
   - `port_crate` emits single `blood check`-clean, byte-for-byte deterministic Blood packages across all 4 tested real crates: `fnv` (`4/4`, 774 B), `adler2` (`5/16`, 736 B), `rewind` (`10/274`, 5997 B), `Spine/git-alternative` (`47/955`, 12223 B).
   - Added `tests/test_stage5_whole_package.py` (2/2 passed in `3.17s`): exercises `fnv` (`default` + `write` + `finish` + `with_key` against FNV-1a vectors) and `adler2` (`new` + `default` + `from_checksum` + `checksum` + `finish`) together as single compiled Blood packages, checks determinism, `--resume`, and SHA-256 source-tree immutability.
   - Clean-clone install test passed in an isolated venv (`transfusion 0.1.0`, `transfusion port fnv-1.0.7` -> `4/4, blood check: ok`); `docker build --check -f docker/Dockerfile.sandbox .` passed with 0 warnings.
-- **Reports:** [round23_stage4.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round23_stage4.json), [round23_stage4_second_set.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round23_stage4_second_set.json)
+- **Reports:** [round23_stage4.json](reports/round23_stage4.json), [round23_stage4_second_set.json](reports/round23_stage4_second_set.json)
 
 ## Round 23 (Stage 4: General Rust Coverage)
 - **Primary crates:** **57 verified** (`Neutron-0/rewind` 10/274, `Spine` 47/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1468 at `a337167-dirty`), **26 exhaustive**, 0 tested-limited, **0 lost**.
@@ -27,7 +36,7 @@
   - Added `String::with_capacity`, `str::push_str` (`s.push`), `str::to_owned`, `String::clear`, and `int`/`bool::to_string` (`std.text.show`).
   - Kept `VecDeque` and `BTreeMap`/`BTreeSet` honestly blocked.
   - Added `tests/test_rust_stage4_coverage.py` (positive string building/formatting + negative labeled-break/`VecDeque`/`BTreeMap` blocking).
-- **Reports:** [round23_stage4.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round23_stage4.json), [round23_stage4_second_set.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round23_stage4_second_set.json)
+- **Reports:** [round23_stage4.json](reports/round23_stage4.json), [round23_stage4_second_set.json](reports/round23_stage4_second_set.json)
 
 ## Round 22 (Stage 3: Unlock the Second Set)
 - **Primary crates:** **57 verified** (`Neutron-0/rewind` 10/274, `Spine` **47**/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1443), **26 exhaustive**, 0 tested-limited, **0 lost**.
@@ -40,7 +49,7 @@
   - `src/transfusion/crate_port.py`: trait-qualified oracle calls (`<crate::T as Trait>::method(...)`); exclude trait methods from `_find_public_field_getters` so in-crate observation handles `FnvHasher`; pull `T.default` into `_slice_ir_for_target` when `Default::default()` is called.
   - Added `tests/test_rust_stage3_traits.py` (custom `Default`+`Hasher` in-crate verification, byte range patterns, match guards, `char::is_whitespace` positive + negative NBSP test, `split_at`).
   - Remaining raw pointers / `NonNull` / `unsafe` in `semver` stay blocked.
-- **Reports:** [round22_stage3.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round22_stage3.json), [round22_stage3c_second_set.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round22_stage3c_second_set.json)
+- **Reports:** [round22_stage3.json](reports/round22_stage3.json), [round22_stage3c_second_set.json](reports/round22_stage3c_second_set.json)
 
 ## Round 21 (Stage 2: Private-Field Types)
 - **Primary crates:** 54 verified (`Neutron-0/rewind` 10/274, `Spine` 44/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1443), 23 exhaustive, 0 tested-limited, 0 lost.
@@ -52,7 +61,7 @@
   - Constructor-recipe value building (`__ctor__` in `src/transfusion/port.py`, `_find_public_value_ctors` and recursive constructor slicing in `src/transfusion/crate_port.py`): private-field values are built exclusively through public constructors that preserve invariants, never arbitrary field values.
   - Added `verify_mut_method_sequences(...)` to execute multi-step `&mut self` call sequences from valid constructors and compare every return value plus every private field after each step.
   - Added `tests/test_rust_private_types.py` (positive + opaque no-ctor negative + private-field mutation negative + submodule observer restore).
-- **Reports:** [round21_stage2.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round21_stage2.json), [round21_stage2_second_set.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round21_stage2_second_set.json)
+- **Reports:** [round21_stage2.json](reports/round21_stage2.json), [round21_stage2_second_set.json](reports/round21_stage2_second_set.json)
 
 ## Round 20 (Stage 1: Audit Correctness)
 - **Primary crates:** 53 verified (`Neutron-0/rewind` 10/274, `Spine` 43/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1443), 23 exhaustive, 0 tested-limited, 0 lost.
@@ -66,7 +75,7 @@
   - Found and fixed mixed-width shift RHS truncation (`1u8 << 256u64` → bounds-checked shift trapping `shift_out_of_bounds`), integer unary `!` lowering to Blood `~`, `f64` `NaN`/`inf`/`-inf`/`-0.0` literals and `.to_bits()`/`!=` oracle equality, `custom_default_types` blocking manual `impl Default` while allowing `#[derive(Default)]` (`!tcx.is_automatically_derived`), and method `mut_param`/`mut_shadows`.
   - Final 60-seed differential fuzz (`2026..2085`): **748 value matches, 132 trap/panic matches, 0 compile errors, 0 mismatches**.
 - **Local CI:** `scripts/run_local_ci.py` passed (`347 tests`, `docker_skips=0`, including new `tests/test_rust_stage1_audit.py`).
-- **Reports:** [round20_stage1.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round20_stage1.json), [round20_stage1_second_set.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round20_stage1_second_set.json), [stage1_mutation_audit.json](file:///C:/vault/Blood%20Anything/base/docs/reports/stage1_mutation_audit.json), [stage1_fuzz_report.json](file:///C:/vault/Blood%20Anything/base/docs/reports/stage1_fuzz_report.json)
+- **Reports:** [round20_stage1.json](reports/round20_stage1.json), [round20_stage1_second_set.json](reports/round20_stage1_second_set.json), [stage1_mutation_audit.json](reports/stage1_mutation_audit.json), [stage1_fuzz_report.json](reports/stage1_fuzz_report.json)
 
 ## Round 19 (Priorities 1–3: `&mut`, `Default`, `Array`/`Repeat`, `char`/Byte Literals, `chars()`, `AsRef<[u8]>`, Endian Bytes)
 - **Primary crates:** 53 verified (`Neutron-0/rewind` 10/274, `Spine` 43/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1443), 23 exhaustive, 0 tested-limited, 0 lost.
@@ -75,21 +84,21 @@
   - **Priority 1:** `&mut self` and `&mut T` parameter lowering (`mut` params + oracle mutated-state comparison), `Default::default()` lowering, `ExprKind::Array` and `ExprKind::Repeat`.
   - **Priority 2:** Byte (`b'A'`), byte-string (`b"..."`), and `char` literals, `str::chars()` UTF-8 decoder (`_str_chars`), `str::is_ascii()`, `str::eq_ignore_ascii_case()`, `char::is_ascii_*`.
   - **Priority 3:** `T: AsRef<[u8]>` monomorphization, `to_le_bytes`/`to_be_bytes`, `Vec::<T>::new`, `PatKind::Ref`, and `@overflow(wrap)` `wrapping_*` across all integer types.
-- **Reports:** [round19.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round19.json), [round19_second_set.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round19_second_set.json)
+- **Reports:** [round19.json](reports/round19.json), [round19_second_set.json](reports/round19_second_set.json)
 
 ## Round 18 (Phase 7: Future Scope Assessment)
 - **Primary crates:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
-- **Assessment:** Wrote [docs/reports/next.md](file:///C:/vault/Blood%20Anything/base/docs/reports/next.md) covering requirements and realistic boundaries for Windows-only crates, `async`, filesystem, network, and external crates (assessment only, no code built).
-- **Report:** [round18.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round18.json)
+- **Assessment:** Wrote [docs/reports/next.md](reports/next.md) covering requirements and realistic boundaries for Windows-only crates, `async`, filesystem, network, and external crates (assessment only, no code built).
+- **Report:** [round18.json](reports/round18.json)
 
 ## Round 17 (Phase 6: Evidence and Docs)
 - **Primary crates:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
 - **Evidence & Docs:**
   - Ran Rust (`rustc -O`) vs. Blood (`blood build --release`) benchmarks on verified functions in `--network=none` Docker (`scripts/rust_vs_blood_bench.py`, `docs/reports/benchmarks_rust_vs_blood.json`), reporting both faster (`0.70×`, `0.31×`) and slower (`45.02×`, `4.62×`) results.
-  - Updated [README.md](file:///C:/vault/Blood%20Anything/base/README.md) with `analyze`/`port` quick start, what works, limits, report-backed coverage tables, benchmark table, `blood-anything` (`nazeeh111`) credit, and license notices.
-  - Updated [docs/how-it-works.md](file:///C:/vault/Blood%20Anything/base/docs/how-it-works.md) in plain language.
+  - Updated [README.md](../README.md) with `analyze`/`port` quick start, what works, limits, report-backed coverage tables, benchmark table, `blood-anything` (`nazeeh111`) credit, and license notices.
+  - Updated [docs/how-it-works.md](how-it-works.md) in plain language.
   - Added 60-second live demo script (`scripts/demo_60s.py`, runs in 6.2s: analyze, convert, verify, and one blocked function).
-- **Report:** [round17.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round17.json)
+- **Report:** [round17.json](reports/round17.json)
 
 ## Round 16 (Phase 5: Usable Tool)
 - **Primary crates:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
@@ -97,7 +106,7 @@
   - Added `transfusion analyze <crate>` (`--no-cache`, `--partial-dir`, `--resume`, `--json`, `--agent`) reporting verified/convertible functions and blocked functions grouped by `project_loading`, `harness_blocker`, and `unsupported_feature`.
   - Extended `transfusion port <crate> --out DIR` (`--resume`, `--partial-dir`, `--no-cache`) to emit one `blood check`-verified Blood package (`package.blood`, `<crate>.blood`) plus `report.json` without ever touching the source crate.
   - Verified clean-clone install in an isolated temporary venv (`git clone`, `pip install --no-deps`, `transfusion --version`, `transfusion analyze`, `transfusion port`).
-- **Report:** [round16.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round16.json)
+- **Report:** [round16.json](reports/round16.json)
 
 ## Round 15 (Phase 4: Second Test Set)
 - **Primary crates:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
@@ -106,7 +115,7 @@
 - **Generic fixes applied:**
   - Added temporary `[[bin]]` `_tf_oracle` manifest injection (restored in `finally`) in `src/transfusion/crate_port.py` for crates with `autobins = false` (such as `adler2`).
   - Added tuple types, tuple literals (`ExprKind::Tup`), and tuple field destructuring (`t.0`), plus integer-to-`f64` casts (`to_f64()`).
-- **Reports:** [round15.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round15.json), [round15_second_set.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round15_second_set.json)
+- **Reports:** [round15.json](reports/round15.json), [round15_second_set.json](reports/round15_second_set.json)
 
 ## Round 14 (Phase 3: Pure Logic)
 - **State:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
@@ -119,7 +128,7 @@
   - **3e:** Unicode-identical string ops (`starts_with`, `ends_with`, `contains`, `strip_prefix`, `strip_suffix`, `trim_ascii`, `as_bytes`, `as_str`, `to_string`, `String::new`). Blood's `.trim()` was proven ASCII-only (`\u{00A0}` differs from Rust), so `str::trim()` remains blocked.
   - **3f:** `Vec::with_capacity`, `pop`, `last`, `extend_from_slice`, `clone`, slice `starts_with`/`ends_with`. Blood's `Map.keys()` was proven insertion/hash-ordered rather than sorted, so `BTreeMap`/`BTreeSet` remain blocked.
   - **3g:** `impl Into<String>` / `T: Into<String>`, `From::from` / `.into()` on strings and widening integers, `MetaSized` skip.
-- **Report:** [round14.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round14.json)
+- **Report:** [round14.json](reports/round14.json)
 
 ## Round 13 (Phase 2: Test Harness)
 - **State:** 46 verified (`Neutron-0/rewind` 9/274, `Spine` 37/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 20 exhaustive, 0 tested-limited, 0 lost.
@@ -129,7 +138,7 @@
   - Fixed `_crate_rust_literal` to cast `u64`/`i64` literals via `as _` for `usize`/`isize` struct fields, and to reject non-tuple structs with private fields unless a public constructor exists.
   - Added tuple (`parse_tuple_type`) and `Map<K, V>` / `Set<T>` input generation and Blood/Rust oracle comparison across `rust_ir.py`, `port.py`, and `crate_port.py`.
   - Separated `harness_blocker` from `unsupported_feature` and `project_loading` in `grouped_errors`.
-- **Report:** [round13.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round13.json)
+- **Report:** [round13.json](reports/round13.json)
 
 ## Round 12 (Phase 1: Speed and Reliability)
 - **State:** 42 verified (`Neutron-0/rewind` 9/274, `Spine` 33/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 20 exhaustive, 0 tested-limited, 0 lost.
@@ -140,4 +149,4 @@
   - Parallel uncached coverage: **561.4s** (down from ~17 min sequential).
   - Cached coverage: **8.9s**; `--resume` with 1 invalidated crate: **1.7s**.
   - Verified byte-for-byte equality across `round11.json`, `round12.json` (uncached parallel), cached run, and resumed run.
-- **Report:** [round12.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round12.json)
+- **Report:** [round12.json](reports/round12.json)

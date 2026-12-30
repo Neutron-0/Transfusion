@@ -2,29 +2,29 @@
   {
     "case": "is_binary_content_4k",
     "iterations": 50000,
-    "rust_median_ms": 41.486,
-    "blood_median_ms": 29.082,
-    "ratio_blood_over_rust": 0.7
+    "rust_median_ms": 40.655,
+    "blood_median_ms": 26.643,
+    "ratio_blood_over_rust": 0.66
   },
   {
     "case": "from_u8_algo",
     "iterations": 5000000,
-    "rust_median_ms": 7.602,
-    "blood_median_ms": 2.323,
-    "ratio_blood_over_rust": 0.31
+    "rust_median_ms": 7.187,
+    "blood_median_ms": 1.892,
+    "ratio_blood_over_rust": 0.26
   },
   {
     "case": "sum_range_1000",
     "iterations": 200000,
-    "rust_median_ms": 0.887,
-    "blood_median_ms": 39.92,
-    "ratio_blood_over_rust": 45.02
+    "rust_median_ms": 0.754,
+    "blood_median_ms": 38.917,
+    "ratio_blood_over_rust": 51.58
   },
   {
     "case": "slice_prefix_64",
     "iterations": 500000,
-    "rust_median_ms": 1.47,
-    "blood_median_ms": 6.791,
-    "ratio_blood_over_rust": 4.62
+    "rust_median_ms": 1.386,
+    "blood_median_ms": 6.226,
+    "ratio_blood_over_rust": 4.49
   }
 ]

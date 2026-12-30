@@ -1,46 +1,45 @@
-# Future Scope Assessment (`next.md`)
+# Future Scope & Risk Assessment (`next.md`)
 
-**Status:** Assessment only (no implementation).  
-**Evidence base:** `docs/reports/round17.json` (4 primary crates, 5,330 functions; 48 verified, 21 exhaustive, 0 limited, 0 lost), `docs/reports/round15_second_set.json` (5 pure-logic crates, 195 functions), and `docs/reports/scope.md`.
+**Status:** Stage 8 assessment only (no implementation).  
+**Evidence base:**
+- Primary set: [round23_stage4.json](round23_stage4.json) (`57` verified, `26` exhaustive, `0` limited, `0` lost across `5,373` production functions in `rewind`, `Spine`, `Rustrict`, `Dex`).
+- Second set: [round23_stage4_second_set.json](round23_stage4_second_set.json) (`11 / 195` verified: `fnv 4/4`, `adler2 5/16`, `strsim 2/39`, `hex 0/25`, `semver 0/111`).
+- Held-out set (one-shot, unmodified converter): [round25_held_out.json](round25_held_out.json) (`0/200` on 4 crates; `fastrand 2.3.0` hit a pre-existing `NameError` in `_collect_moved_locals`).
 
 ---
 
-## 1. Windows-Only Crates (`Rustrict` 1,330 fns, `Dex` 1,425 fns)
+## 1. Windows-Only Crates (`Rustrict` 1,330 fns, `Dex` 1,468 fns)
+- **Feasibility:** Partial — pure-logic extraction is realistic; full Win32/Tauri porting is **not realistic**.
+- **Design:** Run `rustc_ir` inside a Windows container (or Windows VM with no network) to extract and convert pure-logic modules that don't touch `windows::Win32` or Tauri IPC. Keep platform bindings behind explicit effect boundaries or FFI shims.
+- **Risks:** Windows container image bloat/licensing, toolchain drift vs. Linux sandbox, silent cfg-gate divergence between `#[cfg(windows)]` and `#[cfg(unix)]` code paths.
+- **Not realistic:** Automatic deterministic conversion of `HWND`/`HANDLE`/COM/registry/WebView2/Tauri command layers without hand-authored runtime shims in Blood.
 
-- **Current blocker:** Both fail at project loading inside the Linux Docker sandbox (`Rustrict` via an explicit Windows-only `compile_error!`; `Dex` via `error[E0433]: cannot find Win32 in windows`).
-- **What it would require:**
-  1. A Windows-hosted `rustc_driver` / Wine / Windows-container sandbox for `rustc_ir` extraction and oracle execution (with `--network=none` equivalent isolation).
-  2. Splitting pure-logic modules from `windows::Win32` FFI calls, or mapping Win32 APIs (`HWND`, `HANDLE`, registry, COM, Tauri IPC) to Blood effect handlers.
-- **Realistic assessment:** Running `rustc_ir` in a Windows container to extract and convert *pure-logic* helpers inside Windows-only crates is realistic if a Windows sandbox is added. Automatically converting `Win32` / Tauri UI / COM FFI calls to Blood is **not realistic** without a dedicated Win32 runtime shim in Blood.
+## 2. Async (`async fn`, `.await`, `Future`, `tokio`)
+- **Feasibility:** Low-to-moderate for structured-concurrency pure orchestration; **not realistic** for general `Pin`/poll/`tokio` code.
+- **Design:** Map simple `async fn` + `.await` chains without `Pin` or manual `Future::poll` to Blood's structured-concurrency primitives, paired with deterministic replay harnesses (virtual clocks, scripted channels, fixed task scheduling).
+- **Risks:** Cancellation/drop semantics in `select!`, non-deterministic task interleaving hiding oracle mismatches, subtle lifetime escapes across `.await` points.
+- **Not realistic:** 1:1 lowering of custom `Future` state machines, `tokio` runtime internals, `Send`/`Sync` lifetime bounds, or lock-free work-stealing executors.
 
-## 2. Async (`async fn`, `.await`, `Future`, `tokio` — 47+ IR functions)
+## 3. Filesystem Effects (`Path`, `PathBuf`, `std::fs`, `std::io`, SQLite/DB)
+- **Feasibility:** Moderate for basic file read/write/create/remove helpers; **not realistic** for DB engines or OS-specific lock/mmap code.
+- **Design:** Lower `std::fs` / `std::io::{Read, Write, BufRead}` calls to Blood `needs { Fs }` / `needs { Io }` algebraic effects, and compare temporary-directory tree snapshots (file bytes, metadata, symlinks, error variants) between Rust and Blood in `--network=none` Docker.
+- **Risks:** OS-specific error codes, symlink/path-traversal edge cases, Windows vs. POSIX case sensitivity and path separators, non-atomic partial-write failures.
+- **Not realistic:** Converting `rusqlite`/`sqlx` internals, advisory file locks, memory-mapped I/O, or generic `AsRef<Path>` wrappers without FFI bindings.
 
-- **Current blocker:** `async` functions/methods and `Future`/`Stream` trait bounds are blocked at IR classification (`async function unsupported`: 30, `async method unsupported`: 17).
-- **What it would require:**
-  1. Mapping Rust's poll-based `Future` state machines and `tokio` tasks/channels/timers to Blood's structured concurrency / effect system (rather than `Future::poll` + `Pin<&mut Self>`).
-  2. Deterministic async oracle replay (mocked clocks, deterministic task scheduling, and channel/I/O transcripts) so Rust and Blood outputs remain comparable without flakiness.
-- **Realistic assessment:** Pure `async` orchestration over algebraic effects is **moderately realistic** in Blood, *only* for structured-concurrency subsets without `Pin`, `select!` cancellation subtleties, or `tokio` internals. General `Pin`/poll/executor-coupled Rust `async` is **not realistic** for deterministic 1:1 conversion.
+## 4. Network Effects (`std::net`, `reqwest`, `hyper`, RPC/TLS)
+- **Feasibility:** **Not realistic** on Blood `0.0.25`.
+- **Design:** Would require `needs { Net }` algebraic effects plus a deterministic record/replay proxy inside `--network=none` Docker, and production-grade HTTP/TLS/DNS libraries in Blood.
+- **Risks:** Blood `0.0.25` explicitly warns that its cryptography and TLS are **unaudited**; network timeouts, retries, chunking, and TLS handshakes cannot be verified deterministically without mocked transports.
+- **Not realistic:** Direct conversion of `reqwest`/`hyper`/`rustls`/`tonic` clients or servers.
 
-## 3. Filesystem (`Path`, `PathBuf`, `std::fs`, `std::io`, `AsRef<Path>`, SQLite/DB — 640+ IR functions)
+## 5. External Crates (`serde`, `sha2`, `blake3`, `regex`, `chrono`, `uuid`, `anyhow`, `sqlx`)
+- **Feasibility:** Partial for pure-Rust no-`unsafe` leaf crates (proven with `fnv 4/4`, `adler2 5/16`, `strsim 2/39`); **not realistic** for proc-macro/SIMD/`unsafe`-heavy crates.
+- **Design:** Two complementary paths: (a) recursive lowering for small pure-logic crates, or (b) curated, differentially tested Blood stdlib equivalents / wrappers for common error/data types (`anyhow::Error`, `hex`, `chrono`-style dates).
+- **Risks:** Hidden `unsafe` or SIMD dispatch (`cfg(target_feature)`), `build.rs` codegen, semantic drift between curated Blood replacements and pinned crate versions.
+- **Not realistic:** Automatic lowering of `serde` derive macros, `sqlx` compile-time query macros, `blake3`/`sha2` SIMD/assembly paths, or `regex` NFA/DFA engines with `unsafe`.
 
-- **Current blocker:** `unsupported Rust type Path` (136), `AsRef` (73), `Database` (49), `Repository` (16), `Journal` (17), `BlobStorage` (10).
-- **What it would require:**
-  1. Lowering `std::fs` / `std::io::{Read, Write}` calls to Blood `needs { Fs }` / `needs { Io }` algebraic effects.
-  2. Effect-handler test harnesses that snapshot a temporary directory tree (files, permissions, symlinks, exit/error codes) and compare filesystem state diffs between Rust and Blood in `--network=none` Docker.
-- **Realistic assessment:** Basic file read/write/create/remove over Blood's `Fs` effect is **realistic** for self-contained helpers. Converting `rusqlite`/`sqlx` database layers, atomic lockfile/mmap/OS-handle semantics, or `AsRef<Path>` generic wrappers automatically is **not realistic** without FFI bindings.
-
-## 4. Network (`std::net`, `reqwest`, `hyper`, RPC/TLS — 29+ IR functions)
-
-- **Current blocker:** Blocked on `reqwest`, `hyper`, `std::net`, TLS, and `async`.
-- **What it would require:**
-  1. Modeling network I/O via Blood algebraic effects (`needs { Net }`) with a deterministic record/replay proxy in the test harness (since `--network=none` forbids live sockets).
-  2. Implementing or binding HTTP/1.1, HTTP/2, TLS, and DNS in Blood's standard library (note: Blood `0.0.25` warns that its TLS/crypto is unaudited).
-- **Realistic assessment:** **Not realistic** right now. Beyond the `--network=none` verification constraint, Blood `0.0.25` does not have production-safe HTTP/TLS parity with `reqwest`/`rustls`/`hyper`.
-
-## 5. External Crates (`serde`, `sha2`, `blake3`, `regex`, `chrono`, `uuid`, `anyhow`, `sqlx` — 350+ IR functions)
-
-- **Current blocker:** External crate types and functions (`anyhow::Error`, `hex::decode`, `serde_json`, `sqlx` `E0277`, `sha2`, `ed25519_dalek`) are opaque or un-lowerable without their crate implementations.
-- **What it would require:**
-  1. Either recursive whole-dependency-tree lowering (which hits `unsafe`, SIMD, proc-macros, and `build.rs` in crates like `sha2`, `blake3`, `serde`, `regex`), **or**
-  2. A curated, differential-tested Blood stdlib/bridge mapping for pure-data crates (`hex`, `adler2`, `fnv`, `anyhow`-style error enums) and C-ABI FFI for crypto/DB crates.
-- **Realistic assessment:** Converting proc-macro/SIMD/unsafe-heavy crates (`serde`, `sqlx`, `sha2`, `blake3`, `ed25519_dalek`, `regex`) automatically is **not realistic**. Pure-Rust no-`unsafe` helper crates or curated 1:1 trait/error mappings (like `anyhow::Error` -> Blood `fails { Error }`) are **partially realistic** only where Blood has matching semantics.
+## 6. FFI Bridges (C-ABI / Native Shared Libraries / Wasm)
+- **Feasibility:** Moderate for **keeping** `unsafe`/crypto/DB/Win32 crates behind a C-ABI boundary rather than converting them.
+- **Design:** Compile the Rust crate as a `cdylib` exporting narrow C-ABI entry points (`extern "C"` with flat scalar/pointer+len structs), generate paired Blood extern bindings and ownership-safe wrapper functions, and run the existing differential harness across the boundary. (Same pattern as Transfusion's existing `runtime/addon.c` / `bindings.py` C/Python/Node bridges.)
+- **Risks:** Panic unwinding across FFI (UB unless caught with `catch_unwind`), memory ownership/allocator mismatches between Rust and Blood, ABI/endian/struct-padding drift, boundary call overhead (already measured in Transfusion's Python/Node boundary benchmarks where crossing frequently loses speed).
+- **Not realistic:** Zero-overhead automatic bridging of generic Rust APIs, trait objects (`dyn Trait`), complex nested lifetimes, or interior-mutable shared references across FFI.

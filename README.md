@@ -227,16 +227,38 @@ python scripts/demo_60s.py
 
 ### Pinned Crate Verification Coverage (Production Functions, `#[test]` Excluded)
 
-Totals are counted by `rustc_parse` AST analysis (`scripts/crate_coverage.py`), and every discovered function is verified against the original crate in `--network=none` Docker:
+Totals are generated from JSON reports by `scripts/update_readme_from_reports.py`. Every discovered function is verified against the original crate in `--network=none` Docker (in-crate `#[cfg(test)]` oracle with constructor recipes for private-field types):
 
-| Crate | Pinned SHA | Verified / Total | Exhaustive |
-| --- | --- | ---: | ---: |
-| `Neutron-0/rewind` | `81bc546` | `10 / 274` | `7` |
-| `Neutron-0/Rustrict` | `6cf518e` | `0 / 1330` | `0` |
-| `Spine` | `92efabd` | `43 / 2301` | `16` |
-| `Dex (src-tauri)` | `81d3ed9` | `0 / 1443` | `0` |
+**Primary set** ([docs/reports/round23_stage4.json](docs/reports/round23_stage4.json)): **57 verified**, **26 exhaustive**, **0 tested-limited**, **0 lost**.
 
-*(Numbers from [docs/reports/round19.json](docs/reports/round19.json): **53 verified total**, **23 exhaustive**, **0 tested-limited**, **0 lost**. Finite domains are tested exhaustively; non-finite domains require ≥64 valid cases. Separate second test set from [docs/reports/round19_second_set.json](docs/reports/round19_second_set.json): `adler2 2.0.1` `0/16`, `fnv 1.0.7` `0/4`, `strsim 0.11.1` `0/39`, `hex 0.4.3` `0/25`, `semver 1.0.28` `0/111`, blocked on `&mut self` private-field structs without public getters, `Default` generic impls, `str::trim()` Unicode, `FromIterator`/`BufRead`/`Iterator`/`Hash` trait bounds, and `NonZero`/`*mut u8`.)*
+| Crate | Pinned SHA | Verified / Total | Exhaustive | Limited |
+| --- | --- | ---: | ---: | ---: |
+| `Neutron-0/rewind` | `81bc546` | `10 / 274` | `7` | `0` |
+| `Neutron-0/Rustrict` | `6cf518e` | `0 / 1330` | `0` | `0` |
+| `Spine` | `9e1672a` | `47 / 2301` | `19` | `0` |
+| `Dex (src-tauri)` | `a337167-dirty` | `0 / 1468` | `0` | `0` |
+
+**Second set** ([docs/reports/round23_stage4_second_set.json](docs/reports/round23_stage4_second_set.json)): **11 / 195 verified**, **4 exhaustive**, **0 tested-limited**.
+
+| Crate | Verified / Total | Exhaustive | Limited |
+| --- | ---: | ---: | ---: |
+| `adler2 2.0.1` | `5 / 16` | `2` | `0` |
+| `fnv 1.0.7` | `4 / 4` | `1` | `0` |
+| `strsim 0.11.1` | `2 / 39` | `1` | `0` |
+| `hex 0.4.3` | `0 / 25` | `0` | `0` |
+| `semver 1.0.28` | `0 / 111` | `0` | `0` |
+
+**Held-out set (one-shot, converter not modified)** ([docs/reports/round25_held_out.json](docs/reports/round25_held_out.json)): **0 verified**, **0 exhaustive**, **0 tested-limited** (4 completed at `0/200`, 1 crashed on a pre-existing bug in `_collect_moved_locals`).
+
+| Crate | SHA-256 prefix | Verified / Total | Exhaustive | Status |
+| --- | --- | ---: | ---: | --- |
+| `crc32fast 1.4.2` | `a97769d94dda` | `0 / 47` | `0` | `completed` |
+| `siphasher 1.0.1` | `56199f7ddabf` | `0 / 126` | `0` | `completed` |
+| `percent-encoding 2.3.1` | `e3148f504620` | `0 / 21` | `0` | `completed` |
+| `itoa 1.0.14` | `d75a2a4b1b19` | `0 / 6` | `0` | `completed` |
+| `fastrand 2.3.0` | `37909eebbb50` | `0 / crash` | `0` | `error: NameError: name 'known_types' is not defined at src/transfusion/rust_ir.py:441 (_collect_moved_locals)` |
+
+**Stage 1 audit** ([stage1_mutation_audit.json](docs/reports/stage1_mutation_audit.json), [stage1_fuzz_report.json](docs/reports/stage1_fuzz_report.json)): **97/97 mutants killed** (`survived=0` on 53 verified functions); **748 fuzz values + 132 traps matched**, **0 mismatches** across 60 seeds.
 
 ### Verified Code Benchmarks: Rust vs. Blood `0.0.25` (`--network=none`, 7 paired runs)
 
@@ -244,10 +266,10 @@ Measured by `scripts/rust_vs_blood_bench.py` ([docs/reports/benchmarks_rust_vs_b
 
 | Benchmark | Iterations | Rust median | Blood median | Blood / Rust |
 | --- | ---: | ---: | ---: | ---: |
-| `is_binary_content_4k` | 50,000 | 41.49 ms | 29.08 ms | `0.70×` (Blood faster) |
-| `from_u8_algo` | 5,000,000 | 7.60 ms | 2.32 ms | `0.31×` (Blood faster) |
-| `sum_range_1000` | 200,000 | 0.89 ms | 39.92 ms | `45.02×` (Blood slower) |
-| `slice_prefix_64` | 500,000 | 1.47 ms | 6.79 ms | `4.62×` (Blood slower) |
+| `is_binary_content_4k` | 50,000 | 40.66 ms | 26.64 ms | `0.66×` (Blood faster) |
+| `from_u8_algo` | 5,000,000 | 7.19 ms | 1.89 ms | `0.26×` (Blood faster) |
+| `sum_range_1000` | 200,000 | 0.75 ms | 38.92 ms | `51.58×` (Blood slower) |
+| `slice_prefix_64` | 500,000 | 1.39 ms | 6.23 ms | `4.49×` (Blood slower) |
 
 ### Rust vs. Blood `0.0.25` Microbenchmarks (`--network=none`, `2 × 20` runs)
 
