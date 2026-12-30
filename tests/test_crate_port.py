@@ -775,6 +775,50 @@ pub fn bad_float_lit() -> f32 {
             self.assertEqual(by_name["bad_float_lit"]["category"], "unsupported_feature")
 
     @unittest.skipUnless(READY, "Docker sandbox image unavailable")
+    def test_asref_bytes_endian_bytes_and_vec_turbofish_verify(self):
+        with TemporaryDirectory(prefix="tf-p3-") as tmp:
+            root = Path(tmp) / "crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "p3_test"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text(
+                """
+pub fn checksum_bytes<T: AsRef<[u8]>>(data: T) -> u32 {
+    let b = data.as_ref();
+    let mut acc: u32 = 0;
+    for &x in b {
+        acc = acc.wrapping_add(x as u32);
+    }
+    acc
+}
+pub fn le_and_be(x: u32) -> [u8; 4] {
+    let le = x.to_le_bytes();
+    let be = x.to_be_bytes();
+    [le[0] ^ be[0], le[1] ^ be[1], le[2] ^ be[2], le[3] ^ be[3]]
+}
+pub fn mk_vec(n: u8) -> Vec<u8> {
+    let mut v = Vec::<u8>::new();
+    v.push(n);
+    v
+}
+pub fn bad_asref_path<P: AsRef<std::path::Path>>(p: P) -> usize {
+    let _ = p;
+    1
+}
+""",
+                encoding="utf-8",
+            )
+            res = evaluate_cargo_root("p3_test", root)
+            by_name = {it["name"]: it for it in res["items"]}
+            self.assertEqual(by_name["checksum_bytes"]["status"], "verified", by_name.get("checksum_bytes"))
+            self.assertEqual(by_name["le_and_be"]["status"], "verified", by_name.get("le_and_be"))
+            self.assertEqual(by_name["mk_vec"]["status"], "verified", by_name.get("mk_vec"))
+            self.assertEqual(by_name["bad_asref_path"]["status"], "blocked")
+            self.assertEqual(by_name["bad_asref_path"]["category"], "unsupported_feature")
+
+    @unittest.skipUnless(READY, "Docker sandbox image unavailable")
     def test_private_field_struct_without_public_ctor_is_harness_blocker(self):
         with TemporaryDirectory(prefix="tf-priv-struct-") as tmp:
             root = Path(tmp) / "crate"

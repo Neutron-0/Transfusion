@@ -126,6 +126,23 @@ fn classify_generics<'tcx>(
                 }
                 if matches!(
                     trait_path.as_str(),
+                    "core::convert::AsRef" | "std::convert::AsRef"
+                ) && tp.trait_ref.args.len() == 2 {
+                    let target_s = ty_str(tcx, tp.trait_ref.args.type_at(1));
+                    if target_s == "[u8]" || target_s == "&[u8]" {
+                        if let ty::Param(p) = tp.trait_ref.self_ty().kind() {
+                            let pname = p.name.as_str();
+                            if let Some((_, bounds)) = type_params.iter_mut().find(|(n, _)| n == pname) {
+                                if !bounds.iter().any(|b| b == "AsRef:[u8]") {
+                                    bounds.push("AsRef:[u8]".to_string());
+                                }
+                                continue;
+                            }
+                        }
+                    }
+                }
+                if matches!(
+                    trait_path.as_str(),
                     "core::convert::Into" | "std::convert::Into"
                 ) && tp.trait_ref.args.len() == 2 {
                     let target_s = ty_str(tcx, tp.trait_ref.args.type_at(1));
@@ -184,7 +201,7 @@ fn classify_generics<'tcx>(
             }
         }
     }
-    if has_impl_trait && type_params.iter().any(|(n, bs)| n.starts_with("impl ") && bs.iter().all(|b| b != "Into:str")) {
+    if has_impl_trait && type_params.iter().any(|(n, bs)| n.starts_with("impl ") && bs.iter().all(|b| b != "Into:str" && b != "AsRef:[u8]")) {
         return Err(format!("trait-bounded generic {} unsupported (impl Trait)", kind_label));
     }
     Ok((type_params, has_lifetime))
@@ -252,6 +269,7 @@ fn pat_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, pat: &hir::Pa
             format!("{{\"kind\":\"bind\",\"name\":{}}}", esc(ident.name.as_str()))
         }
         hir::PatKind::Wild => "{\"kind\":\"wild\"}".to_string(),
+        hir::PatKind::Ref(inner, _, _) => pat_json(tcx, typeck, inner),
         hir::PatKind::TupleStruct(qpath, pats, dd) => {
             if dd.as_opt_usize().is_some() {
                 return "{\"kind\":\"unsupported\",\"reason\":\".. in tuple struct pattern\"}".to_string();

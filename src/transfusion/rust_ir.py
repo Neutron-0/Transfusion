@@ -477,16 +477,18 @@ def _collect_moved_locals(node: dict[str, Any] | None, *, in_move_pos: bool) -> 
     return moved
 
 
-def _extract_into_str_params(raw_tps: Any) -> tuple[set[str], list[Any]]:
-    """Split type params into (into_str_names, remaining_type_params)."""
-    into_str: set[str] = set()
+def _extract_monomorph_params(raw_tps: Any) -> tuple[dict[str, tuple[str, str]], list[Any]]:
+    """Split type params into ({name: (blood_ty, rust_orig_ty)}, remaining_type_params)."""
+    mono: dict[str, tuple[str, str]] = {}
     rem: list[Any] = []
     for tp in raw_tps or []:
         if isinstance(tp, dict) and tp.get("bounds") == ["Into:str"]:
-            into_str.add(tp["name"])
+            mono[tp["name"]] = ("str", "&str")
+        elif isinstance(tp, dict) and tp.get("bounds") == ["AsRef:[u8]"]:
+            mono[tp["name"]] = ("&[u8]", "&[u8]")
         else:
             rem.append(tp)
-    return into_str, rem
+    return mono, rem
 
 
 def _check_ty(
@@ -1136,6 +1138,8 @@ def _lower_expr(
         for st in node["stmts"]:
             if st["kind"] == "let":
                 lty = _check_ty(st["ty"], known_types, type_params=type_params)
+                if lty == "&[u8]":
+                    lty = "[u8]"
                 init = _lower_expr(st["init"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
                 lines.append(f"let {st['name']}: {lty} = {init}")
             elif st["kind"] == "let_else":
@@ -1223,7 +1227,7 @@ def _lower_expr(
             if cp_norm in ("std::collections::HashSet::with_capacity", "std::collections::hash_set::HashSet::with_capacity", "HashSet::with_capacity"):
                 return "Set.new()"
         if callee_node.get("kind") == "path" and not node["args"]:
-            cp = callee_node.get("path", "")
+            cp = callee_node.get("path", "").replace("::<T>", "").replace("::<K, V>", "")
             if cp in ("std::string::String::new", "alloc::string::String::new", "String::new"):
                 return '""'
             if cp in ("std::vec::Vec::new", "alloc::vec::Vec::new", "Vec::new"):
@@ -1505,6 +1509,19 @@ def _lower_expr(
                 "    }\n"
                 "}"
             )
+        if meth == "as_ref" and not args and recv_ty in type_params:
+            return recv
+        if meth in ("to_le_bytes", "to_be_bytes") and not args and recv_ty in ("u16", "u32", "u64", "i16", "i32", "i64"):
+            bits = int(recv_ty[1:])
+            nbytes = bits // 8
+            ut = f"u{bits}"
+            val_expr = f"({recv}).to_{ut}()" if recv_ty.startswith("i") else recv
+            shifts = [8 * i for i in range(nbytes)] if meth == "to_le_bytes" else [8 * (nbytes - 1 - i) for i in range(nbytes)]
+            parts = [
+                (f"(({val_expr} >> {sh}{ut}) & 255{ut}).to_u8()" if sh > 0 else f"({val_expr} & 255{ut}).to_u8()")
+                for sh in shifts
+            ]
+            return "[" + ", ".join(parts) + "]"
         if meth == "into" and not args:
             res_ty = node.get("ty", "")
             if res_ty in ("str", "String", "std::string::String", "alloc::string::String") and (
@@ -1533,8 +1550,8 @@ def _lower_expr(
             return f"_sat_sub_{node['ty']}({recv}, {args[0]})"
         if meth == "contains" and len(args) == 1 and recv_ty in ("&[u8]", "[u8]"):
             return f"_slice_contains_u8({recv}, {args[0]})"
-        if meth in ("wrapping_mul", "wrapping_add", "wrapping_sub") and len(args) == 1 and node["ty"] == "u64":
-            return f"_{meth}_u64({recv}, {args[0]})"
+        if meth in ("wrapping_mul", "wrapping_add", "wrapping_sub") and len(args) == 1 and node["ty"] in _INT_TYPES:
+            return f"_{meth}_{node['ty']}({recv}, {args[0]})"
         recv_base = recv_ty.split("<", 1)[0]
         if f"{recv_base}.{meth}" in fn_map:
             mfn = fn_map[f"{recv_base}.{meth}"]
@@ -1693,9 +1710,9 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
         if fn.get("blocked_reason"):
             blocked_items.append({"kind": "fn", "name": fpath, "reason": fn["blocked_reason"]})
             continue
-        into_str_tps, tps = _extract_into_str_params(fn.get("type_params"))
+        mono_tps, tps = _extract_monomorph_params(fn.get("type_params"))
         tp_names = frozenset(tp["name"] for tp in tps)
-        lower_tp_names = tp_names | into_str_tps
+        lower_tp_names = tp_names | set(mono_tps.keys())
         non_copy_tps = {tp["name"] for tp in tps if "Copy" not in (tp.get("bounds") or [])}
         try:
             if tps and fn.get("result_is_ref"):
@@ -1705,13 +1722,13 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             mut_ref_flags = []
             mut_shadows = []
             for p in fn["params"]:
-                raw_pty = "str" if p["ty"] in into_str_tps else p["ty"]
+                raw_pty = mono_tps[p["ty"]][0] if p["ty"] in mono_tps else p["ty"]
                 is_mut_ref = raw_pty.startswith("&mut ")
                 if is_mut_ref:
                     raw_pty = raw_pty[5:].strip()
                 pty = _check_ty(raw_pty, known_types, type_params=tp_names)
                 params.append((p["name"], pty, bool(p.get("is_ref"))))
-                orig_params.append("&str" if p["ty"] in into_str_tps else p.get("orig_ty", p["ty"]))
+                orig_params.append(mono_tps[p["ty"]][1] if p["ty"] in mono_tps else p.get("orig_ty", p["ty"]))
                 mut_ref_flags.append(is_mut_ref)
                 if p.get("mut_param"):
                     mut_shadows.append(f"let {p['name']}: {pty} = {p['name']}")
@@ -1840,9 +1857,9 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
         if mtype not in known_types:
             blocked_items.append({"kind": "method", "name": full, "reason": f"receiver type {mtype} is blocked"})
             continue
-        into_str_tps, tps = _extract_into_str_params(m.get("type_params"))
+        mono_tps, tps = _extract_monomorph_params(m.get("type_params"))
         tp_names = frozenset(tp["name"] for tp in tps)
-        lower_tp_names = tp_names | into_str_tps
+        lower_tp_names = tp_names | set(mono_tps.keys())
         non_copy_tps = {tp["name"] for tp in tps if "Copy" not in (tp.get("bounds") or [])}
         try:
             if tps and m.get("result_is_ref"):
@@ -1852,14 +1869,14 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             mut_ref_flags = []
             mut_shadows = []
             for p in m["params"]:
-                raw_pty = "str" if p["ty"] in into_str_tps else p["ty"]
+                raw_pty = mono_tps[p["ty"]][0] if p["ty"] in mono_tps else p["ty"]
                 is_mut_ref = raw_pty.startswith("&mut ")
                 if is_mut_ref:
                     raw_pty = raw_pty[5:].strip()
                 pty = _check_ty(raw_pty, known_types, type_params=tp_names)
                 pname = "me" if p["name"] == "self" else p["name"]
                 params.append((pname, pty, bool(p.get("is_ref"))))
-                orig_params.append("&str" if p["ty"] in into_str_tps else p.get("orig_ty", p["ty"]))
+                orig_params.append(mono_tps[p["ty"]][1] if p["ty"] in mono_tps else p.get("orig_ty", p["ty"]))
                 mut_ref_flags.append(is_mut_ref)
                 if p.get("mut_param"):
                     mut_shadows.append(f"let {pname}: {pty} = {pname}")
@@ -1990,8 +2007,9 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             "}\n\n"
         ) + blood_code
     for wop, sym in (("wrapping_mul", "*"), ("wrapping_add", "+"), ("wrapping_sub", "-")):
-        if f"_{wop}_u64(" in blood_code:
-            blood_code = f"@overflow(wrap)\npriv fn _{wop}_u64(a: u64, b: u64) -> u64 {{ a {sym} b }}\n\n" + blood_code
+        for wty in sorted(_INT_TYPES):
+            if f"_{wop}_{wty}(" in blood_code:
+                blood_code = f"@overflow(wrap)\npriv fn _{wop}_{wty}(a: {wty}, b: {wty}) -> {wty} {{ a {sym} b }}\n\n" + blood_code
     for uty in ("u8", "u16", "u32", "u64"):
         if f"_sat_sub_{uty}(" in blood_code:
             blood_code = f"priv fn _sat_sub_{uty}(a: {uty}, b: {uty}) -> {uty} {{ if a > b {{ a - b }} else {{ 0{uty} }} }}\n\n" + blood_code
