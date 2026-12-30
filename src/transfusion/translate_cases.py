@@ -9,7 +9,8 @@ from .core import LIMIT, require, wire
 
 
 _SAFE = 2**53 - 1
-_INTS = {"i32": (-2**31, 2**31 - 1), "u32": (0, 2**32 - 1),
+_INTS = {"i8": (-128, 127), "u8": (0, 255), "i16": (-32768, 32767), "u16": (0, 65535),
+         "i32": (-2**31, 2**31 - 1), "u32": (0, 2**32 - 1),
          "i64": (-_SAFE, _SAFE), "u64": (0, _SAFE)}
 _BYTES = (b"", b"\xff", b"\0", b"\0\x7f\x80\xff\0", b"\xff" * 32, bytes(range(256)))
 # Paired probes distinguish Python code points from UTF-8 bytes, UTF-16 units

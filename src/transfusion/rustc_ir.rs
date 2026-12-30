@@ -107,12 +107,17 @@ fn pat_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, pat: &hir::Pa
                 .collect();
             format!("{{\"kind\":\"struct\",\"path\":{},\"fields\":[{}]}}", esc(&name), fs.join(","))
         }
+        hir::PatKind::Or(pats) => {
+            let items: Vec<String> = pats.iter().map(|p| pat_json(tcx, typeck, p)).collect();
+            format!("{{\"kind\":\"or\",\"pats\":[{}]}}", items.join(","))
+        }
         hir::PatKind::Expr(pat_expr) => {
             match pat_expr.kind {
                 hir::PatExprKind::Lit { lit, negated } => {
                     let val = match lit.node {
                         ast::LitKind::Int(v, _) => format!("{}{}", if negated { "-" } else { "" }, v.get()),
                         ast::LitKind::Bool(b) => if b { "true" } else { "false" }.to_string(),
+                        ast::LitKind::Str(sym, _) if !negated => sym.as_str().to_string(),
                         _ => return "{\"kind\":\"unsupported\",\"reason\":\"unsupported literal pattern\"}".to_string(),
                     };
                     let ty = ty_str(tcx, typeck.pat_ty(pat));

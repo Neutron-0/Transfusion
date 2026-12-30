@@ -136,6 +136,8 @@ def _lower_pat(pat: dict[str, Any], known_enums: dict[str, dict[str, Any]]) -> s
             return f"{val}{ty}"
         if ty == "bool":
             return val
+        if ty == "str":
+            return json.dumps(val, ensure_ascii=False)
         raise Problem(f"unsupported literal pattern type {ty}")
     if kind == "path":
         p = pat["path"].replace("::", ".")
@@ -315,12 +317,32 @@ def _lower_expr(
             raise Problem("unsupported Rust match")
         scrut = _lower_expr(node["scrut"], known_types, known_enums, fn_map, allow_enums)
         arms = []
+
+        def _has_bind(p: dict[str, Any]) -> bool:
+            if p.get("kind") == "bind":
+                return True
+            for sp in p.get("pats", []):
+                if _has_bind(sp):
+                    return True
+            for sf in p.get("fields", []):
+                if _has_bind(sf.get("pat", {})):
+                    return True
+            return False
+
         for arm in node["arms"]:
-            pat = _lower_pat(arm["pat"], known_enums)
             if arm["body"] is None:
                 raise Problem("unsupported match guard")
             body = _lower_expr(arm["body"], known_types, known_enums, fn_map, allow_enums)
-            arms.append(f"        {pat} => {body},")
+            raw_pat = arm["pat"]
+            if raw_pat.get("kind") == "or":
+                if _has_bind(raw_pat):
+                    raise Problem("unsupported or-pattern with bindings")
+                for sub_pat in raw_pat.get("pats", []):
+                    pat = _lower_pat(sub_pat, known_enums)
+                    arms.append(f"        {pat} => {body},")
+            else:
+                pat = _lower_pat(raw_pat, known_enums)
+                arms.append(f"        {pat} => {body},")
         return "match " + scrut + " {\n" + "\n".join(arms) + "\n    }"
     if kind == "loop":
         body = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums)
@@ -363,12 +385,14 @@ def _lower_expr(
         args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums) for a in node["args"]]
         if meth == "len" and not args:
             return f"{recv}.len()"
+        if meth == "is_empty" and not args and node["recv"].get("ty") in ("str", "String", "&[u8]", "[u8]"):
+            return f"({recv}.len() == 0u64)"
         if meth == "min" and len(args) == 1:
             return f"std.num.min({recv}, {args[0]})"
         if meth == "max" and len(args) == 1:
             return f"std.num.max({recv}, {args[0]})"
-        if meth == "saturating_sub" and len(args) == 1 and node["ty"] == "u64":
-            return f"_sat_sub_u64({recv}, {args[0]})"
+        if meth == "saturating_sub" and len(args) == 1 and node["ty"] in ("u8", "u16", "u32", "u64"):
+            return f"_sat_sub_{node['ty']}({recv}, {args[0]})"
         if meth == "contains" and len(args) == 1 and node["recv"].get("ty") in ("&[u8]", "[u8]"):
             return f"_slice_contains_u8({recv}, {args[0]})"
         if meth in ("wrapping_mul", "wrapping_add", "wrapping_sub") and len(args) == 1 and node["ty"] == "u64":
@@ -566,8 +590,9 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
     for wop, sym in (("wrapping_mul", "*"), ("wrapping_add", "+"), ("wrapping_sub", "-")):
         if f"_{wop}_u64(" in blood_code:
             blood_code = f"@overflow(wrap)\npriv fn _{wop}_u64(a: u64, b: u64) -> u64 {{ a {sym} b }}\n\n" + blood_code
-    if "_sat_sub_u64(" in blood_code:
-        blood_code = "priv fn _sat_sub_u64(a: u64, b: u64) -> u64 { if a > b { a - b } else { 0u64 } }\n\n" + blood_code
+    for uty in ("u8", "u16", "u32", "u64"):
+        if f"_sat_sub_{uty}(" in blood_code:
+            blood_code = f"priv fn _sat_sub_{uty}(a: {uty}, b: {uty}) -> {uty} {{ if a > b {{ a - b }} else {{ 0{uty} }} }}\n\n" + blood_code
     return {
         "blood_code": blood_code,
         "structs": sorted(known_structs),
