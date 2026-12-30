@@ -740,6 +740,41 @@ pub fn bad_mut_ret(a: &mut Acc) -> &mut i32 {
             self.assertEqual(by_name["bad_mut_ret"]["category"], "unsupported_feature")
 
     @unittest.skipUnless(READY, "Docker sandbox image unavailable")
+    def test_byte_char_literals_chars_and_ascii_ops_verify(self):
+        with TemporaryDirectory(prefix="tf-chars-p2-") as tmp:
+            root = Path(tmp) / "crate"
+            mkdir(root / "src")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "chars_p2"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "lib.rs").write_text(
+                """
+pub fn byte_and_char_lits(b: u8, s: &str) -> bool {
+    let tag = b"OK";
+    (b == b'A' || b == tag[0]) && s.is_ascii()
+}
+pub fn count_ascii_digits(s: &str) -> usize {
+    s.chars().filter(|c| c.is_ascii_digit() || *c == 'é').count()
+}
+pub fn eq_ci(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
+}
+pub fn bad_float_lit() -> f32 {
+    1.5f32
+}
+""",
+                encoding="utf-8",
+            )
+            res = evaluate_cargo_root("chars_p2", root)
+            by_name = {it["name"]: it for it in res["items"]}
+            self.assertEqual(by_name["byte_and_char_lits"]["status"], "verified", by_name.get("byte_and_char_lits"))
+            self.assertEqual(by_name["count_ascii_digits"]["status"], "verified", by_name.get("count_ascii_digits"))
+            self.assertEqual(by_name["eq_ci"]["status"], "verified", by_name.get("eq_ci"))
+            self.assertEqual(by_name["bad_float_lit"]["status"], "blocked")
+            self.assertEqual(by_name["bad_float_lit"]["category"], "unsupported_feature")
+
+    @unittest.skipUnless(READY, "Docker sandbox image unavailable")
     def test_private_field_struct_without_public_ctor_is_harness_blocker(self):
         with TemporaryDirectory(prefix="tf-priv-struct-") as tmp:
             root = Path(tmp) / "crate"

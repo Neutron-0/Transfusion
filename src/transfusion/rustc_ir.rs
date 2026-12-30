@@ -288,6 +288,8 @@ fn pat_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, pat: &hir::Pa
                     let val = match lit.node {
                         ast::LitKind::Int(v, _) => format!("{}{}", if negated { "-" } else { "" }, v.get()),
                         ast::LitKind::Bool(b) => if b { "true" } else { "false" }.to_string(),
+                        ast::LitKind::Byte(b) if !negated => b.to_string(),
+                        ast::LitKind::Char(c) if !negated => (c as u32).to_string(),
                         ast::LitKind::Str(sym, _) if !negated => sym.as_str().to_string(),
                         _ => return "{\"kind\":\"unsupported\",\"reason\":\"unsupported literal pattern\"}".to_string(),
                     };
@@ -312,9 +314,15 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
     let ty = ty_str(tcx, typeck.expr_ty(expr));
     match expr.kind {
         hir::ExprKind::Lit(lit) => {
+            if let ast::LitKind::ByteStr(bytes, _) = &lit.node {
+                let items: Vec<String> = bytes.as_byte_str().iter().map(|b| b.to_string()).collect();
+                return format!("{{\"kind\":\"lit\",\"ty\":\"&[u8]\",\"value\":[{}]}}", items.join(","));
+            }
             let val = match lit.node {
                 ast::LitKind::Int(v, _) => v.get().to_string(),
                 ast::LitKind::Bool(b) => if b { "true" } else { "false" }.to_string(),
+                ast::LitKind::Byte(b) => b.to_string(),
+                ast::LitKind::Char(c) => (c as u32).to_string(),
                 ast::LitKind::Float(sym, _) => sym.as_str().to_string(),
                 ast::LitKind::Str(sym, _) => sym.as_str().to_string(),
                 _ => return format!("{{\"kind\":\"unsupported\",\"reason\":\"unsupported literal\"}}"),

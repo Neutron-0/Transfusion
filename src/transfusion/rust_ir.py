@@ -498,6 +498,8 @@ def _check_ty(
 ) -> str:
     if ty in ("String", "std::string::String", "alloc::string::String") and allow_string:
         return "str"
+    if ty == "char":
+        return "u32"
     if ty in type_params:
         return ty
     if ty in _SCALARS or ty in known_types or ty == "()" or _is_fixed_array(ty) is not None:
@@ -806,6 +808,8 @@ def _try_lower_iter_pipeline(
         elif m in ("iter", "into_iter") and not a:
             cur = cur.get("recv")
             break
+        elif m == "chars" and not a:
+            break
         else:
             return None
     stages.reverse()
@@ -814,8 +818,17 @@ def _try_lower_iter_pipeline(
         return None
 
     is_range = cur.get("kind") == "struct_lit" and cur.get("path", "").endswith("::Range")
+    is_chars = False
+    if (
+        isinstance(cur, dict)
+        and cur.get("kind") == "method_call"
+        and cur.get("method") == "chars"
+        and not cur.get("args")
+        and cur.get("recv", {}).get("ty", "") in ("str", "String", "std::string::String", "alloc::string::String", "&str")
+    ):
+        is_chars = True
     cur_ty = cur.get("ty", "")
-    is_seq = parse_vec_type(cur_ty) is not None or parse_slice_type(cur_ty) is not None or _is_fixed_array(cur_ty) is not None
+    is_seq = is_chars or parse_vec_type(cur_ty) is not None or parse_slice_type(cur_ty) is not None or _is_fixed_array(cur_ty) is not None
     if not (is_range or is_seq):
         return None
 
@@ -887,7 +900,11 @@ def _try_lower_iter_pipeline(
             "}"
         )
 
-    src_s = _lower_expr(cur, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+    src_s = (
+        f"_str_chars({_lower_expr(cur['recv'], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)})"
+        if is_chars
+        else _lower_expr(cur, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+    )
     return (
         "{\n"
         f"    {init_line}\n"
@@ -968,6 +985,8 @@ def _lower_expr(
     if kind == "lit":
         ty = _check_ty(node["ty"], known_types, type_params=type_params)
         val = node["value"]
+        if ty == "&[u8]" and isinstance(val, list):
+            return "[" + ", ".join(f"{int(b)}u8" for b in val) + "]"
         if ty in _INT_TYPES:
             return f"{val}{ty}"
         if ty == "f64":
@@ -1049,9 +1068,29 @@ def _lower_expr(
         else:
             raise Problem(f"unsupported for-loop pattern {pkind}")
         it = node["iter"]
+        is_chars_it = (
+            it.get("kind") == "method_call"
+            and it.get("method") == "chars"
+            and not it.get("args")
+            and it.get("recv", {}).get("ty", "") in ("str", "String", "std::string::String", "alloc::string::String", "&str")
+        )
         if it.get("kind") == "method_call" and it.get("method") == "iter" and not it.get("args"):
             it = it["recv"]
         body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        if is_chars_it:
+            recv_s = _lower_expr(it["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return (
+                "{\n"
+                f"    let _col = _str_chars({recv_s})\n"
+                "    let _len = _col.len()\n"
+                "    let _idx = 0u64\n"
+                "    while _idx < _len {\n"
+                f"        let {var_name} = _col[_idx]\n"
+                "        _idx = _idx + 1u64\n"
+                f"        {body_s}\n"
+                "    }\n"
+                "}"
+            )
         if it.get("kind") == "struct_lit" and it.get("path", "").endswith("::Range"):
             fmap = {f["name"]: f["expr"] for f in it.get("fields", [])}
             if "start" in fmap and "end" in fmap:
@@ -1359,6 +1398,21 @@ def _lower_expr(
                 return recv
             if meth == "as_bytes" and not args:
                 return f"std.bytes.of_str({recv}).view_of()"
+            if meth == "is_ascii" and not args:
+                return f"_str_is_ascii({recv})"
+            if meth == "eq_ignore_ascii_case" and len(args) == 1 and arg0_is_str:
+                return f"_str_eq_ignore_ascii_case({recv}, {args[0]})"
+        if recv_ty == "char" and not args:
+            if meth == "is_ascii":
+                return f"({recv} <= 127u32)"
+            if meth == "is_ascii_digit":
+                return f"({recv} >= 48u32 && {recv} <= 57u32)"
+            if meth == "is_ascii_alphabetic":
+                return f"(({recv} >= 65u32 && {recv} <= 90u32) || ({recv} >= 97u32 && {recv} <= 122u32))"
+            if meth == "is_ascii_alphanumeric":
+                return f"(({recv} >= 48u32 && {recv} <= 57u32) || ({recv} >= 65u32 && {recv} <= 90u32) || ({recv} >= 97u32 && {recv} <= 122u32))"
+            if meth == "is_ascii_whitespace":
+                return f"({recv} == 32u32 || {recv} == 9u32 || {recv} == 10u32 || {recv} == 12u32 || {recv} == 13u32)"
         if meth == "contains_key" and len(args) == 1 and is_map:
             return f"{recv}.contains({args[0]})"
         if meth == "get" and len(args) == 1 and is_map:
@@ -1701,6 +1755,68 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             blocked_items.append({"kind": "fn", "name": fpath, "reason": str(exc)})
 
     blood_code = "\n\n".join(decls + fn_decls) + "\n"
+    if "_str_chars(" in blood_code:
+        helper = (
+            "priv fn _str_chars(s: str) -> Vec<u32> {\n"
+            "    let b: Vec<u8> = std.bytes.of_str(s)\n"
+            "    let out = Vec.new<u32>()\n"
+            "    let i: u64 = 0u64\n"
+            "    let n: u64 = b.len()\n"
+            "    while i < n {\n"
+            "        let b0: u32 = b[i].to_u32()\n"
+            "        if b0 < 128u32 {\n"
+            "            out.push(b0)\n"
+            "            i = i + 1u64\n"
+            "        } else if b0 < 224u32 && (i + 1u64) < n {\n"
+            "            let cp: u32 = ((b0 & 31u32) << 6u32) | (b[i + 1u64].to_u32() & 63u32)\n"
+            "            out.push(cp)\n"
+            "            i = i + 2u64\n"
+            "        } else if b0 < 240u32 && (i + 2u64) < n {\n"
+            "            let cp: u32 = ((b0 & 15u32) << 12u32) | ((b[i + 1u64].to_u32() & 63u32) << 6u32) | (b[i + 2u64].to_u32() & 63u32)\n"
+            "            out.push(cp)\n"
+            "            i = i + 3u64\n"
+            "        } else if (i + 3u64) < n {\n"
+            "            let cp: u32 = ((b0 & 7u32) << 18u32) | ((b[i + 1u64].to_u32() & 63u32) << 12u32) | ((b[i + 2u64].to_u32() & 63u32) << 6u32) | (b[i + 3u64].to_u32() & 63u32)\n"
+            "            out.push(cp)\n"
+            "            i = i + 4u64\n"
+            "        } else {\n"
+            "            i = i + 1u64\n"
+            "        }\n"
+            "    }\n"
+            "    out\n"
+            "}\n\n"
+        )
+        blood_code = helper + blood_code
+    if "_str_is_ascii(" in blood_code:
+        helper = (
+            "priv fn _str_is_ascii(s: str) -> bool {\n"
+            "    let b: Vec<u8> = std.bytes.of_str(s)\n"
+            "    let i: u64 = 0u64\n"
+            "    while i < b.len() {\n"
+            "        if b[i] >= 128u8 { return false }\n"
+            "        i = i + 1u64\n"
+            "    }\n"
+            "    true\n"
+            "}\n\n"
+        )
+        blood_code = helper + blood_code
+    if "_str_eq_ignore_ascii_case(" in blood_code:
+        helper = (
+            "priv fn _str_eq_ignore_ascii_case(a: str, b: str) -> bool {\n"
+            "    let ba: Vec<u8> = std.bytes.of_str(a)\n"
+            "    let bb: Vec<u8> = std.bytes.of_str(b)\n"
+            "    if ba.len() != bb.len() { return false }\n"
+            "    let i: u64 = 0u64\n"
+            "    while i < ba.len() {\n"
+            "        let ca: u8 = if ba[i] >= 65u8 && ba[i] <= 90u8 { ba[i] + 32u8 } else { ba[i] }\n"
+            "        let cb: u8 = if bb[i] >= 65u8 && bb[i] <= 90u8 { bb[i] + 32u8 } else { bb[i] }\n"
+            "        if ca != cb { return false }\n"
+            "        i = i + 1u64\n"
+            "    }\n"
+            "    true\n"
+            "}\n\n"
+        )
+        blood_code = helper + blood_code
     if "_slice_contains_u8(" in blood_code:
         helper = (
             "priv fn _slice_contains_u8(s: [u8], target: u8) -> bool {\n"
@@ -1787,6 +1903,68 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             blocked_items.append({"kind": "method", "name": full, "reason": str(exc)})
 
     blood_code = "\n\n".join(decls + fn_decls) + "\n"
+    if "_str_chars(" in blood_code:
+        helper = (
+            "priv fn _str_chars(s: str) -> Vec<u32> {\n"
+            "    let b: Vec<u8> = std.bytes.of_str(s)\n"
+            "    let out = Vec.new<u32>()\n"
+            "    let i: u64 = 0u64\n"
+            "    let n: u64 = b.len()\n"
+            "    while i < n {\n"
+            "        let b0: u32 = b[i].to_u32()\n"
+            "        if b0 < 128u32 {\n"
+            "            out.push(b0)\n"
+            "            i = i + 1u64\n"
+            "        } else if b0 < 224u32 && (i + 1u64) < n {\n"
+            "            let cp: u32 = ((b0 & 31u32) << 6u32) | (b[i + 1u64].to_u32() & 63u32)\n"
+            "            out.push(cp)\n"
+            "            i = i + 2u64\n"
+            "        } else if b0 < 240u32 && (i + 2u64) < n {\n"
+            "            let cp: u32 = ((b0 & 15u32) << 12u32) | ((b[i + 1u64].to_u32() & 63u32) << 6u32) | (b[i + 2u64].to_u32() & 63u32)\n"
+            "            out.push(cp)\n"
+            "            i = i + 3u64\n"
+            "        } else if (i + 3u64) < n {\n"
+            "            let cp: u32 = ((b0 & 7u32) << 18u32) | ((b[i + 1u64].to_u32() & 63u32) << 12u32) | ((b[i + 2u64].to_u32() & 63u32) << 6u32) | (b[i + 3u64].to_u32() & 63u32)\n"
+            "            out.push(cp)\n"
+            "            i = i + 4u64\n"
+            "        } else {\n"
+            "            i = i + 1u64\n"
+            "        }\n"
+            "    }\n"
+            "    out\n"
+            "}\n\n"
+        )
+        blood_code = helper + blood_code
+    if "_str_is_ascii(" in blood_code:
+        helper = (
+            "priv fn _str_is_ascii(s: str) -> bool {\n"
+            "    let b: Vec<u8> = std.bytes.of_str(s)\n"
+            "    let i: u64 = 0u64\n"
+            "    while i < b.len() {\n"
+            "        if b[i] >= 128u8 { return false }\n"
+            "        i = i + 1u64\n"
+            "    }\n"
+            "    true\n"
+            "}\n\n"
+        )
+        blood_code = helper + blood_code
+    if "_str_eq_ignore_ascii_case(" in blood_code:
+        helper = (
+            "priv fn _str_eq_ignore_ascii_case(a: str, b: str) -> bool {\n"
+            "    let ba: Vec<u8> = std.bytes.of_str(a)\n"
+            "    let bb: Vec<u8> = std.bytes.of_str(b)\n"
+            "    if ba.len() != bb.len() { return false }\n"
+            "    let i: u64 = 0u64\n"
+            "    while i < ba.len() {\n"
+            "        let ca: u8 = if ba[i] >= 65u8 && ba[i] <= 90u8 { ba[i] + 32u8 } else { ba[i] }\n"
+            "        let cb: u8 = if bb[i] >= 65u8 && bb[i] <= 90u8 { bb[i] + 32u8 } else { bb[i] }\n"
+            "        if ca != cb { return false }\n"
+            "        i = i + 1u64\n"
+            "    }\n"
+            "    true\n"
+            "}\n\n"
+        )
+        blood_code = helper + blood_code
     if "_slice_contains_u8(" in blood_code:
         helper = (
             "priv fn _slice_contains_u8(s: [u8], target: u8) -> bool {\n"
