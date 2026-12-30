@@ -12,7 +12,14 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from .core import Problem, atomic, mkdir, require, wire
-from .rust_ir import detect_rust_edition, extract_rust_ir, lower_rust_ir_to_blood
+from .rust_ir import (
+    detect_rust_edition,
+    extract_rust_ir,
+    lower_rust_ir_to_blood,
+    parse_option_type,
+    parse_slice_type,
+    parse_vec_type,
+)
 from .translate import translate
 from .translate_cases import cases as generate_cases
 
@@ -63,9 +70,29 @@ def _blood_literal(value: Any, kind: str) -> str:
         elem = fm.group(1)
         items = ", ".join(f"{int(x)}{elem}" for x in value)
         return f"[{items}]"
+    vec_inner = parse_vec_type(kind)
+    if vec_inner is not None:
+        if not value:
+            return f"Vec.new<{_blood_ty_name(vec_inner)}>()"
+        pushes = "\n    ".join(f"__v.push({_blood_literal(x, vec_inner)})" for x in value)
+        return f"{{\n    let __v = Vec.new<{_blood_ty_name(vec_inner)}>()\n    {pushes}\n    __v\n}}"
+    slice_inner = parse_slice_type(kind)
+    if slice_inner is not None:
+        items = ", ".join(_blood_literal(x, slice_inner) for x in value)
+        return f"[{items}]"
     if kind == "()":
         return "()"
     raise Problem(f"unsupported Blood literal type: {kind}")
+
+
+def _blood_ty_name(rust_ty: str) -> str:
+    if rust_ty in ("&str", "String", "std::string::String", "alloc::string::String"):
+        return "str"
+    if rust_ty == "usize":
+        return "u64"
+    if rust_ty == "isize":
+        return "i64"
+    return rust_ty
 
 
 def _rust_literal(value: Any, kind: str) -> str:
@@ -96,6 +123,14 @@ def _rust_literal(value: Any, kind: str) -> str:
         elem = fm.group(1)
         items = ", ".join(f"{int(x)}_{elem}" for x in value)
         return f"[{items}]"
+    vec_inner = parse_vec_type(kind)
+    if vec_inner is not None:
+        items = ", ".join(_rust_literal(x, vec_inner) for x in value)
+        return f"vec![{items}]"
+    slice_inner = parse_slice_type(kind)
+    if slice_inner is not None:
+        items = ", ".join(_rust_literal(x, slice_inner) for x in value)
+        return f"&[{items}]"
     if kind == "()":
         return "()"
     raise Problem(f"unsupported Rust literal type: {kind}")
@@ -190,6 +225,14 @@ def _generate_inputs_for_ir(
         if fm and int(fm.group(2)) <= 64:
             n = int(fm.group(2))
             return [[0] * n, [1] * n, [i % 127 for i in range(n)]]
+        vec_inner = parse_vec_type(ty)
+        if vec_inner is not None:
+            ep = _pool(vec_inner, depth + 1)
+            return [[], [ep[0]], [ep[0], ep[0]], [ep[i % len(ep)] for i in range(5)]]
+        slice_inner = parse_slice_type(ty)
+        if slice_inner is not None:
+            ep = _pool(slice_inner, depth + 1)
+            return [[], [ep[0]], [ep[0], ep[0]], [ep[i % len(ep)] for i in range(5)]]
         if ty in enums:
             e = enums[ty]
             variants = e.get("variants", [])
@@ -235,7 +278,8 @@ def record_rust_cases(
         rust_src,
         "fn main() {",
     ]
-    fmt = "{:?}" if result_type in ("bool", "str", "String", "()") else "{}"
+    opt_inner = parse_option_type(result_type)
+    fmt = "{:?}" if (result_type in ("bool", "str", "String", "()") or opt_inner is not None) else "{}"
     for row in inputs:
         require(len(row) == len(param_types),
                 f"expected {len(param_types)} arguments, got {len(row)}")
@@ -261,16 +305,35 @@ def record_rust_cases(
             f"expected {len(inputs)} outputs from Rust oracle, got {len(raw_lines)}")
     recorded: list[PortCase] = []
     for row, out in zip(inputs, raw_lines):
-        if result_type == "bool":
-            val: Any = out.strip() == "true"
+        s = out.strip()
+        if opt_inner is not None:
+            if s == "None":
+                val: Any = {"__option__": "None"}
+            elif s.startswith("Some(") and s.endswith(")"):
+                inner_s = s[5:-1].strip()
+                if opt_inner == "bool":
+                    ival: Any = inner_s == "true"
+                elif opt_inner == "f64":
+                    ival = float(inner_s)
+                elif opt_inner in ("str", "String"):
+                    ival = json.loads(inner_s)
+                elif opt_inner == "()":
+                    ival = None
+                else:
+                    ival = int(inner_s)
+                val = {"__option__": "Some", "value": ival, "ty": opt_inner}
+            else:
+                raise Problem(f"unexpected Option output from Rust oracle: {s}")
+        elif result_type == "bool":
+            val = s == "true"
         elif result_type == "f64":
-            val = float(out.strip())
+            val = float(s)
         elif result_type in ("str", "String"):
-            val = json.loads(out.strip())
+            val = json.loads(s)
         elif result_type == "()":
             val = None
         else:
-            val = int(out.strip())
+            val = int(s)
         recorded.append(PortCase(args=list(row), expected=val))
     return recorded
 

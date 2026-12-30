@@ -160,6 +160,30 @@ def parse_result_type(ty: str) -> tuple[str, str] | None:
     return None
 
 
+def parse_vec_type(ty: str) -> str | None:
+    """Return element type if ty is Vec<T>, else None."""
+    for prefix in ("std::vec::Vec<", "alloc::vec::Vec<", "Vec<"):
+        if ty.startswith(prefix) and ty.endswith(">"):
+            inner = ty[len(prefix):-1].strip()
+            if inner:
+                return inner
+    return None
+
+
+def parse_slice_type(ty: str) -> str | None:
+    """Return element type if ty is &[T] or [T] (excluding fixed-size arrays), else None."""
+    t = ty.strip()
+    if t.startswith("&[") and t.endswith("]"):
+        inner = t[2:-1].strip()
+        if inner and ";" not in inner:
+            return inner
+    if t.startswith("[") and t.endswith("]") and ";" not in t:
+        inner = t[1:-1].strip()
+        if inner:
+            return inner
+    return None
+
+
 _BUILTIN_OPT_RES_CTORS = {
     "std::option::Option::Some": ".Some",
     "core::option::Option::Some": ".Some",
@@ -249,6 +273,12 @@ def _mentions_any_type_param(ty: str, tparams: set[str]) -> bool:
     res_pair = parse_result_type(ty)
     if res_pair is not None:
         return _mentions_any_type_param(res_pair[0], tparams) or _mentions_any_type_param(res_pair[1], tparams)
+    vec_inner = parse_vec_type(ty)
+    if vec_inner is not None:
+        return _mentions_any_type_param(vec_inner, tparams)
+    slice_inner = parse_slice_type(ty)
+    if slice_inner is not None:
+        return _mentions_any_type_param(slice_inner, tparams)
     gen = _parse_generic_app(ty)
     if gen is not None:
         return any(_mentions_any_type_param(a, tparams) for a in gen[1])
@@ -351,7 +381,7 @@ def _collect_moved_locals(node: dict[str, Any] | None, *, in_move_pos: bool) -> 
         return moved
     if kind == "method_call":
         meth = node.get("method", "")
-        if meth in ("len", "is_empty", "contains"):
+        if meth in ("len", "is_empty", "contains", "first", "last", "get"):
             moved |= _collect_moved_locals(node.get("recv"), in_move_pos=False)
             for a in node.get("args", []):
                 moved |= _collect_moved_locals(a, in_move_pos=False)
@@ -404,6 +434,14 @@ def _check_ty(
         ok_checked = _check_ty(_normalize_inner_ty(ok_ty), known_types, allow_string=allow_string, type_params=type_params)
         err_checked = _check_ty(_normalize_inner_ty(err_ty), known_types, allow_string=allow_string, type_params=type_params)
         return f"Result<{ok_checked}, {err_checked}>"
+    vec_inner = parse_vec_type(ty)
+    if vec_inner is not None:
+        inner_checked = _check_ty(_normalize_inner_ty(vec_inner), known_types, allow_string=allow_string, type_params=type_params)
+        return f"Vec<{inner_checked}>"
+    slice_inner = parse_slice_type(ty)
+    if slice_inner is not None:
+        inner_checked = _check_ty(_normalize_inner_ty(slice_inner), known_types, allow_string=allow_string, type_params=type_params)
+        return f"[{inner_checked}]"
     gen = _parse_generic_app(ty)
     if gen is not None:
         base, args = gen
@@ -612,7 +650,12 @@ def _lower_expr(
         fname = f"f{node['field']}" if node["field"].isdigit() else node["field"]
         return f"{base}.{fname}"
     if kind == "call":
-        if node["callee"].get("kind") == "ctor":
+        callee_node = node["callee"]
+        if callee_node.get("kind") == "path" and callee_node.get("path") in (
+            "std::vec::Vec::new", "alloc::vec::Vec::new", "Vec::new",
+        ) and not node["args"]:
+            return "Vec.new()"
+        if callee_node.get("kind") == "ctor":
             cpath = node["callee"]["path"].replace("::", ".")
             cname = cpath.split(".")[-1]
             if cname in known_types and cname not in known_enums:
@@ -699,21 +742,41 @@ def _lower_expr(
         meth = node["method"]
         recv = _lower_expr(node["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         args = [_lower_expr(a, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params) for a in node["args"]]
+        recv_ty = node["recv"].get("ty", "")
+        is_vec = parse_vec_type(recv_ty) is not None
+        is_slice = parse_slice_type(recv_ty) is not None
         if meth == "len" and not args:
             return f"{recv}.len()"
-        if meth == "is_empty" and not args and node["recv"].get("ty") in ("str", "String", "&[u8]", "[u8]"):
+        if meth == "is_empty" and not args and (recv_ty in ("str", "String", "&[u8]", "[u8]") or is_vec or is_slice):
             return f"({recv}.len() == 0u64)"
+        if meth == "first" and not args and (is_vec or is_slice):
+            if is_vec:
+                return f"{recv}.get_cloned(0u64)"
+            return f"_slice_first({recv})"
+        if meth == "get" and len(args) == 1 and (is_vec or is_slice):
+            if is_vec:
+                return f"{recv}.get_cloned({args[0]})"
+            return f"_slice_get({recv}, {args[0]})"
+        if meth == "push" and len(args) == 1 and is_vec:
+            return f"{recv}.push(move {args[0]})"
+        if meth == "clear" and not args and is_vec:
+            return f"{recv}.clear()"
+        if meth == "contains" and len(args) == 1 and is_vec:
+            return f"{recv}.contains({args[0]})"
+        if meth == "as_slice" and not args and is_vec:
+            return recv
+        if meth in ("copied", "cloned") and not args and parse_option_type(recv_ty) is not None:
+            return recv
         if meth == "min" and len(args) == 1:
             return f"std.num.min({recv}, {args[0]})"
         if meth == "max" and len(args) == 1:
             return f"std.num.max({recv}, {args[0]})"
         if meth == "saturating_sub" and len(args) == 1 and node["ty"] in ("u8", "u16", "u32", "u64"):
             return f"_sat_sub_{node['ty']}({recv}, {args[0]})"
-        if meth == "contains" and len(args) == 1 and node["recv"].get("ty") in ("&[u8]", "[u8]"):
+        if meth == "contains" and len(args) == 1 and recv_ty in ("&[u8]", "[u8]"):
             return f"_slice_contains_u8({recv}, {args[0]})"
         if meth in ("wrapping_mul", "wrapping_add", "wrapping_sub") and len(args) == 1 and node["ty"] == "u64":
             return f"_{meth}_u64({recv}, {args[0]})"
-        recv_ty = node["recv"].get("ty", "")
         recv_base = recv_ty.split("<", 1)[0]
         if f"{recv_base}.{meth}" in fn_map:
             mfn = fn_map[f"{recv_base}.{meth}"]
@@ -759,17 +822,20 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             try:
                 fields_src = []
                 is_copy = not st_tps
+                has_collection = False
                 for f in st["fields"]:
                     fty = _check_ty(f["ty"], known_structs, type_params=st_tp_names)
-                    if fty == "str" or fty in non_copy_structs:
+                    if fty == "str" or fty in non_copy_structs or parse_vec_type(fty) is not None or parse_slice_type(fty) is not None:
                         is_copy = False
+                    if parse_vec_type(fty) is not None or parse_slice_type(fty) is not None:
+                        has_collection = True
                     vis = "pub " if f.get("public") else ""
                     fields_src.append(f"    {vis}{f['name']}: {fty}")
                 known_structs.add(st["name"])
                 if not is_copy:
                     non_copy_structs.add(st["name"])
                 vis = "pub " if st.get("public") else ""
-                derive = "@derive(Copy, std.Eq, std.Show)" if is_copy else ("@derive(std.Eq)" if st_tps else "@derive(std.Eq, std.Show)")
+                derive = "@derive(Copy, std.Eq, std.Show)" if is_copy else ("@derive(std.Eq)" if (st_tps or has_collection) else "@derive(std.Eq, std.Show)")
                 tp_str = _format_type_params(st_tps)
                 decls.append(f"{derive}\n{vis}struct {st['name']}{tp_str} {{\n" + "\n".join(fields_src) + "\n}")
                 progressed = True
@@ -805,7 +871,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                         ftys_list = []
                         for f in v["fields"]:
                             fty = _check_ty(f["ty"], known_structs, type_params=en_tp_names)
-                            if fty == "str" or fty in non_copy_structs or fty in non_copy_enums:
+                            if fty == "str" or fty in non_copy_structs or fty in non_copy_enums or parse_vec_type(fty) is not None or parse_slice_type(fty) is not None:
                                 is_copy = False
                             ftys_list.append(fty)
                         vars_src.append(f"    {v['name']}({', '.join(ftys_list)})")
@@ -813,7 +879,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                         fs_list = []
                         for f in v["fields"]:
                             fty = _check_ty(f["ty"], known_structs, type_params=en_tp_names)
-                            if fty == "str" or fty in non_copy_structs or fty in non_copy_enums:
+                            if fty == "str" or fty in non_copy_structs or fty in non_copy_enums or parse_vec_type(fty) is not None or parse_slice_type(fty) is not None:
                                 is_copy = False
                             fs_list.append(f"{f['name']}: {fty}")
                         vars_src.append(f"    {v['name']} {{ {', '.join(fs_list)} }}")
@@ -989,6 +1055,18 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             "}\n\n"
         )
         blood_code = helper + blood_code
+    if "_slice_first(" in blood_code:
+        blood_code = (
+            "priv fn _slice_first<T: std.Clone>(s: [T]) -> Option<T> {\n"
+            "    if s.len() == 0u64 { .None } else { .Some(s[0u64].clone()) }\n"
+            "}\n\n"
+        ) + blood_code
+    if "_slice_get(" in blood_code:
+        blood_code = (
+            "priv fn _slice_get<T: std.Clone>(s: [T], i: u64) -> Option<T> {\n"
+            "    if i < s.len() { .Some(s[i].clone()) } else { .None }\n"
+            "}\n\n"
+        ) + blood_code
     for wop, sym in (("wrapping_mul", "*"), ("wrapping_add", "+"), ("wrapping_sub", "-")):
         if f"_{wop}_u64(" in blood_code:
             blood_code = f"@overflow(wrap)\npriv fn _{wop}_u64(a: u64, b: u64) -> u64 {{ a {sym} b }}\n\n" + blood_code
