@@ -1,5 +1,10 @@
 # Rust-to-Blood Converter Progress
 
+## Round 18 (Phase 7: Future Scope Assessment)
+- **Primary crates:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
+- **Assessment:** Wrote [docs/reports/next.md](file:///C:/vault/Blood%20Anything/base/docs/reports/next.md) covering requirements and realistic boundaries for Windows-only crates, `async`, filesystem, network, and external crates (assessment only, no code built).
+- **Report:** [round18.json](file:///C:/vault/Blood%20Anything/base/docs/reports/round18.json)
+
 ## Round 17 (Phase 6: Evidence and Docs)
 - **Primary crates:** 48 verified (`Neutron-0/rewind` 10/274, `Spine` 38/2301, `Neutron-0/Rustrict` 0/1330, `Dex` 0/1425), 21 exhaustive, 0 tested-limited, 0 lost.
 - **Evidence & Docs:**
