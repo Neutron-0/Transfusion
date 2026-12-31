@@ -30,7 +30,7 @@ def links():
     files += [ROOT/"llms.txt", ROOT/"examples/pixelmatch/SCOPE.md"]
     count = 0
     for doc in files:
-        body = doc.read_text()
+        body = doc.read_text(encoding="utf-8")
         destinations = re.findall(r"\]\(([^() \n]+)\)", body)
         destinations += re.findall(r'<(?:img|a)\b[^>]*?\b(?:src|href)="([^"]+)"', body)
         destinations += re.findall(r'<source\b[^>]*?\bsrcset="([^"]+)"', body)
@@ -42,7 +42,7 @@ def links():
             path = (doc.parent/unquote(parsed.path)).resolve() if parsed.path else doc
             check(path.is_relative_to(ROOT) and path.exists(), f"{doc.name} missing {href}")
             if parsed.fragment:
-                headings = re.findall(r"^#+\s+([^\n]+)",path.read_text(),re.M)
+                headings = re.findall(r"^#+\s+([^\n]+)",path.read_text(encoding="utf-8"),re.M)
                 check(unquote(parsed.fragment) in [slug(h) for h in headings], f"{doc.name} missing #{parsed.fragment}")
             count += 1
     return count
@@ -65,24 +65,24 @@ class Elements(HTMLParser):
 
 
 if __name__=="__main__":
-    py=tomllib.loads((ROOT/"pyproject.toml").read_text())["project"]
-    npm=json.loads((ROOT/"package.json").read_text())
+    py=tomllib.loads((ROOT/"pyproject.toml").read_text(encoding="utf-8"))["project"]
+    npm=json.loads((ROOT/"package.json").read_text(encoding="utf-8"))
     check(py["version"] == npm["version"] == __version__, "version mismatch")
     check(set(py["scripts"]) == set(npm["bin"]) == {"transfusion", "mnemo"}, "launcher drift")
-    html=(ROOT / "src/transfusion/demo.html").read_text()
+    html=(ROOT / "src/transfusion/demo.html").read_text(encoding="utf-8")
     check("@@STYLE@@" not in html and "<script type=\"module\">" in html, "unbuilt demo")
     page=Elements()
     page.feed(html)
     check(page.links <= page.ids,"unresolved DOM references")
-    names=re.findall(r'\b(?:byId|text)\("([a-zA-Z0-9]+)"\s*[,)]', (ROOT/"demo/client.js").read_text())
+    names=re.findall(r'\b(?:byId|text)\("([a-zA-Z0-9]+)"\s*[,)]', (ROOT/"demo/client.js").read_text(encoding="utf-8"))
     check(set(names) <= page.ids, "missing demo controls")
-    guide = (ROOT/"docs/languages.md").read_text()
+    guide = (ROOT/"docs/languages.md").read_text(encoding="utf-8")
     for ext, source in SOURCES.items():
         check(source in guide and f"lift bill.{ext} calculate --min 2 --max 4 --out calc" in guide,
               f"the {ext} quick start differs from the test driver")
-    runs = [json.loads((ROOT/"evidence"/file).read_text())["hosts"]
+    runs = [json.loads((ROOT/"evidence"/file).read_text(encoding="utf-8"))["hosts"]
             for file in ("hosted.json", "repeat.json")]
-    readme = (ROOT/"README.md").read_text()
+    readme = (ROOT/"README.md").read_text(encoding="utf-8")
     proofs = [json.loads((ROOT / "evidence" / name).read_bytes())
               for name in ("translated.json", "go-stdlib.json", "unicode.json")]
     check(f"{sum(v['inputs'] for v in proofs):,} calls" in readme and
@@ -91,7 +91,7 @@ if __name__=="__main__":
     for host, row in app["hosts"].items():
         check(f"{row['speedup']:.2f}× faster on {host}" in readme, f"application result drift for {host}")
     repeat = json.loads((ROOT / "evidence/automatic.json").read_bytes())
-    evidence = (ROOT / "docs/evidence.md").read_text()
+    evidence = (ROOT / "docs/evidence.md").read_text(encoding="utf-8")
     for host, suite in repeat["hosts"].items():
         check(f"{suite['standalone']['speedup']:.2f}×" in readme, f"standalone repeat drift on {host}")
         for row in suite["distance"]:
@@ -110,7 +110,7 @@ if __name__=="__main__":
             check(pair in readme, f"README medians drifted for {scenario} {size} on {host}")
     for asset in (ROOT/"docs/assets").glob("*.svg"):
         ET.parse(asset)
-    check((ROOT / "demo/style.css").read_text() in html and
-          (ROOT / "demo/client.js").read_text() in html and
-          (ROOT / "src/transfusion/runtime/web.mjs").read_text() in html, "rebuild the offline page")
+    check((ROOT / "demo/style.css").read_text(encoding="utf-8") in html and
+          (ROOT / "demo/client.js").read_text(encoding="utf-8") in html and
+          (ROOT / "src/transfusion/runtime/web.mjs").read_text(encoding="utf-8") in html, "rebuild the offline page")
     print(f"Checked {links()} local links, {len(page.ids)} demo elements, SVGs and version {__version__}")

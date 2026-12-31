@@ -153,6 +153,22 @@ def parser(machine=None):
     a = command("migrate", "inspect or migrate legacy .mnemo state and mnemo.json plans")
     a.add_argument("path", nargs="?", type=Path, default=Path("."))
     a.add_argument("--check", action="store_true", help="report legacy artifacts without copying")
+    a = command("analyze", "analyze a Rust Cargo crate: what converts, what is blocked, and why")
+    a.add_argument("crate", type=Path, help="Cargo crate directory or Cargo.toml")
+    a.add_argument("--no-cache", action="store_true", help="bypass build/eval cache")
+    a.add_argument("--partial-dir", type=Path, default=None, help="directory for partial per-crate results")
+    a.add_argument("--resume", action="store_true", help="reuse valid partial results from --partial-dir")
+    a = command("port", "port a Rust crate (or single function with -f) into a verified Blood package")
+    a.add_argument("source", type=Path, help="Cargo crate directory, Cargo.toml, or Rust source file")
+    a.add_argument("--function", "-f", default=None, help="function name to port (required for single .rs file)")
+    a.add_argument("--out", type=Path, default=Path("blood-port"), help="output directory")
+    a.add_argument("--no-cache", action="store_true", help="bypass build/eval cache")
+    a.add_argument("--partial-dir", type=Path, default=None, help="directory for partial per-crate results")
+    a.add_argument("--resume", action="store_true", help="reuse valid partial results from --partial-dir")
+    a.add_argument("--count", type=int, default=64, help="number of generated/edge cases (single-file mode)")
+    a.add_argument("--seed", type=int, default=42, help="PRNG seed for generated inputs (single-file mode)")
+    a.add_argument("--min", type=int, default=-1000, help="inclusive lower bound (single-file mode)")
+    a.add_argument("--max", type=int, default=1000, help="inclusive upper bound (single-file mode)")
     command("doctor", "check runtime and compiler availability")
     return p
 
@@ -296,6 +312,65 @@ def dispatch(a):
             return data, "No legacy Mnemo state or plan found."
         lines = [f"{item['source']} -> {item['target']} ({item['status']})" for item in data["actions"]]
         return data, "\n".join(lines)
+    if a.action == "analyze":
+        from .crate_port import analyze_crate
+        data = analyze_crate(
+            a.crate,
+            use_cache=not a.no_cache,
+            partial_dir=a.partial_dir,
+            resume=a.resume,
+        )
+        lines = [
+            f"Crate    {data['crate']} ({data['source']})",
+            f"Summary  {data['verified']}/{data['total']} verified ({data['exhaustive']} exhaustive), "
+            f"{data['limited']} limited, {data['blocked']} blocked",
+        ]
+        verified_items = [it for it in data["items"] if it["status"] == "verified"]
+        if verified_items:
+            lines.append("")
+            lines.append("Convertible & verified:")
+            for it in verified_items:
+                lines.append(f"  + {it['file']}::{it['name']} ({it.get('cases_passed', 0)} cases, {it.get('coverage_kind', 'sampled')})")
+        for cat in ("project_loading", "harness_blocker", "unsupported_feature"):
+            groups = data["grouped_errors"].get(cat) or []
+            if groups:
+                lines.append("")
+                lines.append(f"Blocked ({cat}):")
+                for g in groups[:15]:
+                    lines.append(f"  {g['count']:4d}  {g['error']}")
+        return data, "\n".join(lines)
+    if a.action == "port":
+        if a.function is None and (a.source.is_dir() or a.source.name == "Cargo.toml"):
+            from .crate_port import port_crate
+            data = port_crate(
+                a.source, a.out,
+                use_cache=not a.no_cache,
+                partial_dir=a.partial_dir,
+                resume=a.resume,
+            )
+            lines = [
+                f"Ported   {data['crate']} -> {data['out_dir']}",
+                f"Package  {data['package_blood']} · {data['blood_file']} (blood check: {'ok' if data['blood_check_ok'] else 'failed'})",
+                f"Verified {data['verified']}/{data['total']} ({data['exhaustive']} exhaustive), {data['blocked']} blocked",
+                f"Report   {data['report_path']}",
+            ]
+            if not data["blood_check_ok"] and data.get("blood_check_diag"):
+                lines.append(f"Check    {data['blood_check_diag']}")
+            return data, "\n".join(lines)
+        if a.source.is_file() and a.source.name != "Cargo.toml":
+            require(a.function is not None, "single-file port requires --function NAME (or pass a Cargo crate directory)")
+            from .port import port_single_function
+            data = port_single_function(
+                a.source, a.out, a.function,
+                count=a.count, seed=a.seed, low=a.min, high=a.max,
+            )
+            msg = f"{data['function']} · {data['status']}"
+            if data.get("reason"):
+                msg += f" · {data['reason']}"
+            return data, msg
+        if not a.source.exists():
+            raise Problem(f"source path not found: {a.source}")
+        raise Problem(f"porting a crate directory does not take --function; omit -f to port {a.source}")
     if a.action == "doctor":
         data = {exe: shutil.which(exe) for exe in ["blood", "clang", "wasm-ld", "node", "go", "rustc"]}
         import os

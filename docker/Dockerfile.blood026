@@ -1,0 +1,15 @@
+FROM ubuntu:24.04
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl clang lld && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /opt/blood && \
+    curl --fail --location --retry 2 --proto '=https' \
+      https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz \
+      -o /tmp/blood.tar.gz && \
+    tar -xzf /tmp/blood.tar.gz -C /opt/blood && \
+    rm /tmp/blood.tar.gz && \
+    BIN=$(find /opt/blood -name blood -type f | head -n 1) && \
+    ln -sf "$BIN" /usr/local/bin/blood && \
+    blood --version

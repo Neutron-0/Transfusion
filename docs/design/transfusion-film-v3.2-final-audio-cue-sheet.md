@@ -18,4 +18,4 @@ Times follow the selected generated take. The score retains the 128 BPM clock. S
 
 Gaps between the listed windows are intentional. The final line ends at 37.827 s. The identity stays speech-free. The title rise starts at 38.278 s, title at 38.438 s and resolution at 39.375 s.
 
-The [instrumental cue sheet](transfusion-film-v3.2-audio-cue-sheet.md) lists effect durations and ambience events. The [score source](../../scripts/film_audio_v32.py) defines individual cues. The final mix adds a gentle voice-keyed music compressor.
+The [instrumental cue sheet](transfusion-film-v3.2-audio-cue-sheet.md) lists effect durations and ambience events. The score source (archived in git history) defines individual cues. The final mix adds a gentle voice-keyed music compressor.

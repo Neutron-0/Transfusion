@@ -1,0 +1,28 @@
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    RUSTUP_HOME=/opt/rustup \
+    CARGO_HOME=/opt/cargo \
+    PATH=/opt/cargo/bin:/opt/blood/bin:/opt/blood:$PATH
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl git pkg-config cmake clang lld gcc libc6-dev binutils \
+    libssl-dev libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev \
+    libayatana-appindicator3-dev librsvg2-dev && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /opt/blood && \
+    curl --fail --location --retry 2 --proto '=https' \
+      https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-linux-x86_64.tar.gz \
+      -o /tmp/blood.tar.gz && \
+    echo "0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84  /tmp/blood.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/blood.tar.gz -C /opt/blood && \
+    rm /tmp/blood.tar.gz && \
+    BIN=$(find /opt/blood -name blood -type f | head -n 1) && \
+    ln -sf "$BIN" /usr/local/bin/blood && \
+    blood --version
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+    sh -s -- -y --no-modify-path --profile minimal --default-toolchain nightly-2026-12-20 && \
+    rustup component add --toolchain nightly-2026-12-20 rustc-dev llvm-tools rust-src && \
+    rustc --version && cargo --version

@@ -8,9 +8,9 @@ Subjective audio review remains open because this environment cannot audition th
 
 ## Local baseline
 
-The local [film](../assets/transfusion-film.mp4) is the 48-second version at local commit `a7774c5`. PR #1 currently points to the earlier 31-second version at `53fcc67`.
+The local film (archived in git history) is the 48-second version at local commit `a7774c5`. PR #1 currently points to the earlier 31-second version at `53fcc67`.
 
-[Frame review](review/previous-film-frames.png) · [Full-resolution frame at 9 seconds](review/previous-film-frame.png) · [Waveform](review/previous-film-waveform.png) · [Spectrogram](review/previous-film-spectrum.png)
+Frame review (archived in git history) · Full-resolution frame at 9 seconds (archived in git history) · Waveform (archived in git history) · Spectrogram (archived in git history)
 
 ### Visual timeline
 

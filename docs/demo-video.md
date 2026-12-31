@@ -2,11 +2,11 @@
 
 ## V3.1
 
-[Film](assets/transfusion-intro-v3.1.mp4) · [Preview](assets/transfusion-intro-v3.1.webp) · [Poster](assets/transfusion-intro-v3.1-poster.png) · [Soundtrack](assets/transfusion-intro-v3.1-soundtrack.wav)
+Film (archived in git history) · Preview (archived in git history) · Poster (archived in git history) · Soundtrack (archived in git history)
 
-The [refinement audit](design/review/transfusion-film-v3.1-refinement-audit.md),
+The refinement audit (archived in git history),
 [sync map](design/transfusion-film-v3.1-sync-map.md) and
-[QA](design/review/transfusion-film-v3.1-qa.md) record the motion and sound pass.
+QA (archived in git history) record the motion and sound pass.
 V3 remains available below. V3.1 uses the same captured Blood VM evidence and
 wordmark. The shared timeline controls the score, shot boundaries and animation
 cues in [scene-v3.js](film/scene-v3.js).
@@ -37,9 +37,9 @@ python scripts/compare_films.py --v31 --reference /path/to/reference.mp4 --out /
 
 ## V3
 
-[Film](assets/transfusion-intro-v3.mp4) · [Preview](assets/transfusion-intro-v3.webp) · [Poster](assets/transfusion-intro-v3-poster.png) · [Soundtrack](assets/transfusion-intro-v3-soundtrack.wav)
+Film (archived in git history) · Preview (archived in git history) · Poster (archived in git history) · Soundtrack (archived in git history)
 
-The [treatment](design/transfusion-film-v3-treatment.md), [storyboard](design/transfusion-film-v3-storyboard.md), [motion language](design/motion-language.md) and [QA](design/review/transfusion-film-v3-qa.md) describe the 41.25 s edit. The [scene source](film/scene-v3.js) uses projected text planes and a shared beat clock. The [capture script](../scripts/capture_film_v3.py) runs Transfusion, Blood VM tests and the integer reducer. The [score source](../scripts/film_score_v3.py) generates the mix and stems.
+The [treatment](design/transfusion-film-v3-treatment.md), [storyboard](design/transfusion-film-v3-storyboard.md), [motion language](design/motion-language.md) and QA (archived in git history) describe the 41.25 s edit. The [scene source](film/scene-v3.js) uses projected text planes and a shared beat clock. The capture script (archived in git history) runs Transfusion, Blood VM tests and the integer reducer. The score source (archived in git history) generates the mix and stems.
 
 Use Python 3.11+, Node 24+, Edge or Chromium, FFmpeg with H.264, AAC and animated WebP, and Blood 0.0.25 for a fresh capture. Set `TRANSFUSION_BROWSER` and `FFMPEG` when needed. Put `blood` on PATH. Capture to a new filename and review it before replacing the committed evidence.
 
@@ -97,7 +97,7 @@ The [score source](../scripts/film_score_v2.py) generates the original mix and s
 
 ## Reference comparison
 
-The [V2 audit](design/review/transfusion-film-v2-audit.md) and [QA](design/review/transfusion-film-v2-qa.md) describe the comparison and measurements. To recreate the local-only reference sheet with an authorized video file use the following command.
+The V2 audit (archived in git history) and QA (archived in git history) describe the comparison and measurements. To recreate the local-only reference sheet with an authorized video file use the following command.
 
 ~~~sh
 python scripts/compare_films.py --reference /path/to/reference.mp4 --out /path/outside/repo/comparison.png
