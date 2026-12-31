@@ -1640,16 +1640,27 @@ def _lower_expr(
                 "}"
             )
         if meth == "starts_with" and len(args) == 1 and (is_vec or is_slice):
+            arg0_ty = node["args"][0].get("ty", "") if node["args"] else ""
+            if is_slice and parse_slice_type(arg0_ty) is not None:
+                return (
+                    "{\n"
+                    f"    let _a = {recv}\n"
+                    f"    let _b = {args[0]}\n"
+                    "    let _n = _b.len()\n"
+                    "    if _n > _a.len() { false } else { _a[0u64.._n] == _b }\n"
+                    "}"
+                )
             return (
                 "{\n"
                 f"    let _a = {recv}\n"
                 f"    let _b = {args[0]}\n"
-                "    if _b.len() > _a.len() {\n"
+                "    let _n = _b.len()\n"
+                "    if _n > _a.len() {\n"
                 "        false\n"
                 "    } else {\n"
                 "        let _ok = true\n"
                 "        let _i = 0u64\n"
-                "        while _i < _b.len() {\n"
+                "        while _i < _n {\n"
                 "            if _a[_i] != _b[_i] { _ok = false; break }\n"
                 "            _i = _i + 1u64\n"
                 "        }\n"
@@ -1658,17 +1669,29 @@ def _lower_expr(
                 "}"
             )
         if meth == "ends_with" and len(args) == 1 and (is_vec or is_slice):
+            arg0_ty = node["args"][0].get("ty", "") if node["args"] else ""
+            if is_slice and parse_slice_type(arg0_ty) is not None:
+                return (
+                    "{\n"
+                    f"    let _a = {recv}\n"
+                    f"    let _b = {args[0]}\n"
+                    "    let _n = _b.len()\n"
+                    "    let _an = _a.len()\n"
+                    "    if _n > _an { false } else { _a[(_an - _n).._an] == _b }\n"
+                    "}"
+                )
             return (
                 "{\n"
                 f"    let _a = {recv}\n"
                 f"    let _b = {args[0]}\n"
-                "    if _b.len() > _a.len() {\n"
+                "    let _n = _b.len()\n"
+                "    if _n > _a.len() {\n"
                 "        false\n"
                 "    } else {\n"
-                "        let _off = _a.len() - _b.len()\n"
+                "        let _off = _a.len() - _n\n"
                 "        let _ok = true\n"
                 "        let _i = 0u64\n"
-                "        while _i < _b.len() {\n"
+                "        while _i < _n {\n"
                 "            if _a[_off + _i] != _b[_i] { _ok = false; break }\n"
                 "            _i = _i + 1u64\n"
                 "        }\n"

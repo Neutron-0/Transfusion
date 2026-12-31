@@ -84,3 +84,42 @@ class RustSliceTests(unittest.TestCase):
             )
             bp = _run_in_sandbox(bdir, "blood check && blood test")
             self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
+
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
+    def test_slice_starts_with_ends_with_uses_slice_equality(self):
+        with TemporaryDirectory(prefix="tf-u8-pfx-") as tmp:
+            root = Path(tmp)
+            src = root / "pfx.rs"
+            src.write_text(
+                "pub fn sw(xs: &[u8], pre: &[u8]) -> bool { xs.starts_with(pre) }\n"
+                "pub fn ew(xs: &[u8], suf: &[u8]) -> bool { xs.ends_with(suf) }\n",
+                encoding="utf-8",
+            )
+            ir = extract_rust_ir(src)
+            low = lower_rust_ir_to_blood(ir, allow_enums=True)
+            self.assertIn("sw", low["functions"], low)
+            self.assertIn("ew", low["functions"], low)
+            self.assertIn("==", low["blood_code"])
+            bdir = root / "blood"
+            (bdir / "src").mkdir(parents=True)
+            (bdir / "package.blood").write_text('Package {\n    name: "port"\n    version: "0.1.0"\n}\n', encoding="utf-8")
+            (bdir / "src" / "lib.blood").write_text(
+                low["blood_code"]
+                + '\ntest "pfx_sfx" {\n'
+                + '    assert port_sw([], [])\n'
+                + '    assert port_sw([1u8, 2u8, 3u8], [])\n'
+                + '    assert !port_sw([], [1u8])\n'
+                + '    assert port_sw([1u8, 2u8, 3u8], [1u8, 2u8])\n'
+                + '    assert !port_sw([1u8, 2u8, 3u8], [1u8, 9u8])\n'
+                + '    assert !port_sw([1u8, 2u8], [1u8, 2u8, 3u8])\n'
+                + '    assert port_ew([], [])\n'
+                + '    assert port_ew([1u8, 2u8, 3u8], [])\n'
+                + '    assert !port_ew([], [3u8])\n'
+                + '    assert port_ew([1u8, 2u8, 3u8], [2u8, 3u8])\n'
+                + '    assert !port_ew([1u8, 2u8, 3u8], [2u8, 9u8])\n'
+                + '    assert !port_ew([2u8, 3u8], [1u8, 2u8, 3u8])\n'
+                + '}\n',
+                encoding="utf-8",
+            )
+            bp = _run_in_sandbox(bdir, "blood check && blood test")
+            self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)

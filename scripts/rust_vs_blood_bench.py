@@ -144,42 +144,55 @@ def main() -> int:
             (pkg / "package.blood").write_text('Package {\n    name: "bench"\n    version: "0.1.0"\n}\n', encoding="utf-8")
             (pkg / "bench.blood").write_text(low["blood_code"] + "\n" + BLOOD_MAIN_TMPL.replace("__BODY__", body), encoding="utf-8")
 
-        runner = work / "run_bench.py"
+        runner = work / "run_bench.rs"
         runner.write_text(
-            """
-import json, statistics, subprocess, time
-cases = ["is_binary_content_4k", "from_u8_algo", "sum_range_1000", "slice_prefix_64"]
-iters = {"is_binary_content_4k": 50000, "from_u8_algo": 5000000, "sum_range_1000": 200000, "slice_prefix_64": 500000}
-results = []
-for c in cases:
-    r_times, b_times = [], []
-    b_bin = f"/work/blood_{c}/bench_bin"
-    for _ in range(7):
-        t0 = time.perf_counter_ns()
-        p1 = subprocess.run(["/tmp/bench_rust", c], check=True, capture_output=True, text=True)
-        r_times.append((time.perf_counter_ns() - t0) / 1e6)
-        t1 = time.perf_counter_ns()
-        p2 = subprocess.run([b_bin], check=True, capture_output=True, text=True)
-        b_times.append((time.perf_counter_ns() - t1) / 1e6)
-        assert int(p1.stdout.strip()) > 0, (c, p1.stdout)
-    rm = statistics.median(r_times)
-    bm = statistics.median(b_times)
-    results.append({
-        "case": c,
-        "iterations": iters[c],
-        "rust_median_ms": round(rm, 3),
-        "blood_median_ms": round(bm, 3),
-        "ratio_blood_over_rust": round(bm / rm, 2) if rm > 0 else None,
-    })
-print(json.dumps(results, indent=2))
+            r"""
+use std::process::Command;
+use std::time::Instant;
+fn main() {
+    let cases = [
+        ("is_binary_content_4k", 50000u64),
+        ("from_u8_algo", 5000000u64),
+        ("sum_range_1000", 200000u64),
+        ("slice_prefix_64", 500000u64),
+    ];
+    println!("[");
+    for (idx, (c, iters)) in cases.iter().enumerate() {
+        let mut r_times = Vec::new();
+        let mut b_times = Vec::new();
+        let b_bin = format!("/work/blood_{}/bench_bin", c);
+        for _ in 0..7 {
+            let t0 = Instant::now();
+            let o1 = Command::new("/tmp/bench_rust").arg(c).output().expect("rust run");
+            assert!(o1.status.success(), "rust bench failed for {}", c);
+            r_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            let sink: u64 = String::from_utf8_lossy(&o1.stdout).trim().parse().expect("sink");
+            assert!(sink > 0, "sink zero for {}", c);
+
+            let t1 = Instant::now();
+            let o2 = Command::new(&b_bin).output().expect("blood run");
+            assert!(o2.status.success(), "blood bench failed for {}", c);
+            b_times.push(t1.elapsed().as_secs_f64() * 1000.0);
+        }
+        r_times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        b_times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let rm = r_times[r_times.len() / 2];
+        let bm = b_times[b_times.len() / 2];
+        let ratio = if rm > 0.0 { bm / rm } else { 0.0 };
+        let comma = if idx + 1 < cases.len() { "," } else { "" };
+        println!("  {{\"case\": \"{}\", \"iterations\": {}, \"rust_median_ms\": {:.3}, \"blood_median_ms\": {:.3}, \"ratio_blood_over_rust\": {:.2}}}{}", c, iters, rm, bm, ratio, comma);
+    }
+    println!("]");
+}
 """,
             encoding="utf-8",
+            newline="\n",
         )
 
-        build_cmds = ["rustc -O bench_rust.rs -o /tmp/bench_rust"]
+        build_cmds = ["rustc -O bench_rust.rs -o /tmp/bench_rust", "rustc -O run_bench.rs -o /tmp/run_bench"]
         for cname in CASES:
             build_cmds.append(f"(cd /work/blood_{cname} && blood build main --release -o /work/blood_{cname}/bench_bin)")
-        build_cmds.append("python3 /work/run_bench.py")
+        build_cmds.append("/tmp/run_bench")
         cmd = " && ".join(build_cmds)
         proc = subprocess.run(
             ["docker", "run", "--rm", "--network=none", "-v", f"{work.resolve()}:/work", "-w", "/work", DEFAULT_SANDBOX_IMAGE, "sh", "-c", cmd],
