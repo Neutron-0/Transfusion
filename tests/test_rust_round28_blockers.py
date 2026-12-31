@@ -250,6 +250,37 @@ class Round28BlockerFixTests(unittest.TestCase):
             bp = _run_in_sandbox(bdir, "blood check && blood test")
             self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
 
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
+    def test_constant_in_range_shift_folds_while_dynamic_stays_checked(self) -> None:
+        with TemporaryDirectory(prefix="tf-r28-shfold-") as tmp:
+            root = Path(tmp)
+            src = root / "lib.rs"
+            src.write_text(
+                "pub fn shr_const(x: u32) -> u32 { x >> 16i32 }\n"
+                "pub fn shl_dyn(x: u32, n: u8) -> u32 { x << n }\n",
+                encoding="utf-8",
+            )
+            ir = extract_rust_ir(src)
+            low = lower_rust_ir_to_blood(ir, allow_enums=True)
+            code = low["blood_code"]
+            # Constant in-range shift omits the dead guard
+            self.assertIn("(x >> 16u32)", code)
+            # Dynamic mixed-width shift keeps the bounds-checked trap guard
+            self.assertIn("_sh >= 32u8", code)
+            bdir = root / "b"
+            bdir.mkdir()
+            (bdir / "package.blood").write_text('Package {\n    name: "p"\n    version: "0.1.0"\n}\n', encoding="utf-8")
+            (bdir / "p.blood").write_text(
+                code
+                + '\ntest "shfold" {\n'
+                + '    assert port_shr_const(0x12345678u32) == 0x1234u32\n'
+                + '    assert port_shl_dyn(1u32, 4u8) == 16u32\n'
+                + '}\n',
+                encoding="utf-8",
+            )
+            bp = _run_in_sandbox(bdir, "blood check && blood test")
+            self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

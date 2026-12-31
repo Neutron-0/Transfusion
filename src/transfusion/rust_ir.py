@@ -1098,6 +1098,14 @@ def _lower_expr(
             rty = "u64" if raw_rty == "usize" else ("i64" if raw_rty == "isize" else raw_rty)
             if rty != lty and rty in _INT_TYPES:
                 bits = int(lty[1:])
+                rnode = node["right"]
+                if rnode.get("kind") == "lit" and not isinstance(rnode.get("value"), bool):
+                    try:
+                        k = int(rnode["value"])
+                        if 0 <= k < bits:
+                            return f"({left} {op} {k}{lty})"
+                    except (TypeError, ValueError):
+                        pass
                 cond = f"_sh < 0{rty} || _sh >= {bits}{rty}" if rty.startswith("i") else f"_sh >= {bits}{rty}"
                 return (
                     "{\n"
@@ -1902,6 +1910,14 @@ def _lower_expr(
             rty = "u64" if raw_rty == "usize" else ("i64" if raw_rty == "isize" else raw_rty)
             if lty in _INT_TYPES and rty in _INT_TYPES and rty != lty:
                 bits = int(lty[1:])
+                rnode = node["rhs"]
+                if rnode.get("kind") == "lit" and not isinstance(rnode.get("value"), bool):
+                    try:
+                        k = int(rnode["value"])
+                        if 0 <= k < bits:
+                            return f"{lhs} = ({lhs} {op} {k}{lty})"
+                    except (TypeError, ValueError):
+                        pass
                 cond = f"_sh < 0{rty} || _sh >= {bits}{rty}" if rty.startswith("i") else f"_sh >= {bits}{rty}"
                 return (
                     "{\n"

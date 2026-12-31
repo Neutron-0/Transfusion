@@ -47,6 +47,12 @@ pub fn sum_range(n: u64) -> u64 {
 pub fn slice_prefix(xs: &[u8], pre: &[u8]) -> bool {
     xs.starts_with(pre)
 }
+
+pub fn shift_pack_32(x: u32) -> u32 {
+    let a = (x & 0xFFFF) as u16;
+    let b = (x >> 16i32) as u16;
+    ((b as u32) << 16i32) | (a as u32)
+}
 """
 
 RUST_MAIN = r"""
@@ -69,6 +75,9 @@ fn main() {
         }
         "slice_prefix_64" => {
             for _ in 0..500_000 { if slice_prefix(black_box(&data), black_box(&pre)) { sink += 1; } }
+        }
+        "shift_pack_32" => {
+            for i in 0..5_000_000u32 { sink += shift_pack_32(black_box(i)) as u64; }
         }
         _ => {}
     }
@@ -124,6 +133,10 @@ CASES = {
         500_000,
         "let k: u64 = 0u64\n    while k < 500000u64 {\n        if port_slice_prefix(s1, s2) { sink = sink + 1u64 }\n        k = k + 1u64\n    }",
     ),
+    "shift_pack_32": (
+        5_000_000,
+        "let k: u32 = 0u32\n    while k < 5000000u32 {\n        sink = sink + port_shift_pack_32(k).to_u64()\n        k = k + 1u32\n    }",
+    ),
 }
 
 
@@ -155,6 +168,7 @@ fn main() {
         ("from_u8_algo", 5000000u64),
         ("sum_range_1000", 200000u64),
         ("slice_prefix_64", 500000u64),
+        ("shift_pack_32", 5000000u64),
     ];
     println!("[");
     for (idx, (c, iters)) in cases.iter().enumerate() {

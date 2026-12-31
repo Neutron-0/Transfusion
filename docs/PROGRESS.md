@@ -1,6 +1,15 @@
 # Rust-to-Blood Converter Progress
 
-## Round 28 (Stages 0–2: PR #2 Merge, Fuzzing, 76/76 Mutation Audit & +35 Verified Functions)
+## Round 28 (Stages 0–3: PR #2 Merge, Fuzzing, 76/76 Audit, +35 Verified & Speed)
+- **Stage 3 (Speed):**
+  - **Benchmarks (`scripts/rust_vs_blood_bench.py`, [benchmarks_rust_vs_blood.json](reports/benchmarks_rust_vs_blood.json)):**
+    - `is_binary_content_4k`: `0.70×` (`28.38 ms` vs `40.60 ms`, Blood faster)
+    - `from_u8_algo`: `0.29×` (`2.13 ms` vs `7.28 ms`, Blood faster)
+    - `shift_pack_32`: `1.987 ms` (`0.26×`) → **`1.785 ms` (`0.24×`, ~10% faster)** via constant in-range shift folding in `src/transfusion/rust_ir.py` (removes dead `if _sh < 0 || _sh >= bits` branch for integer literals `0 <= k < bits`; dynamic & out-of-range shifts keep full trap guard).
+    - `slice_prefix_64`: `1.57×` (`2.02 ms` vs `1.29 ms`)
+    - `sum_range_1000`: `56.26×` (`39.41 ms` vs `0.70 ms`; Blood default `@overflow(trap)` blocks LLVM closed-form folding — kept enabled for trap parity).
+  - **Coverage profiling (`Neutron-0/rewind`):** Baseline uncached `149.1s` (`docker=146.9s` / 63 containers, `oracle=69.8s`, `blood=22.6s`). Parallelized independent per-function `_verify_blood_package` calls with `ThreadPoolExecutor(max_workers=4)` in `src/transfusion/crate_port.py` (deterministic output order preserved): `149.1s` → **`117.2s` (-21.4%)**.
+  - Local CI: `372 tests`, `docker_skips=0`. Coverage: primary `95/5348`, second `11/195`, dev `2/258` (**0 lost**).
 - **Stage 2 (Blockers — Round 27 held-out promoted to dev):**
   - Promoted `seahash`, `unicode-width`, `subtle`, `twox-hash`, `byteorder` into `scripts/rank_all_blockers.py` (`docs/reports/round28_all_blockers.json`).
   - Fix 0 (`11cc545`): accept qualified `std::string::String` / `alloc::string::String` / `&str` in `port.py` harness literals (`+6` primary: `VerificationReport.is_healthy`, `LfsTrackingRules.track_pattern`, `PlacementPlan.contains_node`, `SpineUrl.requires_tls`, `EventFilter.matches_branch`, `StatusReport.is_clean`).

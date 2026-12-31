@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -1577,6 +1578,7 @@ def evaluate_cargo_root(
             blocked_map = {b["name"]: b["reason"] for b in lowered.get("blocked", [])}
 
             all_targets: list[tuple[str, bool, dict[str, Any] | None, str]] = []
+            pending_blood: list[tuple[int, Path, dict[str, Any], list[PortCase], Any, str, dict[str, Any], str, str, dict[str, Any]]] = []
             for fn in ir.get("functions", []):
                 fpath = fn.get("path") or fn["name"]
                 seen_names.add(fn["name"])
@@ -1772,16 +1774,10 @@ def evaluate_cargo_root(
                             ok_blood = bool(cached_blood["ok"])
                             diag = str(cached_blood.get("diag", ""))
                     if ok_blood is None:
-                        ok_blood, diag = _verify_blood_package(
-                            pkg_dir, sub_entry["symbol"], sub_entry["params"], sub_entry["result"], recorded,
-                            image=image, mut_ref_params=mut_ref_params,
-                        )
-                        if use_cache and eval_cache_dir is not None and blood_key:
-                            _write_json_cache(
-                                eval_cache_dir / "blood" / f"{blood_key}.json",
-                                blood_key,
-                                {"ok": ok_blood, "diag": diag},
-                            )
+                        item_idx = len(items)
+                        items.append({})
+                        pending_blood.append((item_idx, pkg_dir, sub_entry, recorded, mut_ref_params, blood_key, case_meta, tkey, cname, sub_low))
+                        continue
                     if ok_blood:
                         is_exhaustive = bool(case_meta.get("exhaustive"))
                         if is_exhaustive:
@@ -1849,6 +1845,76 @@ def evaluate_cargo_root(
                         "category": "internal_error",
                         "reason": _normalize_error(f"internal converter error ({type(exc).__name__}): {exc}"),
                     })
+
+            if pending_blood:
+                def _run_blood_job(job: tuple[int, Path, dict[str, Any], list[PortCase], Any, str, dict[str, Any], str, str, dict[str, Any]]) -> tuple[int, bool, str, dict[str, Any], dict[str, Any], list[PortCase], str, str, dict[str, Any], str]:
+                    item_idx, pkg_dir, se, rec, mrp, bkey, cm, tk, cn, sl = job
+                    ok_b, dg = _verify_blood_package(
+                        pkg_dir, se["symbol"], se["params"], se["result"], rec,
+                        image=image, mut_ref_params=mrp,
+                    )
+                    if use_cache and eval_cache_dir is not None and bkey:
+                        _write_json_cache(
+                            eval_cache_dir / "blood" / f"{bkey}.json",
+                            bkey,
+                            {"ok": ok_b, "diag": dg},
+                        )
+                    return item_idx, ok_b, dg, se, cm, rec, tk, cn, sl, bkey
+
+                workers = min(4, len(pending_blood))
+                if workers <= 1:
+                    blood_results = [_run_blood_job(j) for j in pending_blood]
+                else:
+                    with ThreadPoolExecutor(max_workers=workers) as pool:
+                        blood_results = list(pool.map(_run_blood_job, pending_blood))
+                for item_idx, ok_b, dg, se, cm, rec, tk, cn, sl, _bkey in blood_results:
+                    if ok_b:
+                        is_exh = bool(cm.get("exhaustive"))
+                        if is_exh:
+                            v_item = {
+                                "crate": crate_label,
+                                "file": cn,
+                                "name": tk,
+                                "status": "verified",
+                                "coverage_kind": "exhaustive",
+                                "cases_passed": len(rec),
+                            }
+                            if include_blood_code:
+                                v_item["symbol"] = se["symbol"]
+                                v_item["blood_code"] = sl["blood_code"]
+                            items[item_idx] = v_item
+                        elif len(rec) >= MIN_NONFINITE_CASES:
+                            v_item = {
+                                "crate": crate_label,
+                                "file": cn,
+                                "name": tk,
+                                "status": "verified",
+                                "coverage_kind": "sampled",
+                                "cases_passed": len(rec),
+                            }
+                            if include_blood_code:
+                                v_item["symbol"] = se["symbol"]
+                                v_item["blood_code"] = sl["blood_code"]
+                            items[item_idx] = v_item
+                        else:
+                            items[item_idx] = {
+                                "crate": crate_label,
+                                "file": cn,
+                                "name": tk,
+                                "status": "tested, limited",
+                                "coverage_kind": "limited",
+                                "cases_passed": len(rec),
+                                "reason": f"only {len(rec)} valid cases generated (minimum {MIN_NONFINITE_CASES} required for non-finite domain)",
+                            }
+                    else:
+                        items[item_idx] = {
+                            "crate": crate_label,
+                            "file": cn,
+                            "name": tk,
+                            "status": "blocked",
+                            "category": "unsupported_feature",
+                            "reason": _normalize_error(f"blood verification failed: {dg}"),
+                        }
 
         # Account for AST-discovered functions not compiled in Linux --lib/--bins (e.g. #[cfg(windows)], benches)
         if len(items) < total:
