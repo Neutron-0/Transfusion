@@ -17,6 +17,20 @@ from transfusion.port import (
 from transfusion.rust_ir import extract_rust_ir, lower_rust_ir_to_blood
 
 
+def _has_sandbox() -> bool:
+    import subprocess
+    try:
+        return subprocess.run(
+            ["docker", "image", "inspect", DEFAULT_SANDBOX_IMAGE],
+            capture_output=True, timeout=10,
+        ).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+READY = _has_sandbox()
+
+
 class Stage1AuditTests(unittest.TestCase):
     def test_f64_literals_handle_nan_inf_neg_zero(self) -> None:
         self.assertEqual(_blood_literal(float("nan"), "f64"), "(0.0f64 / 0.0f64)")
@@ -28,6 +42,7 @@ class Stage1AuditTests(unittest.TestCase):
         self.assertEqual(_rust_literal(float("-inf"), "f64"), "f64::NEG_INFINITY")
         self.assertEqual(_rust_literal(-0.0, "f64"), "-0.0_f64")
 
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
     def test_f64_oracle_distinguishes_nan_and_neg_zero(self) -> None:
         with TemporaryDirectory() as tmp:
             pkg = Path(tmp)
@@ -62,6 +77,7 @@ class Stage1AuditTests(unittest.TestCase):
             )
             self.assertFalse(ok_neg_nan, "oracle must reject 0.0 when NaN is expected")
 
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
     def test_mixed_shift_and_bitwise_not(self) -> None:
         with TemporaryDirectory() as tmp:
             rs = Path(tmp) / "m.rs"
@@ -104,6 +120,7 @@ class Stage1AuditTests(unittest.TestCase):
             )
             self.assertTrue(ok_bnot, diag_bnot)
 
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
     def test_custom_default_impl_not_zero_initialized(self) -> None:
         with TemporaryDirectory() as tmp:
             rs = Path(tmp) / "d.rs"
@@ -133,6 +150,7 @@ class Stage1AuditTests(unittest.TestCase):
             low2 = lower_rust_ir_to_blood(ir2)
             self.assertIn("make_derived", low2["functions"], low2["blocked"])
 
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
     def test_byte_slice_large_const_boundary_kills_mutant(self) -> None:
         with TemporaryDirectory() as tmp:
             rs = Path(tmp) / "bin.rs"
@@ -167,6 +185,7 @@ class Stage1AuditTests(unittest.TestCase):
             )
             self.assertFalse(ok_mut, "mutated 8000 -> 7999 must be rejected by oracle")
 
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
     def test_identity_int_and_usize_casts_lower_cleanly(self) -> None:
         # Regression from Stage 1 differential fuzz seeds 3067, 3089, 3102:
         # `u64 as u64` and `usize as u64` previously emitted `.to_u64()` which Blood rejects.

@@ -19,6 +19,17 @@ def _tree_hashes(root: Path) -> dict[str, str]:
     return out
 
 
+def _has_sandbox() -> bool:
+    try:
+        return subprocess.run(
+            ["docker", "image", "inspect", DEFAULT_SANDBOX_IMAGE],
+            capture_output=True, timeout=10,
+        ).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+@unittest.skipUnless(_has_sandbox(), f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
 class Stage5WholePackageTests(unittest.TestCase):
     def test_fnv_whole_package_public_api_determinism_resume_and_untouched(self) -> None:
         fnv_dir = Path.home() / ".cache" / "transfusion" / "second-test-set" / "fnv-1.0.7"

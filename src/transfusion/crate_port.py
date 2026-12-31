@@ -2199,6 +2199,39 @@ def _run_blood_check_pkg(pkg_dir: Path, blood_file: Path, *, image: str = DEFAUL
     return proc.returncode == 0, (proc.stdout + "\n" + proc.stderr).strip()
 
 
+def _check_docker_preflight(image: str = DEFAULT_SANDBOX_IMAGE) -> None:
+    """Fail early with actionable Windows/Docker guidance if Docker or sandbox image is unavailable."""
+    try:
+        info = subprocess.run(
+            ["docker", "info", "--format", "{{.ServerVersion}}"],
+            capture_output=True, text=True, timeout=15,
+        )
+    except FileNotFoundError as exc:
+        raise Problem(
+            "Docker CLI not found on PATH. Install Docker Desktop (or Docker Engine), "
+            "verify 'docker info' succeeds, then re-run."
+        ) from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Problem(f"Failed to contact Docker: {exc}. Confirm 'docker info' works and re-run.") from exc
+    if info.returncode != 0:
+        hint = (
+            "On Windows, start Docker Desktop and wait until 'docker info' succeeds, then re-run."
+            if os.name == "nt"
+            else "Start the Docker daemon and confirm 'docker info' succeeds, then re-run."
+        )
+        detail = (info.stderr or info.stdout).strip().splitlines()[0] if (info.stderr or info.stdout).strip() else "daemon unreachable"
+        raise Problem(f"Docker daemon is not running ({detail}). {hint}")
+    img = subprocess.run(
+        ["docker", "image", "inspect", "--format", "{{.Id}}", image],
+        capture_output=True, text=True, timeout=15,
+    )
+    if img.returncode != 0:
+        raise Problem(
+            f"Docker sandbox image '{image}' is not available locally. "
+            f"Build it from the repo root with: docker build -f docker/Dockerfile.sandbox -t {image} ."
+        )
+
+
 def _evaluate_crate_dir(
     crate_dir: Path,
     *,
@@ -2209,10 +2242,14 @@ def _evaluate_crate_dir(
     partial_dir: Path | None = None,
     resume: bool = False,
     include_blood_code: bool = False,
+    progress: bool = False,
 ) -> dict[str, Any]:
+    import sys as _sys
+    import time as _time
     cargo_roots = find_cargo_roots(crate_dir)
     if not cargo_roots:
         raise Problem(f"no Cargo.toml found under {crate_dir}")
+    _check_docker_preflight(image)
     crate_label = crate_dir.name
     all_items: list[dict[str, Any]] = []
     verified = 0
@@ -2222,8 +2259,10 @@ def _evaluate_crate_dir(
     test_fns = 0
     toolchain_notes: list[str] = []
     ir_errors: list[str] = []
-    for croot in cargo_roots:
-        sub_label = crate_label if len(cargo_roots) == 1 else f"{crate_label}/{croot.relative_to(crate_dir).as_posix()}"
+    n_roots = len(cargo_roots)
+    for idx, croot in enumerate(cargo_roots, 1):
+        t0 = _time.monotonic()
+        sub_label = crate_label if n_roots == 1 else f"{crate_label}/{croot.relative_to(crate_dir).as_posix()}"
         key = eval_cache_key(sub_label, croot, image) + (":code" if include_blood_code else "")
         pfile = None
         if partial_dir is not None:
@@ -2231,9 +2270,13 @@ def _evaluate_crate_dir(
             safe = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in sub_label)[:40]
             pfile = partial_dir / f"{safe}_{slug}.json"
         res = None
+        resumed = False
         if resume and pfile is not None:
             res = _read_json_cache(pfile, key)
+            resumed = res is not None
         if res is None:
+            if progress:
+                print(f"[{idx}/{n_roots}] Analyzing {sub_label}...", file=_sys.stderr, flush=True)
             res = evaluate_cargo_root(
                 sub_label, croot, image=image,
                 vendor_cache_dir=vendor_cache_dir,
@@ -2243,6 +2286,13 @@ def _evaluate_crate_dir(
             )
             if pfile is not None:
                 _write_json_cache(pfile, key, res)
+        if progress:
+            tag = " (resumed)" if resumed else f" ({_time.monotonic() - t0:.1f}s)"
+            print(
+                f"[{idx}/{n_roots}] {sub_label}: {res['verified']}/{res['total']} verified "
+                f"({res.get('exhaustive', 0)} exhaustive){tag}",
+                file=_sys.stderr, flush=True,
+            )
         verified += res["verified"]
         exhaustive += res.get("exhaustive", 0)
         limited += res.get("limited", 0)
@@ -2278,6 +2328,7 @@ def analyze_crate(
     use_cache: bool = True,
     partial_dir: Path | None = None,
     resume: bool = False,
+    progress: bool = False,
 ) -> dict[str, Any]:
     """Analyze a Rust crate/workspace: report convertible/verified functions and blocked reasons."""
     crate_dir = _resolve_crate_dir(crate_path)
@@ -2290,6 +2341,7 @@ def analyze_crate(
         partial_dir=partial_dir,
         resume=resume,
         include_blood_code=False,
+        progress=progress,
     )
 
 
@@ -2303,6 +2355,7 @@ def port_crate(
     use_cache: bool = True,
     partial_dir: Path | None = None,
     resume: bool = False,
+    progress: bool = False,
 ) -> dict[str, Any]:
     """Port verified functions from a Rust crate into one buildable Blood package + report.json."""
     crate_dir = _resolve_crate_dir(crate_path)
@@ -2320,6 +2373,7 @@ def port_crate(
         partial_dir=partial_dir,
         resume=resume,
         include_blood_code=True,
+        progress=progress,
     )
 
     pkg_name = re.sub(r"[^a-z0-9_]", "_", crate_dir.name.lower()).strip("_") or "ported_crate"

@@ -16,6 +16,18 @@ from transfusion.port import (
 from transfusion.rust_ir import extract_rust_ir, lower_rust_ir_to_blood
 
 
+def _has_sandbox() -> bool:
+    import subprocess
+    try:
+        return subprocess.run(
+            ["docker", "image", "inspect", DEFAULT_SANDBOX_IMAGE],
+            capture_output=True, timeout=10,
+        ).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+@unittest.skipUnless(_has_sandbox(), f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
 class Stage4CoverageTests(unittest.TestCase):
     def test_string_building_formatting_and_int_to_string(self) -> None:
         with TemporaryDirectory() as tmp:
