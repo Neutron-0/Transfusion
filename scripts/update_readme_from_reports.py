@@ -15,10 +15,11 @@ def _load(name: str) -> dict | list:
 
 
 def main() -> int:
-    primary = _load("round27_primary.json")
-    second = _load("round27_second_set.json")
-    dev_set = _load("round27_dev_set.json")
-    held = _load("round27_new_held_out.json")
+    primary = _load("round28_primary.json")
+    second = _load("round28_second_set.json")
+    dev_set = _load("round28_dev_set.json")
+    r27_dev = _load("round27_new_held_out.json")
+    held = _load("round28_held_out.json")
     benches = _load("benchmarks_rust_vs_blood.json")
     mut = _load("stage1_mutation_audit.json")
     fuzz = _load("stage1_fuzz_report.json")
@@ -37,6 +38,11 @@ def main() -> int:
     d_limited = sum(r["limited"] for r in dev_set["summary"])
     d_total = sum(r["total"] for r in dev_set["summary"])
 
+    r27_verified = sum(r["verified"] for r in r27_dev["summary"])
+    r27_exhaustive = sum(r["exhaustive"] for r in r27_dev["summary"])
+    r27_limited = sum(r["limited"] for r in r27_dev["summary"])
+    r27_total = sum(r["total"] for r in r27_dev["summary"])
+
     h_verified = sum(r["verified"] for r in held["summary"])
     h_exhaustive = sum(r["exhaustive"] for r in held["summary"])
     h_limited = sum(r["limited"] for r in held["summary"])
@@ -54,6 +60,10 @@ def main() -> int:
         f"| `{r['crate']}` | `{r['sha256'][:12]}` | `{r['verified']} / {r['total']}` | `{r['exhaustive']}` | `{r['limited']}` |"
         for r in dev_set["summary"]
     )
+    r27_rows = "\n".join(
+        f"| `{r['crate']}` | `{r['sha256'][:12]}` | `{r['verified']} / {r['total']}` | `{r['exhaustive']}` | `{r['limited']}` |"
+        for r in r27_dev["summary"]
+    )
     h_rows = "\n".join(
         f"| `{r['crate']}` | `{r['sha256'][:12]}` | `{r['verified']} / {r['total'] if r['total'] is not None else 'crash'}` | `{r['exhaustive']}` | `{r['status']}` |"
         for r in held["summary"]
@@ -67,25 +77,31 @@ def main() -> int:
 
 Totals are generated from JSON reports by `scripts/update_readme_from_reports.py`. Every discovered function is verified against the original crate in `--network=none` Docker (in-crate `#[cfg(test)]` oracle with constructor recipes for private-field types):
 
-**Primary set** ([docs/reports/round27_primary.json](docs/reports/round27_primary.json)): **{p_verified} verified**, **{p_exhaustive} exhaustive**, **{p_limited} tested-limited**, **0 lost**.
+**Primary set** ([docs/reports/round28_primary.json](docs/reports/round28_primary.json)): **{p_verified} verified**, **{p_exhaustive} exhaustive**, **{p_limited} tested-limited**, **0 lost**.
 
 | Crate | Pinned SHA | Verified / Total | Exhaustive | Limited |
 | --- | --- | ---: | ---: | ---: |
 {p_rows}
 
-**Second set** ([docs/reports/round27_second_set.json](docs/reports/round27_second_set.json)): **{s_verified} / {s_total} verified**, **{s_exhaustive} exhaustive**, **{s_limited} tested-limited**.
+**Second set** ([docs/reports/round28_second_set.json](docs/reports/round28_second_set.json)): **{s_verified} / {s_total} verified**, **{s_exhaustive} exhaustive**, **{s_limited} tested-limited**.
 
 | Crate | Verified / Total | Exhaustive | Limited |
 | --- | ---: | ---: | ---: |
 {s_rows}
 
-**Development set (former Round 25 held-out)** ([docs/reports/round27_dev_set.json](docs/reports/round27_dev_set.json)): **{d_verified} / {d_total} verified**, **{d_exhaustive} exhaustive**, **{d_limited} tested-limited**, **0 crashes**.
+**Development set (former Round 25 held-out)** ([docs/reports/round28_dev_set.json](docs/reports/round28_dev_set.json)): **{d_verified} / {d_total} verified**, **{d_exhaustive} exhaustive**, **{d_limited} tested-limited**, **0 crashes**.
 
 | Crate | SHA-256 prefix | Verified / Total | Exhaustive | Limited |
 | --- | --- | ---: | ---: | ---: |
 {d_rows}
 
-**Held-out set (Round 27 one-shot, 5 new crates, converter not modified)** ([docs/reports/round27_new_held_out.json](docs/reports/round27_new_held_out.json)): **{h_verified} / {h_total} verified**, **{h_exhaustive} exhaustive**, **{h_limited} tested-limited**, **0 crashes**.
+**Development set (former Round 27 held-out)** ([docs/reports/round27_new_held_out.json](docs/reports/round27_new_held_out.json)): **{r27_verified} / {r27_total} verified**, **{r27_exhaustive} exhaustive**, **{r27_limited} tested-limited**, **0 crashes**.
+
+| Crate | SHA-256 prefix | Verified / Total | Exhaustive | Limited |
+| --- | --- | ---: | ---: | ---: |
+{r27_rows}
+
+**Held-out set (Round 28 Stage 5 one-shot, 5 new crates, converter not modified)** ([docs/reports/round28_held_out.json](docs/reports/round28_held_out.json)): **{h_verified} / {h_total} verified**, **{h_exhaustive} exhaustive**, **{h_limited} tested-limited**, **0 crashes**.
 
 | Crate | SHA-256 prefix | Verified / Total | Exhaustive | Status |
 | --- | --- | ---: | ---: | --- |

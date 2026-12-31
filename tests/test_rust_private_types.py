@@ -23,6 +23,18 @@ def _write_cargo_crate(root: Path, name: str, lib_rs: str) -> Path:
     return root
 
 
+def _has_sandbox() -> bool:
+    import subprocess
+    try:
+        return subprocess.run(
+            ["docker", "image", "inspect", DEFAULT_SANDBOX_IMAGE],
+            capture_output=True, timeout=10,
+        ).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+@unittest.skipUnless(_has_sandbox(), f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
 class PrivateFieldTypesTests(unittest.TestCase):
     def test_private_fields_constructors_and_mut_sequences(self) -> None:
         with TemporaryDirectory() as tmp:

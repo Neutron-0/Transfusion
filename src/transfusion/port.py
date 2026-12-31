@@ -183,7 +183,7 @@ def _blood_literal(value: Any, kind: str) -> str:
         cargs = ", ".join(_blood_literal(a, t) for a, t in zip(value.get("args", []), value.get("arg_types", [])))
         return f"{value['struct']}.{value['__ctor__']}({cargs})"
     if isinstance(value, dict) and "__struct__" in value:
-        fields = ", ".join(f"{k}: {_blood_literal(v, t)}" for k, (v, t) in value["fields"].items())
+        fields = ", ".join(f"{'r#' + k if k == 'region' else k}: {_blood_literal(v, t)}" for k, (v, t) in value["fields"].items())
         return f"{value['__struct__']} {{ {fields} }}"
     if isinstance(value, dict) and "__tuple__" in value:
         elems = ", ".join(_blood_literal(v, t) for v, t in value["__tuple__"])
@@ -207,7 +207,7 @@ def _blood_literal(value: Any, kind: str) -> str:
         if fv == 0.0 and math.copysign(1.0, fv) < 0:
             return "(-0.0f64)"
         return f"{fv}f64"
-    if kind in ("str", "String"):
+    if kind in ("str", "String", "&str", "std::string::String", "alloc::string::String"):
         return _escape_rust_str(str(value))
     if kind == "&[u8]":
         if len(value) > 64:
@@ -364,9 +364,9 @@ def _rust_literal(value: Any, kind: str) -> str:
         if fv == 0.0 and math.copysign(1.0, fv) < 0:
             return "-0.0_f64"
         return f"{fv}_f64"
-    if kind == "str":
+    if kind in ("str", "&str"):
         return _escape_rust_str(str(value))
-    if kind == "String":
+    if kind in ("String", "std::string::String", "alloc::string::String"):
         return f"String::from({_escape_rust_str(str(value))})"
     if kind == "&[u8]":
         if len(value) > 64:
@@ -442,7 +442,9 @@ def _run_in_sandbox(sandbox_dir: Path, cmd: str, *, image: str = DEFAULT_SANDBOX
 def _format_rust_call(function_name: str, args_lits: list[str], param_types: list[str], raw_args: list[Any]) -> str:
     if "." in function_name:
         ty_name, meth = function_name.split(".", 1)
-        if param_types and raw_args and isinstance(raw_args[0], dict) and ("__enum__" in raw_args[0] or "__struct__" in raw_args[0] or "__ctor__" in raw_args[0]):
+        a0 = raw_args[0] if raw_args and isinstance(raw_args[0], dict) else None
+        a0_ty = (a0.get("__enum__") or a0.get("__struct__") or a0.get("struct")) if a0 else None
+        if param_types and a0_ty == ty_name:
             return f"({args_lits[0]}).{meth}({', '.join(args_lits[1:])})"
         return f"{ty_name}::{meth}({', '.join(args_lits)})"
     return f"{function_name}({', '.join(args_lits)})"
@@ -461,7 +463,9 @@ def _format_blood_call(
         ]
     if "." in symbol:
         ty_name, meth = symbol.split(".", 1)
-        if raw_args and isinstance(raw_args[0], dict) and ("__enum__" in raw_args[0] or "__struct__" in raw_args[0] or "__ctor__" in raw_args[0]) and not (moved_params and moved_params[0]):
+        a0 = raw_args[0] if raw_args and isinstance(raw_args[0], dict) else None
+        a0_ty = (a0.get("__enum__") or a0.get("__struct__") or a0.get("struct")) if a0 else None
+        if a0_ty == ty_name and not (moved_params and moved_params[0]):
             return f"({args_lits[0]}).{meth}({', '.join(args_lits[1:])})"
         return f"{ty_name}.{meth}({', '.join(args_lits)})"
     return f"{symbol}({', '.join(args_lits)})"
@@ -506,6 +510,36 @@ def extract_ir_constants(ir_or_node: Any) -> list[int]:
             except (TypeError, ValueError):
                 pass
             return
+        for v in node.values():
+            if isinstance(v, (dict, list)):
+                _walk(v)
+
+    _walk(ir_or_node)
+    return sorted(found)
+
+
+def extract_ir_shift_widths(ir_or_node: Any) -> list[int]:
+    """Extract constant shift counts from `<<`/`>>` (and `<<=`/`>>=`) nodes in rustc_ir."""
+    found: set[int] = set()
+
+    def _walk(node: Any) -> None:
+        if isinstance(node, list):
+            for x in node:
+                _walk(x)
+            return
+        if not isinstance(node, dict):
+            return
+        if node.get("kind") in ("bin", "assign_op") and node.get("op") in ("<<", ">>", "<<=", ">>="):
+            rhs = node.get("right") if node.get("kind") == "bin" else node.get("rhs")
+            if isinstance(rhs, dict) and rhs.get("kind") == "lit" and rhs.get("ty") in _INT_BOUNDS:
+                raw = rhs.get("value")
+                try:
+                    if not isinstance(raw, bool):
+                        s = int(raw)
+                        if 1 <= s < 64:
+                            found.add(s)
+                except (TypeError, ValueError):
+                    pass
         for v in node.values():
             if isinstance(v, (dict, list)):
                 _walk(v)
@@ -595,9 +629,11 @@ def generate_inputs_with_meta(
     str_constants: list[str] | None = None,
     bytes_constants: list[list[int]] | None = None,
     struct_ctors: dict[str, list[dict[str, Any]]] | None = None,
+    shift_widths: list[int] | None = None,
 ) -> tuple[list[list[Any]], dict[str, Any]]:
     """Generate deterministic test inputs with domain metadata (exhaustive vs sampled/limited)."""
     consts = sorted(set(constants or []))
+    shift_w = sorted({s for s in (shift_widths or []) if 1 <= s < 64})
     str_consts = list(dict.fromkeys(str_constants or []))
     bytes_consts = [list(b) for b in (bytes_constants or [])]
     ctors_map = struct_ctors or {}
@@ -738,7 +774,7 @@ def generate_inputs_with_meta(
     rng = random.Random(f"tf-ir:{seed}:{','.join(param_types)}")
 
     def _boundaries(ty: str, depth: int = 0) -> list[Any]:
-        if depth > 3:
+        if depth > 5:
             raise Problem(f"recursive type depth exceeded for case generation: {ty}")
         if ty == "bool":
             return [False, True]
@@ -754,8 +790,14 @@ def generate_inputs_with_meta(
                 eff_lo, eff_lo + 1, eff_hi - 1, eff_hi,
             ]
             near_c = [v for c in consts for v in (c, c - 1, c + 1) if lo <= v <= hi]
+            shift_b: list[int] = []
+            for sw in shift_w:
+                pv = 1 << sw
+                for cand in (pv - 1, pv, pv + 1):
+                    if lo <= cand <= hi:
+                        shift_b.append(cand)
             in_range_base = [v for v in base if eff_lo <= v <= eff_hi]
-            return _dedupe_vals(near_c + in_range_base)
+            return _dedupe_vals(shift_b + near_c + in_range_base)
         if ty == "f64":
             base = [-1.5, -1.0, -0.5, -0.0, 0.0, 0.5, 1.0, 3.25, float(low), float(high)]
             near_c = [float(v) for c in consts for v in (c - 1, c, c + 1)]
@@ -925,6 +967,7 @@ def generate_inputs_with_meta(
                                 "struct": skey,
                                 "args": [p[idx % len(p)] for p in apools],
                                 "arg_types": list(cparams),
+                                "orig_arg_types": list(ctor.get("orig_params") or cparams),
                             })
                 if out_ctors:
                     return _dedupe_vals(out_ctors)
@@ -951,7 +994,7 @@ def generate_inputs_with_meta(
         return rng.randint(1, cap)
 
     def _random_val(ty: str, depth: int = 0) -> Any:
-        if depth > 3:
+        if depth > 5:
             raise Problem(f"recursive type depth exceeded for case generation: {ty}")
         if ty == "()":
             return None
@@ -1047,6 +1090,7 @@ def generate_inputs_with_meta(
                     "struct": skey,
                     "args": [_random_val(pt, depth + 1) for pt in cparams],
                     "arg_types": list(cparams),
+                    "orig_arg_types": list(ctor.get("orig_params") or cparams),
                 }
             if fields:
                 return {
@@ -1147,7 +1191,7 @@ def record_rust_cases(
                     ival: Any = inner_s == "true"
                 elif opt_inner == "f64":
                     ival = float(inner_s)
-                elif opt_inner in ("str", "String"):
+                elif opt_inner in ("str", "String", "&str", "std::string::String", "alloc::string::String"):
                     ival = _parse_rust_debug_str(inner_s)
                 elif opt_inner == "()":
                     ival = None
@@ -1160,7 +1204,7 @@ def record_rust_cases(
             val = s == "true"
         elif result_type == "f64":
             val = float(s)
-        elif result_type in ("str", "String"):
+        elif result_type in ("str", "String", "&str", "std::string::String", "alloc::string::String"):
             val = _parse_rust_debug_str(s)
         elif result_type == "()":
             val = None
@@ -1258,20 +1302,25 @@ def _verify_blood_package(
             if isinstance(expected, dict) and "__vec__" in expected:
                 rv = _next_tmp("vec")
                 items = expected["__vec__"]
+                is_slice_ret = parse_slice_type(ty) is not None
                 out = [
                     f"{indent}let {rv} = {expr}",
                     f"{indent}assert {rv}.len() == {len(items)}u64",
                 ]
                 for i, x in enumerate(items):
-                    ev = _next_tmp("ve")
-                    sub = _emit_blood_bool(ev, x, expected["ty"])
-                    out.append(f"{indent}assert match {rv}.get_cloned({i}u64) {{ .Some({ev}) => {sub}, .None => false, }}")
+                    if is_slice_ret:
+                        out.append(f"{indent}assert {_emit_blood_bool(f'{rv}[{i}u64]', x, expected['ty'])}")
+                    else:
+                        ev = _next_tmp("ve")
+                        sub = _emit_blood_bool(ev, x, expected["ty"])
+                        out.append(f"{indent}assert match {rv}.get_cloned({i}u64) {{ .Some({ev}) => {sub}, .None => false, }}")
                 return out
             if isinstance(expected, dict) and "__struct__" in expected:
                 rv = _next_tmp("st")
                 out = [f"{indent}let {rv} = {expr}"]
                 for fname, (fval, fty) in expected["fields"].items():
-                    out.extend(_emit_blood_asserts(f"{rv}.{fname}", fval, fty, indent))
+                    bf = f"r#{fname}" if fname == "region" else fname
+                    out.extend(_emit_blood_asserts(f"{rv}.{bf}", fval, fty, indent))
                 return out
             if isinstance(expected, dict) and "__enum__" in expected:
                 rv = _next_tmp("en")
@@ -1329,15 +1378,19 @@ def _verify_blood_package(
                 return "(" + " && ".join(checks) + ")"
             if isinstance(expected, dict) and "__vec__" in expected:
                 items = expected["__vec__"]
+                is_slice_ret = parse_slice_type(ty) is not None
                 checks = [f"({expr}.len() == {len(items)}u64)"]
                 for i, x in enumerate(items):
-                    ev = _next_tmp("ve")
-                    sub = _emit_blood_bool(ev, x, expected["ty"])
-                    checks.append(f"(match {expr}.get_cloned({i}u64) {{ .Some({ev}) => {sub}, .None => false, }})")
+                    if is_slice_ret:
+                        checks.append(_emit_blood_bool(f"{expr}[{i}u64]", x, expected["ty"]))
+                    else:
+                        ev = _next_tmp("ve")
+                        sub = _emit_blood_bool(ev, x, expected["ty"])
+                        checks.append(f"(match {expr}.get_cloned({i}u64) {{ .Some({ev}) => {sub}, .None => false, }})")
                 return "(" + " && ".join(checks) + ")"
             if isinstance(expected, dict) and "__struct__" in expected:
                 checks = [
-                    _emit_blood_bool(f"{expr}.{fname}", fval, fty)
+                    _emit_blood_bool(f"{expr}.{'r#' + fname if fname == 'region' else fname}", fval, fty)
                     for fname, (fval, fty) in expected["fields"].items()
                 ]
                 return "(" + " && ".join(checks) + ")" if checks else "true"
@@ -1391,15 +1444,22 @@ def _verify_blood_package(
                 assertions.extend(pre_stmts)
                 if mut_ref_params and any(mut_ref_params):
                     arg_vars = [_next_tmp("ma") for _ in call_lits]
-                    for av, alit in zip(arg_vars, call_lits):
-                        assertions.append(f"    let {av} = {alit}")
+                    for av, alit, pty in zip(arg_vars, call_lits, param_types):
+                        if alit == ".None" or alit.startswith(".Some(") or alit.startswith(".Ok(") or alit.startswith(".Err("):
+                            assertions.append(f"    let {av}: {_blood_ty_name(pty)} = {alit}")
+                        else:
+                            assertions.append(f"    let {av} = {alit}")
                     call_args = [
                         (f"mut {av}" if i < len(mut_ref_params) and mut_ref_params[i] else (f"move {av}" if moved_params and i < len(moved_params) and moved_params[i] else av))
                         for i, av in enumerate(arg_vars)
                     ]
-                    if "." in symbol and case.args and isinstance(case.args[0], dict) and ("__enum__" in case.args[0] or "__struct__" in case.args[0] or "__ctor__" in case.args[0]) and not (moved_params and moved_params[0]):
-                        _, meth = symbol.split(".", 1)
-                        call = f"{arg_vars[0]}.{meth}({', '.join(call_args[1:])})"
+                    if "." in symbol and case.args and isinstance(case.args[0], dict) and not (moved_params and moved_params[0]):
+                        ty_name, meth = symbol.split(".", 1)
+                        a0_ty = case.args[0].get("__enum__") or case.args[0].get("__struct__") or case.args[0].get("struct")
+                        if a0_ty == ty_name:
+                            call = f"{arg_vars[0]}.{meth}({', '.join(call_args[1:])})"
+                        else:
+                            call = f"{symbol}({', '.join(call_args)})"
                     else:
                         call = f"{symbol}({', '.join(call_args)})"
                     exp = case.expected

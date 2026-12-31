@@ -320,6 +320,11 @@ def main() -> int:
         ("percent-encoding", home / "held-out-set" / "percent-encoding-2.3.1"),
         ("itoa", home / "held-out-set" / "itoa-1.0.14"),
         ("fastrand", home / "held-out-set" / "fastrand-2.3.0"),
+        ("seahash", home / "held-out-set-r27" / "seahash-4.1.0"),
+        ("unicode-width", home / "held-out-set-r27" / "unicode-width-0.2.0"),
+        ("subtle", home / "held-out-set-r27" / "subtle-2.6.1"),
+        ("twox-hash", home / "held-out-set-r27" / "twox-hash-2.1.0"),
+        ("byteorder", home / "held-out-set-r27" / "byteorder-1.5.0"),
     ]
     all_recs: list[dict[str, Any]] = []
     agg_single: Counter = Counter()
@@ -341,7 +346,7 @@ def main() -> int:
         "top_total_blockers": agg_total.most_common(40),
         "records": all_recs,
     }
-    out_path = ROOT / "docs" / "reports" / "round27_all_blockers.json"
+    out_path = ROOT / "docs" / "reports" / "round28_all_blockers.json"
     out_path.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
     print("=== TOP SINGLE-BLOCKER UNLOCKS ===")
     for b, c in agg_single.most_common(20):

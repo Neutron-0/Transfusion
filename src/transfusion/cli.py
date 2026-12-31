@@ -319,6 +319,7 @@ def dispatch(a):
             use_cache=not a.no_cache,
             partial_dir=a.partial_dir,
             resume=a.resume,
+            progress=not a.json and not getattr(a, "agent", False),
         )
         lines = [
             f"Crate    {data['crate']} ({data['source']})",
@@ -347,6 +348,7 @@ def dispatch(a):
                 use_cache=not a.no_cache,
                 partial_dir=a.partial_dir,
                 resume=a.resume,
+                progress=not a.json and not getattr(a, "agent", False),
             )
             lines = [
                 f"Ported   {data['crate']} -> {data['out_dir']}",

@@ -287,6 +287,13 @@ def _parse_generic_app(ty: str) -> tuple[str, list[str]] | None:
     return base, args
 
 
+_BLOOD_RESERVED_IDENTS = frozenset({"region"})
+
+
+def _blood_ident(name: str) -> str:
+    return f"r#{name}" if name in _BLOOD_RESERVED_IDENTS else name
+
+
 def _format_type_params(type_params: list[dict[str, Any]]) -> str:
     if not type_params:
         return ""
@@ -463,6 +470,26 @@ def _collect_moved_locals(node: dict[str, Any] | None, *, in_move_pos: bool) -> 
         moved |= _collect_moved_locals(node.get("body"), in_move_pos=False)
         return moved
     return moved
+
+
+def _is_non_copy_blood_ty(ty: str, non_copy_structs: set[str], non_copy_enums: set[str]) -> bool:
+    t = ty.strip()
+    if t in ("str", "String", "std::string::String", "alloc::string::String"):
+        return True
+    if t in non_copy_structs or t in non_copy_enums:
+        return True
+    if parse_vec_type(t) is not None or parse_map_type(t) is not None or parse_set_type(t) is not None:
+        return True
+    opt = parse_option_type(t)
+    if opt is not None:
+        return _is_non_copy_blood_ty(opt, non_copy_structs, non_copy_enums)
+    res = parse_result_type(t)
+    if res is not None:
+        return _is_non_copy_blood_ty(res[0], non_copy_structs, non_copy_enums) or _is_non_copy_blood_ty(res[1], non_copy_structs, non_copy_enums)
+    tup = parse_tuple_type(t)
+    if tup is not None:
+        return any(_is_non_copy_blood_ty(e, non_copy_structs, non_copy_enums) for e in tup)
+    return False
 
 
 def _extract_monomorph_params(raw_tps: Any) -> tuple[dict[str, tuple[str, str]], list[Any]]:
@@ -1027,7 +1054,11 @@ def _lower_expr(
             return builtin
         if not allow_enums:
             raise Problem("unsupported Rust enum constructor")
-        return node["path"].replace("::", ".")
+        p = node["path"].replace("::", ".")
+        parts = p.split(".")
+        if len(parts) >= 2 and parts[-2] in known_enums:
+            return f"{parts[-2]}.{parts[-1]}"
+        return p
     if kind == "path":
         builtin = _builtin_opt_res_ctor(node["path"])
         if builtin is not None:
@@ -1062,10 +1093,19 @@ def _lower_expr(
         left = _lower_expr(node["left"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         right = _lower_expr(node["right"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         if op in ("<<", ">>") and node["ty"] in _INT_TYPES:
-            lty = node["ty"]
-            rty = node["right"].get("ty", lty)
+            lty = "u64" if node["ty"] == "usize" else ("i64" if node["ty"] == "isize" else node["ty"])
+            raw_rty = node["right"].get("ty", lty)
+            rty = "u64" if raw_rty == "usize" else ("i64" if raw_rty == "isize" else raw_rty)
             if rty != lty and rty in _INT_TYPES:
                 bits = int(lty[1:])
+                rnode = node["right"]
+                if rnode.get("kind") == "lit" and not isinstance(rnode.get("value"), bool):
+                    try:
+                        k = int(rnode["value"])
+                        if 0 <= k < bits:
+                            return f"({left} {op} {k}{lty})"
+                    except (TypeError, ValueError):
+                        pass
                 cond = f"_sh < 0{rty} || _sh >= {bits}{rty}" if rty.startswith("i") else f"_sh >= {bits}{rty}"
                 return (
                     "{\n"
@@ -1120,15 +1160,22 @@ def _lower_expr(
             and not it.get("args")
             and it.get("recv", {}).get("ty", "") in ("str", "String", "std::string::String", "alloc::string::String", "&str")
         )
+        is_lines_it = (
+            it.get("kind") == "method_call"
+            and it.get("method") == "lines"
+            and not it.get("args")
+            and it.get("recv", {}).get("ty", "") in ("str", "String", "std::string::String", "alloc::string::String", "&str")
+        )
         if it.get("kind") == "method_call" and it.get("method") == "iter" and not it.get("args"):
             it = it["recv"]
         body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         bind_idx = f"let {idx_var} = _idx\n        " if is_enum_tuple and idx_var != "_" else ""
-        if is_chars_it:
+        if is_chars_it or is_lines_it:
+            helper_fn = "_str_chars" if is_chars_it else "_str_lines"
             recv_s = _lower_expr(it["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             return (
                 "{\n"
-                f"    let _col = _str_chars({recv_s})\n"
+                f"    let _col = {helper_fn}({recv_s})\n"
                 "    let _len = _col.len()\n"
                 "    let _idx = 0u64\n"
                 "    while _idx < _len {\n"
@@ -1235,10 +1282,15 @@ def _lower_expr(
     if kind == "struct_lit":
         _check_ty(node["ty"], known_types, type_params=type_params)
         raw_path = node["path"].replace("::", ".")
-        short_name = raw_path.split(".")[-1]
-        path = short_name if short_name in known_types else raw_path
+        parts = raw_path.split(".")
+        if len(parts) >= 2 and parts[-2] in known_enums:
+            path = f"{parts[-2]}.{parts[-1]}"
+        elif parts[-1] in known_types:
+            path = parts[-1]
+        else:
+            path = raw_path
         fs = ", ".join(
-            f"{f['name']}: {_lower_expr(f['expr'], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)}"
+            f"{_blood_ident(f['name'])}: {_lower_expr(f['expr'], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)}"
             for f in node["fields"]
         )
         return f"{path} {{ {fs} }}"
@@ -1267,7 +1319,7 @@ def _lower_expr(
             vars_ = [f"_tf{i}" if i == idx else "_" for i in range(len(base_tup))]
             pat = f"({vars_[0]},)" if len(vars_) == 1 else f"({', '.join(vars_)})"
             return f"{{\n    let {pat} = {base}\n    _tf{idx}\n}}"
-        fname = f"f{raw_field}" if raw_field.isdigit() else raw_field
+        fname = f"f{raw_field}" if raw_field.isdigit() else _blood_ident(raw_field)
         return f"{base}.{fname}"
     if kind == "call":
         callee_node = node["callee"]
@@ -1467,7 +1519,11 @@ def _lower_expr(
         if tgt not in _INT_TYPES:
             raise Problem(f"unsupported cast target {tgt}")
         inner = _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        return f"({inner}).to_{tgt}()"
+        src_norm = "u64" if src_ty == "usize" else ("i64" if src_ty == "isize" else src_ty)
+        tgt_norm = "u64" if tgt == "usize" else ("i64" if tgt == "isize" else tgt)
+        if src_norm in _INT_TYPES and src_norm == tgt_norm:
+            return inner
+        return f"({inner}).to_{tgt_norm}()"
     if kind == "addr_of":
         if node.get("mut"):
             raise Problem("unsupported &mut borrow expression")
@@ -1533,22 +1589,34 @@ def _lower_expr(
         if is_str:
             arg0_ty = node["args"][0].get("ty", "") if node["args"] else ""
             arg0_is_str = arg0_ty in ("str", "String", "std::string::String", "alloc::string::String", "&str")
-            if meth in ("starts_with", "ends_with", "contains") and len(args) == 1 and arg0_is_str:
-                return f"{recv}.{meth}({args[0]})"
-            if meth == "strip_prefix" and len(args) == 1 and arg0_is_str:
+            raw0 = node["args"][0] if node["args"] else None
+            pat0_s: str | None = None
+            if raw0 is not None:
+                if arg0_is_str:
+                    pat0_s = args[0]
+                elif raw0.get("ty") == "char" and raw0.get("kind") == "lit":
+                    ch = chr(int(raw0["value"]))
+                    pat0_s = (
+                        f'"\\u{{{ord(ch):04x}}}"'
+                        if ord(ch) < 0x20 and ch not in ("\n", "\r", "\t")
+                        else json.dumps(ch, ensure_ascii=False)
+                    )
+            if meth in ("starts_with", "ends_with", "contains") and len(args) == 1 and pat0_s is not None:
+                return f"{recv}.{meth}({pat0_s})"
+            if meth == "strip_prefix" and len(args) == 1 and pat0_s is not None:
                 return (
                     "{\n"
                     f"    let _s = {recv}\n"
-                    f"    let _p = {args[0]}\n"
+                    f"    let _p = {pat0_s}\n"
                     "    let _r: Option<str> = if _s.starts_with(_p) { .Some(_s[_p.len().._s.len()].clone()) } else { .None }\n"
                     "    _r\n"
                     "}"
                 )
-            if meth == "strip_suffix" and len(args) == 1 and arg0_is_str:
+            if meth == "strip_suffix" and len(args) == 1 and pat0_s is not None:
                 return (
                     "{\n"
                     f"    let _s = {recv}\n"
-                    f"    let _p = {args[0]}\n"
+                    f"    let _p = {pat0_s}\n"
                     "    let _r: Option<str> = if _s.ends_with(_p) { .Some(_s[0u64..(_s.len() - _p.len())].clone()) } else { .None }\n"
                     "    _r\n"
                     "}"
@@ -1571,9 +1639,37 @@ def _lower_expr(
                 return f"_str_is_ascii({recv})"
             if meth == "eq_ignore_ascii_case" and len(args) == 1 and arg0_is_str:
                 return f"_str_eq_ignore_ascii_case({recv}, {args[0]})"
+            if meth == "lines" and not args:
+                return f"_str_lines({recv})"
+            if meth == "find" and len(args) == 1 and pat0_s is not None:
+                return f"_str_find({recv}, {pat0_s})"
+            if meth in ("replace", "trim_end_matches", "trim_start_matches"):
+                raw0 = node["args"][0] if node["args"] else None
+                pat_s: str | None = None
+                if raw0 is not None:
+                    if arg0_is_str:
+                        pat_s = args[0]
+                    elif raw0.get("ty") == "char" and raw0.get("kind") == "lit":
+                        ch = chr(int(raw0["value"]))
+                        pat_s = (
+                            f'"\\u{{{ord(ch):04x}}}"'
+                            if ord(ch) < 0x20 and ch not in ("\n", "\r", "\t")
+                            else json.dumps(ch, ensure_ascii=False)
+                        )
+                if pat_s is not None:
+                    if meth == "replace" and len(args) == 2:
+                        arg1_ty = node["args"][1].get("ty", "")
+                        if arg1_ty in ("str", "String", "std::string::String", "alloc::string::String", "&str"):
+                            return f"_str_replace({recv}, {pat_s}, {args[1]})"
+                    elif meth == "trim_end_matches" and len(args) == 1:
+                        return f"_str_trim_end_matches({recv}, {pat_s})"
+                    elif meth == "trim_start_matches" and len(args) == 1:
+                        return f"_str_trim_start_matches({recv}, {pat_s})"
         if recv_ty == "char" and not args:
             if meth == "is_whitespace":
                 return f"_char_is_whitespace({recv})"
+            if meth == "is_control":
+                return f"(({recv} <= 31u32) || ({recv} >= 127u32 && {recv} <= 159u32))"
             if meth == "is_ascii":
                 return f"({recv} <= 127u32)"
             if meth == "is_ascii_digit":
@@ -1714,6 +1810,18 @@ def _lower_expr(
                 for sh in shifts
             ]
             return "[" + ", ".join(parts) + "]"
+        if meth in ("to_le", "from_le") and not args and recv_ty in ("i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "isize", "usize"):
+            return recv
+        if meth in ("to_be", "from_be", "swap_bytes") and not args and recv_ty in ("i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "isize", "usize"):
+            if recv_ty in ("i8", "u8"):
+                return recv
+            return f"({recv}).swap_bytes()"
+        if meth in ("rotate_left", "rotate_right") and len(args) == 1 and recv_ty in ("i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "isize", "usize"):
+            recv_norm = "u64" if recv_ty == "usize" else ("i64" if recv_ty == "isize" else recv_ty)
+            arg0_raw = node["args"][0].get("ty", "u32")
+            arg0_norm = "u64" if arg0_raw == "usize" else ("i64" if arg0_raw == "isize" else arg0_raw)
+            sh_expr = args[0] if arg0_norm == recv_norm else f"({args[0]}).to_{recv_norm}()"
+            return f"({recv}).{meth}({sh_expr})"
         if meth == "into" and not args:
             res_ty = node.get("ty", "")
             if res_ty in ("str", "String", "std::string::String", "alloc::string::String") and (
@@ -1738,8 +1846,40 @@ def _lower_expr(
             return f"std.num.min({recv}, {args[0]})"
         if meth == "max" and len(args) == 1:
             return f"std.num.max({recv}, {args[0]})"
-        if meth == "saturating_sub" and len(args) == 1 and node["ty"] in ("u8", "u16", "u32", "u64"):
-            return f"_sat_sub_{node['ty']}({recv}, {args[0]})"
+        if meth == "saturating_sub" and len(args) == 1 and node["ty"] in ("u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "isize", "usize"):
+            nty = "u64" if node["ty"] == "usize" else ("i64" if node["ty"] == "isize" else node["ty"])
+            return f"_sat_sub_{nty}({recv}, {args[0]})"
+        if meth == "extend" and len(args) == 1 and is_vec:
+            arg0_ty = node["args"][0].get("ty", "")
+            if parse_vec_type(arg0_ty) is not None or parse_slice_type(arg0_ty) is not None:
+                return (
+                    "{\n"
+                    f"    let _src = {args[0]}\n"
+                    "    let _en = _src.len()\n"
+                    "    let _ei = 0u64\n"
+                    "    while _ei < _en {\n"
+                    f"        {recv}.push(move _src[_ei].clone())\n"
+                    "        _ei = _ei + 1u64\n"
+                    "    }\n"
+                    "}"
+                )
+        if meth == "retain" and len(node["args"]) == 1 and is_vec and node["args"][0].get("kind") == "closure":
+            vec_inner = parse_vec_type(recv_ty) or ""
+            vec_bty = "str" if vec_inner in ("str", "String", "std::string::String", "alloc::string::String") else vec_inner
+            pred_s = _lower_closure_inline(node["args"][0], ["_ret_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return (
+                "{\n"
+                f"    let _keep = Vec.new<{vec_bty}>()\n"
+                f"    let _rn = {recv}.len()\n"
+                "    let _ri = 0u64\n"
+                "    while _ri < _rn {\n"
+                f"        let _ret_el = {recv}[_ri].clone()\n"
+                f"        if {pred_s} {{ _keep.push(move _ret_el) }}\n"
+                "        _ri = _ri + 1u64\n"
+                "    }\n"
+                f"    {recv} = _keep\n"
+                "}"
+            )
         if meth == "contains" and len(args) == 1 and recv_ty in ("&[u8]", "[u8]"):
             return f"_slice_contains_u8({recv}, {args[0]})"
         if meth in ("wrapping_mul", "wrapping_add", "wrapping_sub") and len(args) == 1 and node["ty"] in _INT_TYPES:
@@ -1764,10 +1904,20 @@ def _lower_expr(
         lhs = _lower_expr(node["lhs"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         rhs = _lower_expr(node["rhs"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         if op in ("<<", ">>"):
-            lty = node["lhs"].get("ty", "")
-            rty = node["rhs"].get("ty", lty)
+            raw_lty = node["lhs"].get("ty", "")
+            raw_rty = node["rhs"].get("ty", raw_lty)
+            lty = "u64" if raw_lty == "usize" else ("i64" if raw_lty == "isize" else raw_lty)
+            rty = "u64" if raw_rty == "usize" else ("i64" if raw_rty == "isize" else raw_rty)
             if lty in _INT_TYPES and rty in _INT_TYPES and rty != lty:
                 bits = int(lty[1:])
+                rnode = node["rhs"]
+                if rnode.get("kind") == "lit" and not isinstance(rnode.get("value"), bool):
+                    try:
+                        k = int(rnode["value"])
+                        if 0 <= k < bits:
+                            return f"{lhs} = ({lhs} {op} {k}{lty})"
+                    except (TypeError, ValueError):
+                        pass
                 cond = f"_sh < 0{rty} || _sh >= {bits}{rty}" if rty.startswith("i") else f"_sh >= {bits}{rty}"
                 return (
                     "{\n"
@@ -1817,7 +1967,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                     if is_col:
                         has_collection = True
                     vis = "pub " if f.get("public") else ""
-                    fields_src.append(f"    {vis}{f['name']}: {fty}")
+                    fields_src.append(f"    {vis}{_blood_ident(f['name'])}: {fty}")
                 known_structs.add(st["name"])
                 if not is_copy:
                     non_copy_structs.add(st["name"])
@@ -1949,10 +2099,13 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 if p.get("mut_param"):
                     mut_shadows.append(f"let {p['name']}: {pty} = {p['name']}")
             ret = _check_ty(fn["result"], known_types, type_params=tp_names)
-            moved_names = _collect_moved_locals(fn["body"], in_move_pos=True) if non_copy_tps else set()
+            moved_names = _collect_moved_locals(fn["body"], in_move_pos=True)
             moved_flags = [
-                bool(non_copy_tps and pn in moved_names and _mentions_any_type_param(pt, non_copy_tps))
-                for pn, pt, _ in params
+                bool(
+                    (non_copy_tps and pn in moved_names and _mentions_any_type_param(pt, non_copy_tps))
+                    or (not is_ref and not mrf and pn in moved_names and _is_non_copy_blood_ty(pt, non_copy_structs, non_copy_enums))
+                )
+                for (pn, pt, is_ref), mrf in zip(params, mut_ref_flags)
             ]
             if any(is_ref and mv for (_, _, is_ref), mv in zip(params, moved_flags)):
                 raise Problem("generic borrowed parameter cannot be moved in Blood without changing semantics")
@@ -1969,7 +2122,8 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             )
             moved_fn_params[symbol] = moved_flags
             tp_str = _format_type_params(tps)
-            fn_decls.append(f"pub fn {symbol}{tp_str}({sig_params}) -> {ret} {body_src}")
+            ret_sig = "[u8]" if ret == "&[u8]" else ret
+            fn_decls.append(f"pub fn {symbol}{tp_str}({sig_params}) -> {ret_sig} {body_src}")
             entry = {
                 "name": name,
                 "path": fpath,
@@ -2099,10 +2253,13 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 if p.get("mut_param"):
                     mut_shadows.append(f"let {pname}: {pty} = {pname}")
             ret = _check_ty(m["result"], known_types, type_params=tp_names)
-            moved_names = _collect_moved_locals(m["body"], in_move_pos=True) if non_copy_tps else set()
+            moved_names = _collect_moved_locals(m["body"], in_move_pos=True)
             moved_flags = [
-                bool(non_copy_tps and pn in moved_names and _mentions_any_type_param(pt, non_copy_tps))
-                for pn, pt, _ in params
+                bool(
+                    (non_copy_tps and pn in moved_names and _mentions_any_type_param(pt, non_copy_tps))
+                    or (not is_ref and not mrf and pn in moved_names and _is_non_copy_blood_ty(pt, non_copy_structs, non_copy_enums))
+                )
+                for (pn, pt, is_ref), mrf in zip(params, mut_ref_flags)
             ]
             if any(is_ref and mv for (_, _, is_ref), mv in zip(params, moved_flags)):
                 raise Problem("generic borrowed parameter cannot be moved in Blood without changing semantics")
@@ -2121,7 +2278,8 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             )
             moved_fn_params[full] = moved_flags
             tp_str = _format_type_params(tps)
-            fn_decls.append(f"pub fn {full}{tp_str}({sig_params}) -> {ret} {body_src}")
+            ret_sig = "[u8]" if ret == "&[u8]" else ret
+            fn_decls.append(f"pub fn {full}{tp_str}({sig_params}) -> {ret_sig} {body_src}")
             emitted_methods[full] = {
                 "name": full,
                 "path": m.get("path", full),
@@ -2216,6 +2374,107 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             "}\n\n"
         )
         blood_code = helper + blood_code
+    if "_str_find(" in blood_code:
+        blood_code = (
+            "priv fn _str_find(s: str, pat: str) -> Option<u64> {\n"
+            "    let n = s.len()\n"
+            "    let pl = pat.len()\n"
+            "    if pl == 0u64 { return .Some(0u64) }\n"
+            "    if pl > n { return .None }\n"
+            "    let lim = n - pl\n"
+            "    let i = 0u64\n"
+            "    while i <= lim {\n"
+            "        let k = 0u64\n"
+            "        let ok = true\n"
+            "        while k < pl {\n"
+            "            if s.byte(i + k) != pat.byte(k) { ok = false; break }\n"
+            "            k = k + 1u64\n"
+            "        }\n"
+            "        if ok { return .Some(i) }\n"
+            "        i = i + 1u64\n"
+            "    }\n"
+            "    .None\n"
+            "}\n\n"
+        ) + blood_code
+    if "_str_lines(" in blood_code:
+        blood_code = (
+            "priv fn _str_lines(s: str) -> Vec<str> {\n"
+            "    let out = Vec.new<str>()\n"
+            "    let n = s.len()\n"
+            "    let i = 0u64\n"
+            "    let start = 0u64\n"
+            "    while i < n {\n"
+            "        if s.byte(i) == 10u8 {\n"
+            "            let end = if i > start && s.byte(i - 1u64) == 13u8 { i - 1u64 } else { i }\n"
+            "            out.push(move s[start..end].clone())\n"
+            "            start = i + 1u64\n"
+            "        }\n"
+            "        i = i + 1u64\n"
+            "    }\n"
+            "    if start < n {\n"
+            "        out.push(move s[start..n].clone())\n"
+            "    }\n"
+            "    out\n"
+            "}\n\n"
+        ) + blood_code
+    if "_str_replace(" in blood_code:
+        blood_code = (
+            "priv fn _str_replace(s: str, a: str, b: str) -> str {\n"
+            '    if a == "" {\n'
+            '        let out = ""\n'
+            "        out.push(b)\n"
+            "        let i = 0u64\n"
+            "        let n = s.len()\n"
+            "        while i < n {\n"
+            "            let c = s.byte(i)\n"
+            "            let step = if c < 128u8 { 1u64 } else if c < 224u8 { 2u64 } else if c < 240u8 { 3u64 } else { 4u64 }\n"
+            "            out.push(s[i..(i + step)])\n"
+            "            out.push(b)\n"
+            "            i = i + step\n"
+            "        }\n"
+            "        out\n"
+            "    } else {\n"
+            "        s.replace(a, b)\n"
+            "    }\n"
+            "}\n\n"
+        ) + blood_code
+    if "_str_trim_end_matches(" in blood_code:
+        blood_code = (
+            "priv fn _str_trim_end_matches(s: str, pat: str) -> str {\n"
+            "    let end = s.len()\n"
+            "    let pl = pat.len()\n"
+            "    if pl == 0u64 { return s.clone() }\n"
+            "    while end >= pl {\n"
+            "        let k = 0u64\n"
+            "        let ok = true\n"
+            "        while k < pl {\n"
+            "            if s.byte(end - pl + k) != pat.byte(k) { ok = false; break }\n"
+            "            k = k + 1u64\n"
+            "        }\n"
+            "        if ok { end = end - pl } else { break }\n"
+            "    }\n"
+            "    s[0u64..end].clone()\n"
+            "}\n\n"
+        ) + blood_code
+    if "_str_trim_start_matches(" in blood_code:
+        blood_code = (
+            "priv fn _str_trim_start_matches(s: str, pat: str) -> str {\n"
+            "    let start = 0u64\n"
+            "    let n = s.len()\n"
+            "    let pl = pat.len()\n"
+            "    if pl == 0u64 { return s.clone() }\n"
+            "    while start + pl <= n {\n"
+            "        let k = 0u64\n"
+            "        let ok = true\n"
+            "        while k < pl {\n"
+            "            if s.byte(start + k) != pat.byte(k) { ok = false; break }\n"
+            "            k = k + 1u64\n"
+            "        }\n"
+            "        if ok { start = start + pl } else { break }\n"
+            "    }\n"
+            "    s[start..n].clone()\n"
+            "}\n\n"
+        ) + blood_code
     if "_str_trim(" in blood_code:
         helper = (
             "priv fn _str_trim(s: str) -> str {\n"
@@ -2293,6 +2552,20 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
     for uty in ("u8", "u16", "u32", "u64"):
         if f"_sat_sub_{uty}(" in blood_code:
             blood_code = f"priv fn _sat_sub_{uty}(a: {uty}, b: {uty}) -> {uty} {{ if a > b {{ a - b }} else {{ 0{uty} }} }}\n\n" + blood_code
+    for sty, lo_lit, hi_lit in (
+        ("i8", "(-128i8)", "127i8"),
+        ("i16", "(-32768i16)", "32767i16"),
+        ("i32", "(-2147483648i32)", "2147483647i32"),
+        ("i64", "(-9223372036854775807i64 - 1i64)", "9223372036854775807i64"),
+    ):
+        if f"_sat_sub_{sty}(" in blood_code:
+            blood_code = (
+                f"priv fn _sat_sub_{sty}(a: {sty}, b: {sty}) -> {sty} {{\n"
+                f"    if b > 0{sty} && a < ({lo_lit} + b) {{ {lo_lit} }}\n"
+                f"    else if b < 0{sty} && a > ({hi_lit} + b) {{ {hi_lit} }}\n"
+                "    else { a - b }\n"
+                "}\n\n"
+            ) + blood_code
     return {
         "blood_code": blood_code,
         "structs": sorted(known_structs),

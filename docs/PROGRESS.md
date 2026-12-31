@@ -1,5 +1,58 @@
 # Rust-to-Blood Converter Progress
 
+## Round 28 (Stages 0–7: Complete — PR #2 Merged, 76/76 Audit, +35 Verified, Speed, Usability, Held-Out 6/87, Docs & Assessment)
+- **Stage 5 (Held-Out — one-shot, ZERO converter changes):**
+  - Pinned 5 new pure-logic crates in `scripts/round28_held_out_coverage.py` ([round28_held_out.json](reports/round28_held_out.json)): **`6/87` verified (`6` exhaustive, `0` limited, `0` crashes)**: `utf8-width 0.1.9` **`6/7`** (all 6 exhaustive, 256/256 bytes each: `is_width_{0..4}`, `get_width`), `crc16 0.4.0` `0/9`, `base32 1.0.0` `0/23`, `wyhash 0.6.0` `0/47`, `levenshtein 1.0.5` `0/1`.
+- **Stage 6 (Docs & Release Prep):**
+  - Updated `scripts/update_readme_from_reports.py` and regenerated `README.md` directly from Round 28 JSON reports (primary, second, Round 25 dev, Round 27 dev, Round 28 held-out, Stage 1 audit, benchmarks).
+  - Updated `CHANGELOG.md`, verified `scripts/demo_60s.py`, preserved `blood-anything` by `nazeeh111` credits and `LICENSE`/`CREDITS.md`/`THIRD_PARTY.md` notices.
+  - Draft PR opened from `round28-correctness-blockers` to `main` (not merged, no release published).
+- **Stage 7 (Assessment only):** Updated [docs/reports/next.md](reports/next.md) with Round 28 evidence base and recommended next step (stay focused on pure-logic cores + generate C-ABI/FFI shims for `unsafe`/crypto/DB/Win32/network).
+- **Stage 4 (Usability):**
+  - Added early `_check_docker_preflight` in `src/transfusion/crate_port.py` (after path/`Cargo.toml` checks) giving clear guidance for missing Docker CLI, stopped Docker daemon (with Windows `Docker Desktop` hint), and missing sandbox image (with exact `docker build` command).
+  - Added `stderr` progress output (`[i/N] Analyzing <root>...` / `<v>/<t> verified (<elapsed>s)` / `(resumed)`) to `analyze`/`port` when not `--json`/`--agent`.
+  - Added `@unittest.skipUnless(_has_sandbox(), ...)` skip guards to 5 test files (`test_rust_private_types.py`, `test_rust_stage1_audit.py`, `test_rust_stage3_traits.py`, `test_rust_stage4_coverage.py`, `test_stage5_whole_package.py`) so hosted CI without Docker skips cleanly while `scripts/run_local_ci.py` continues to enforce `docker_skips=0`.
+  - Added `tests/test_stage4_usability.py` (4/4 pass).
+  - Clean-clone new-user test passed in `18s` (isolated venv, `transfusion 0.1.0`, bad paths fail cleanly, `analyze` prints stderr progress, `port` emits byte-for-byte deterministic `blood check: ok` package `2062ed4a76522a09` / 774 B, `--resume` prints `(resumed)`).
+  - Local CI: `376 tests`, `docker_skips=0`. Coverage: primary `95/5348`, second `11/195`, dev `2/258` (**0 lost**).
+- **Stage 3 (Speed):**
+  - **Benchmarks (`scripts/rust_vs_blood_bench.py`, [benchmarks_rust_vs_blood.json](reports/benchmarks_rust_vs_blood.json)):**
+    - `is_binary_content_4k`: `0.70×` (`28.38 ms` vs `40.60 ms`, Blood faster)
+    - `from_u8_algo`: `0.29×` (`2.13 ms` vs `7.28 ms`, Blood faster)
+    - `shift_pack_32`: `1.987 ms` (`0.26×`) → **`1.785 ms` (`0.24×`, ~10% faster)** via constant in-range shift folding in `src/transfusion/rust_ir.py` (removes dead `if _sh < 0 || _sh >= bits` branch for integer literals `0 <= k < bits`; dynamic & out-of-range shifts keep full trap guard).
+    - `slice_prefix_64`: `1.57×` (`2.02 ms` vs `1.29 ms`)
+    - `sum_range_1000`: `56.26×` (`39.41 ms` vs `0.70 ms`; Blood default `@overflow(trap)` blocks LLVM closed-form folding — kept enabled for trap parity).
+  - **Coverage profiling (`Neutron-0/rewind`):** Baseline uncached `149.1s` (`docker=146.9s` / 63 containers, `oracle=69.8s`, `blood=22.6s`). Parallelized independent per-function `_verify_blood_package` calls with `ThreadPoolExecutor(max_workers=4)` in `src/transfusion/crate_port.py` (deterministic output order preserved): `149.1s` → **`117.2s` (-21.4%)**.
+  - Local CI: `372 tests`, `docker_skips=0`. Coverage: primary `95/5348`, second `11/195`, dev `2/258` (**0 lost**).
+- **Stage 2 (Blockers — Round 27 held-out promoted to dev):**
+  - Promoted `seahash`, `unicode-width`, `subtle`, `twox-hash`, `byteorder` into `scripts/rank_all_blockers.py` (`docs/reports/round28_all_blockers.json`).
+  - Fix 0 (`11cc545`): accept qualified `std::string::String` / `alloc::string::String` / `&str` in `port.py` harness literals (`+6` primary: `VerificationReport.is_healthy`, `LfsTrackingRules.track_pattern`, `PlacementPlan.contains_node`, `SpineUrl.requires_tls`, `EventFilter.matches_branch`, `StatusReport.is_clean`).
+  - Fix 1 (`727804d`): exact `_str_replace` (probed Blood's `.replace` differs on `""`), `_str_trim_end_matches`, `_str_trim_start_matches`, and `_str_lines` incl. `.enumerate()` (`+1` primary: `is_workflow_file`).
+  - Fix 2 (`a37b04b`): preserve `orig_arg_types` on `__ctor__` recipes, use `parse_option_type`/`parse_result_type` inner `orig_ty` in `_crate_rust_literal`, and distinguish static associated functions from `&self` methods in oracle and Blood call sites (`+1` primary: `StreamChunker.new`; cleared `harness_blocker` on 6 more).
+  - Fix 3 (`92489cd`): mark concrete owned non-`Copy` parameters (`Option<str>`, `Vec<T>`, `str`, non-`Copy` structs) as `move` in `moved_flags` (`+11` primary: `ClaudeHookOutcome.allow`, `HookOutcome.allow`, `Manifest.new`, `LfsPointer.new`, `BoundedVecWriter.{into_inner, is_empty, len}`, `FencingToken.new`, `Commit.{new, new_simple}`, `AuthTranscript.new`).
+  - Fix 4 (`06e6fdb`): byte-level `_str_trim_end_matches`/`_str_trim_start_matches` (fixing UTF-8 char-boundary trap caught by `SyncClient.new`), strip module prefix on enum `ctor`/`struct_lit` paths, and emit `[u8]` for `&[u8]` return types (`+4` primary: `SyncClient.new`, `DurabilityPolicy.verify_satisfaction`, `EnrollmentToken.validate`, `OwnershipEpoch.validate`).
+  - Fix 5 (`58888e9`): escape Blood reserved keyword `region` → `r#region`, index `[u8]` slices directly in assertions instead of `.get_cloned`, and annotate `let` bindings for `.None`/`.Some`/`.Ok`/`.Err` in `mut_ref_params` tests (`+6` primary: `FailureDomain.default`, `LfsTrackingRules.set_threshold`, `PktLine.as_bytes`, `pkt_line::{encode_delim, encode_end, encode_flush}`).
+  - Fix 6 (`9bc4ee0`): integer endian & bit-rotate methods (`to_le`, `from_le`, `to_be`, `from_be`, `swap_bytes`, `rotate_left`, `rotate_right`) (`+1` dev: `siphasher 1.0.1::Hash128.as_u64`).
+  - Fix 7 (`15283fe`): `char` literal args for `strip_prefix`/`strip_suffix`, signed `saturating_sub`, and `Vec::retain` (`+3` primary: `LfsTrackingRules.untrack_pattern`, `BranchProtectionRule.matches`, `evaluate_node_health`).
+  - Fix 8 (`bf9f454`): `char::is_control()` (verified exact `[(0, 31), (127, 159)]` vs `rustc`), byte-safe `str::find`, `Vec::extend`, and non-cyclic nested type depth `5` (`+2` rewind: `PromotionPlan.{has_conflicts, is_empty}`).
+  - **Stage 2 Coverage (`0` lost across all sets, total `76 → 111` verified):**
+    - Primary: `61/5348` → **`95/5348`** (`31` exhaustive, `0` limited): `rewind` `13 → 19/274`, `Spine` `48 → 76/2301`, `Rustrict` `0/1330`, `Dex` `0/1443`.
+    - Second: **`11/195`** (`4` exhaustive, `0` limited).
+    - Dev: `1/258` → **`2/258`** (`siphasher 1.0.1::Hash128.as_u64`, `fastrand 2.3.0::Rng.with_seed`).
+    - Round 27 held-out (now dev): **`3/506`** (`2` exhaustive, `0` limited).
+  - Local CI: `371 tests`, `docker_skips=0`.
+  - Reports: [round28_primary.json](reports/round28_primary.json), [round28_second_set.json](reports/round28_second_set.json), [round28_dev_set.json](reports/round28_dev_set.json), [round28_all_blockers.json](reports/round28_all_blockers.json).
+- **Stage 0 (Merge Gate):** Confirmed Docker `29.10.2` and `tf-sandbox-clean:latest`. Ran `scripts/run_local_ci.py` (`363 tests`, `docker_skips=0`) and coverage across primary (`61/5348`), second (`11/195`), and dev (`1/258`) — 0 lost. Updated remote URL to `Neutron-0/Transfusion`, marked PR #2 ready and merged into `main` (`1deeac0`), branched `round28-correctness-blockers` from `main`, and replaced `docs/ROADMAP.md` with the Round 28 prompt. (Note: GitHub Actions `ubuntu-24.04`/`macos-15` failed on PR #2 due to missing Docker skip guards; `verify-windows` passed.)
+- **Stage 1 (Correctness):**
+  - Extended `scripts/diff_fuzz_rust.py` from 5 to 11 families (`ints`, `loops`, `shifts`, `strings_basic`, `option_match`, `structs`, `enums`, `traits`, `strings_ext`, `collections`, `mut_ref`) with JSON oracle comparison for return values, mutated `&mut` state, and panic/trap kinds.
+  - **Bug 1 found & fixed (fuzzer seeds `3067`, `3089`, `3102`):** identity integer casts (`u64 as u64`, `usize as u64`, `isize as i64`) in `src/transfusion/rust_ir.py` emitted `.to_u64()`/`.to_i64()` which Blood rejects. Normalized `usize`/`isize` in `cast`, `bin` shifts, and `assign_op` shifts and omitted identity casts. Regression test: `test_identity_int_and_usize_casts_lower_cleanly`.
+  - Final 110-seed extended fuzz (`3000..3109`): **109/110 programs verified** (1 compile-time shift overflow `12u8 >> 15u8` rejected by `rustc`), **1,371 value matches, 165 trap/panic matches, 0 mismatches**.
+  - Extended `scripts/audit_mutations.py` to cover **all 76 verified functions** across primary (`61`), second (`11`), dev (`1`), and Round 27 held-out/now-dev (`3`), plus delegating constructor wrappers (`Adler32.new`, `SeaHasher.new`) and dead shift-guard filtering.
+  - **Bug 2 found & fixed (mutation audit):** `crate_port.py` clipped random ints to `[-100, 100]`, so `Adler32.from_checksum` / `Adler32.checksum` never tested bits ≥ 16 and let `16 -> 15` mutants survive. Added `extract_ir_shift_widths` in `src/transfusion/port.py` and wired it into `crate_port.py` to emit `(1<<s)-1, 1<<s, (1<<s)+1` shift boundary probes. Regression test: `test_shift_width_boundaries_generated_beyond_default_range`.
+  - Final mutation audit: **76/76 verified (`base_fail=0`), 136/136 mutants killed, 0 survived, 0 compile errors, 0 unmutated**.
+  - Local CI: `365 tests`, `docker_skips=0`. Coverage check: primary `61/5348`, second `11/195`, dev `1/258` (**0 lost**).
+  - Reports: [stage1_fuzz_report.json](reports/stage1_fuzz_report.json), [stage1_mutation_audit.json](reports/stage1_mutation_audit.json).
+
 ## Round 27 (Crash Fixes, All-Blocker Ranking, Benchmark Profiling & New Held-Out Set)
 - **Crash fix & guards (`01ee4f6`):** Fixed `NameError: name 'known_types' is not defined` in `_collect_moved_locals` (and the same copy-paste bug in `_mentions_any_type_param`, caught by AST scan). Added unexpected-exception guards in `rust_ir.py` and `crate_port.py` so unexpected per-item errors block that item with its reason (`internal_error`) and continue rather than crashing the tool. Regression tests in `tests/test_rust_crash_guards.py` (4/4 pass).
 - **Dex pinned (`25631f3`):** `scripts/crate_coverage.py` now pins `Dex` to clean commit `a337167` (`1443` prod fns, `368` tests) via `git archive` snapshot without modifying `C:\vault\Dex`.

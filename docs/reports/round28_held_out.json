@@ -1,0 +1,245 @@
+{
+  "note": "Round 28 Stage 5 one-shot held-out evaluation on 5 NEW pinned pure-logic crates; converter was NOT modified after picking or running them.",
+  "summary": [
+    {
+      "crate": "crc16 0.4.0",
+      "version": "0.4.0",
+      "sha256": "338089f42c427b86394a5ee60ff321da23a5c89c9d89514c829687b26359fcff",
+      "verified": 0,
+      "exhaustive": 0,
+      "limited": 0,
+      "total": 9,
+      "test_fns": 0,
+      "status": "completed"
+    },
+    {
+      "crate": "base32 1.0.0",
+      "version": "1.0.0",
+      "sha256": "54ba7e3f7e6b28ab7c850f6f890ecc78e3eb61e8a637a3b9665b9ede37b293e6",
+      "verified": 0,
+      "exhaustive": 0,
+      "limited": 0,
+      "total": 23,
+      "test_fns": 22,
+      "status": "completed"
+    },
+    {
+      "crate": "utf8-width 0.1.9",
+      "version": "0.1.9",
+      "sha256": "159a7cadce548703edd50d24069bc294c5415ecab0a480e0cd1ca06d112dc94a",
+      "verified": 6,
+      "exhaustive": 6,
+      "limited": 0,
+      "total": 7,
+      "test_fns": 0,
+      "status": "completed"
+    },
+    {
+      "crate": "wyhash 0.6.0",
+      "version": "0.6.0",
+      "sha256": "ca4d373340c479fd1e779f7a763acee85da3e423b1a9a9acccf97babcc92edbb",
+      "verified": 0,
+      "exhaustive": 0,
+      "limited": 0,
+      "total": 47,
+      "test_fns": 7,
+      "status": "completed"
+    },
+    {
+      "crate": "levenshtein 1.0.5",
+      "version": "1.0.5",
+      "sha256": "db13adb97ab515a3691f56e4dbab09283d0b86cb45abd991d8634a9d6f501760",
+      "verified": 0,
+      "exhaustive": 0,
+      "limited": 0,
+      "total": 1,
+      "test_fns": 0,
+      "status": "completed"
+    }
+  ],
+  "verified_functions": [
+    "utf8-width 0.1.9::utf8_width::is_width_1 (256 cases, exhaustive)",
+    "utf8-width 0.1.9::utf8_width::is_width_2 (256 cases, exhaustive)",
+    "utf8-width 0.1.9::utf8_width::is_width_3 (256 cases, exhaustive)",
+    "utf8-width 0.1.9::utf8_width::is_width_4 (256 cases, exhaustive)",
+    "utf8-width 0.1.9::utf8_width::is_width_0 (256 cases, exhaustive)",
+    "utf8-width 0.1.9::utf8_width::get_width (256 cases, exhaustive)"
+  ],
+  "limited_functions": [],
+  "grouped_errors": {
+    "project_loading": [],
+    "harness_blocker": [
+      {
+        "error": "in-crate oracle failed: error: cannot find macro `println` in this scope",
+        "count": 8,
+        "examples": [
+          "base32 1.0.0::base32::Encoding.new",
+          "base32 1.0.0::base32::Encoding.with_padding",
+          "base32 1.0.0::base32::Encoding.with_reversed"
+        ]
+      },
+      {
+        "error": "crate oracle failed: error[E0603]: module `functions` is private",
+        "count": 7,
+        "examples": [
+          "wyhash 0.6.0::wyhash::v1::functions::read64",
+          "wyhash 0.6.0::wyhash::v1::functions::read32",
+          "wyhash 0.6.0::wyhash::v1::functions::wyhash"
+        ]
+      },
+      {
+        "error": "crate oracle failed: assertion failed: symbol < 128",
+        "count": 1,
+        "examples": [
+          "base32 1.0.0::base32::Encoding.alphabet"
+        ]
+      },
+      {
+        "error": "crate oracle failed: error[E0133]: call to unsafe function `get_width_assume_valid` is unsafe and requires unsafe function or block",
+        "count": 1,
+        "examples": [
+          "utf8-width 0.1.9::utf8_width::get_width_assume_valid"
+        ]
+      },
+      {
+        "error": "crate oracle failed: error[E0603]: module `traits` is private",
+        "count": 1,
+        "examples": [
+          "wyhash 0.6.0::wyhash::WyHash.finish"
+        ]
+      }
+    ],
+    "unsupported_feature": [
+      {
+        "error": "not compiled in Linux --lib/--bins target (cfg/bench/example)",
+        "count": 31,
+        "examples": [
+          "crc16 0.4.0::build.rs::write_table",
+          "crc16 0.4.0::build.rs::main",
+          "crc16 0.4.0::src/lib.rs::State.finish"
+        ]
+      },
+      {
+        "error": "private function (not pub)",
+        "count": 4,
+        "examples": [
+          "base32 1.0.0::base32::Encoding.encode_chunk",
+          "wyhash 0.6.0::wyhash::v1::functions::mix_with_p0",
+          "wyhash 0.6.0::wyhash::v1::functions::wyhash_finish"
+        ]
+      },
+      {
+        "error": "trait-bounded generic impl unsupported (requires CrcType)",
+        "count": 4,
+        "examples": [
+          "crc16 0.4.0::crc16::State.new",
+          "crc16 0.4.0::crc16::State.update",
+          "crc16 0.4.0::crc16::State.get"
+        ]
+      },
+      {
+        "error": "unsupported Rust type core::ops::RangeFrom<usize>",
+        "count": 3,
+        "examples": [
+          "wyhash 0.6.0::wyhash::v1::functions::read64_swapped",
+          "wyhash 0.6.0::wyhash::v1::functions::wyhash_core",
+          "wyhash 0.6.0::wyhash::final3::functions::wyhash_core"
+        ]
+      },
+      {
+        "error": "unsupported &mut borrow expression",
+        "count": 2,
+        "examples": [
+          "base32 1.0.0::base32::Encoding.decode",
+          "wyhash 0.6.0::wyhash::final3::functions::make_secret"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &'a mut [u8]",
+        "count": 2,
+        "examples": [
+          "base32 1.0.0::base32::Encoding.encode_buf",
+          "base32 1.0.0::base32::Encoding.decode_buf"
+        ]
+      },
+      {
+        "error": "unsupported Rust type u128",
+        "count": 2,
+        "examples": [
+          "wyhash 0.6.0::wyhash::v1::functions::wymum",
+          "wyhash 0.6.0::wyhash::final3::functions::wymum"
+        ]
+      },
+      {
+        "error": "&str return is not a plain field projection",
+        "count": 1,
+        "examples": [
+          "base32 1.0.0::base32::Encoding.encode"
+        ]
+      },
+      {
+        "error": "const generic impl unsupported",
+        "count": 1,
+        "examples": [
+          "base32 1.0.0::base32::Chunker.new"
+        ]
+      },
+      {
+        "error": "uninitialized let",
+        "count": 1,
+        "examples": [
+          "levenshtein 1.0.5::levenshtein::levenshtein"
+        ]
+      },
+      {
+        "error": "unsupported for-loop iterator core::slice::Chunks<'_, u8>",
+        "count": 1,
+        "examples": [
+          "wyhash 0.6.0::wyhash::WyHash.write"
+        ]
+      },
+      {
+        "error": "unsupported method call bytes",
+        "count": 1,
+        "examples": [
+          "base32 1.0.0::base32::Encoding.decoded_length"
+        ]
+      },
+      {
+        "error": "unsupported method call div_ceil",
+        "count": 1,
+        "examples": [
+          "base32 1.0.0::base32::Encoding.encoded_length"
+        ]
+      },
+      {
+        "error": "unsupported method call get",
+        "count": 1,
+        "examples": [
+          "base32 1.0.0::base32::Encoding.decode_chunk"
+        ]
+      },
+      {
+        "error": "unsupported method call is_ascii_lowercase",
+        "count": 1,
+        "examples": [
+          "base32 1.0.0::base32::Encoding.with_ignore_case"
+        ]
+      },
+      {
+        "error": "unsupported path core::panicking::panic",
+        "count": 1,
+        "examples": [
+          "base32 1.0.0::base32::Encoding.with_symbol"
+        ]
+      },
+      {
+        "error": "unsupported path core::panicking::panic_default_msg",
+        "count": 1,
+        "examples": [
+          "wyhash 0.6.0::wyhash::v1::functions::read_rest"
+        ]
+      }
+    ]
+  }
+}

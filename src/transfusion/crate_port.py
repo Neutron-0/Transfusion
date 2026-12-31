@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -26,6 +27,7 @@ from .port import (
     _verify_blood_package,
     extract_ir_bytes_constants,
     extract_ir_constants,
+    extract_ir_shift_widths,
     extract_ir_str_constants,
     generate_inputs_with_meta,
 )
@@ -528,19 +530,24 @@ def _crate_rust_literal(
         sname = value["struct"]
         st = ir_structs.get(sname, {})
         spath = st.get("path") or sname
+        arg_types = value.get("orig_arg_types") or value.get("arg_types", [])
         args = ", ".join(
             _crate_rust_literal(a, t, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)
-            for a, t in zip(value.get("args", []), value.get("arg_types", []))
+            for a, t in zip(value.get("args", []), arg_types)
         )
         return f"{prefix}::{spath}::{value['__ctor__']}({args})"
     if isinstance(value, dict) and "__option__" in value:
         if value["__option__"] == "None":
             return "None"
-        return f"Some({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
+        inner_ty = parse_option_type(kind) or value["ty"]
+        return f"Some({_crate_rust_literal(value['value'], inner_ty, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
     if isinstance(value, dict) and "__result__" in value:
+        res_pair = parse_result_type(kind)
         if value["__result__"] == "Ok":
-            return f"Ok({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
-        return f"Err({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
+            ok_ty = res_pair[0] if res_pair is not None else value["ty"]
+            return f"Ok({_crate_rust_literal(value['value'], ok_ty, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
+        err_ty = res_pair[1] if res_pair is not None else value["ty"]
+        return f"Err({_crate_rust_literal(value['value'], err_ty, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
     if isinstance(value, dict) and "__map__" in value:
         entries = value["__map__"]
         if not entries:
@@ -1081,7 +1088,7 @@ def _record_crate_oracle_cases(
                     else:
                         call_args.append(pa)
                 call = f"<{root_prefix}::{ty_path} as {m_trait}>::{meth}({', '.join(call_args)})"
-            elif param_types and row and isinstance(row[0], dict):
+            elif m_info and m_info.get("params") and m_info["params"][0].get("name") == "self" and param_types and row and isinstance(row[0], dict):
                 call = f"({arg_names[0]}).{meth}({', '.join(pass_args[1:])})"
             else:
                 ty_info = ir_structs.get(ty_name) or ir_enums.get(ty_name) or {}
@@ -1571,6 +1578,7 @@ def evaluate_cargo_root(
             blocked_map = {b["name"]: b["reason"] for b in lowered.get("blocked", [])}
 
             all_targets: list[tuple[str, bool, dict[str, Any] | None, str]] = []
+            pending_blood: list[tuple[int, Path, dict[str, Any], list[PortCase], Any, str, dict[str, Any], str, str, dict[str, Any]]] = []
             for fn in ir.get("functions", []):
                 fpath = fn.get("path") or fn["name"]
                 seen_names.add(fn["name"])
@@ -1708,6 +1716,7 @@ def evaluate_cargo_root(
                     ir_consts = extract_ir_constants(sub_ir)
                     ir_str_consts = extract_ir_str_constants(sub_ir)
                     ir_bytes_consts = extract_ir_bytes_constants(sub_ir)
+                    ir_shift_widths = extract_ir_shift_widths(sub_ir)
                     inputs, case_meta = generate_inputs_with_meta(
                         sub_entry["params"], ir_structs, ir_enums,
                         MIN_NONFINITE_CASES, 42, -100, 100,
@@ -1715,6 +1724,7 @@ def evaluate_cargo_root(
                         str_constants=ir_str_consts,
                         bytes_constants=ir_bytes_consts,
                         struct_ctors=all_value_ctors,
+                        shift_widths=ir_shift_widths,
                     )
                     fn_oracle_path = tkey if is_method else sub_entry.get("path", tkey)
                     oracle_params = sub_entry.get("orig_params") or sub_entry["params"]
@@ -1764,16 +1774,10 @@ def evaluate_cargo_root(
                             ok_blood = bool(cached_blood["ok"])
                             diag = str(cached_blood.get("diag", ""))
                     if ok_blood is None:
-                        ok_blood, diag = _verify_blood_package(
-                            pkg_dir, sub_entry["symbol"], sub_entry["params"], sub_entry["result"], recorded,
-                            image=image, mut_ref_params=mut_ref_params,
-                        )
-                        if use_cache and eval_cache_dir is not None and blood_key:
-                            _write_json_cache(
-                                eval_cache_dir / "blood" / f"{blood_key}.json",
-                                blood_key,
-                                {"ok": ok_blood, "diag": diag},
-                            )
+                        item_idx = len(items)
+                        items.append({})
+                        pending_blood.append((item_idx, pkg_dir, sub_entry, recorded, mut_ref_params, blood_key, case_meta, tkey, cname, sub_low))
+                        continue
                     if ok_blood:
                         is_exhaustive = bool(case_meta.get("exhaustive"))
                         if is_exhaustive:
@@ -1841,6 +1845,76 @@ def evaluate_cargo_root(
                         "category": "internal_error",
                         "reason": _normalize_error(f"internal converter error ({type(exc).__name__}): {exc}"),
                     })
+
+            if pending_blood:
+                def _run_blood_job(job: tuple[int, Path, dict[str, Any], list[PortCase], Any, str, dict[str, Any], str, str, dict[str, Any]]) -> tuple[int, bool, str, dict[str, Any], dict[str, Any], list[PortCase], str, str, dict[str, Any], str]:
+                    item_idx, pkg_dir, se, rec, mrp, bkey, cm, tk, cn, sl = job
+                    ok_b, dg = _verify_blood_package(
+                        pkg_dir, se["symbol"], se["params"], se["result"], rec,
+                        image=image, mut_ref_params=mrp,
+                    )
+                    if use_cache and eval_cache_dir is not None and bkey:
+                        _write_json_cache(
+                            eval_cache_dir / "blood" / f"{bkey}.json",
+                            bkey,
+                            {"ok": ok_b, "diag": dg},
+                        )
+                    return item_idx, ok_b, dg, se, cm, rec, tk, cn, sl, bkey
+
+                workers = min(4, len(pending_blood))
+                if workers <= 1:
+                    blood_results = [_run_blood_job(j) for j in pending_blood]
+                else:
+                    with ThreadPoolExecutor(max_workers=workers) as pool:
+                        blood_results = list(pool.map(_run_blood_job, pending_blood))
+                for item_idx, ok_b, dg, se, cm, rec, tk, cn, sl, _bkey in blood_results:
+                    if ok_b:
+                        is_exh = bool(cm.get("exhaustive"))
+                        if is_exh:
+                            v_item = {
+                                "crate": crate_label,
+                                "file": cn,
+                                "name": tk,
+                                "status": "verified",
+                                "coverage_kind": "exhaustive",
+                                "cases_passed": len(rec),
+                            }
+                            if include_blood_code:
+                                v_item["symbol"] = se["symbol"]
+                                v_item["blood_code"] = sl["blood_code"]
+                            items[item_idx] = v_item
+                        elif len(rec) >= MIN_NONFINITE_CASES:
+                            v_item = {
+                                "crate": crate_label,
+                                "file": cn,
+                                "name": tk,
+                                "status": "verified",
+                                "coverage_kind": "sampled",
+                                "cases_passed": len(rec),
+                            }
+                            if include_blood_code:
+                                v_item["symbol"] = se["symbol"]
+                                v_item["blood_code"] = sl["blood_code"]
+                            items[item_idx] = v_item
+                        else:
+                            items[item_idx] = {
+                                "crate": crate_label,
+                                "file": cn,
+                                "name": tk,
+                                "status": "tested, limited",
+                                "coverage_kind": "limited",
+                                "cases_passed": len(rec),
+                                "reason": f"only {len(rec)} valid cases generated (minimum {MIN_NONFINITE_CASES} required for non-finite domain)",
+                            }
+                    else:
+                        items[item_idx] = {
+                            "crate": crate_label,
+                            "file": cn,
+                            "name": tk,
+                            "status": "blocked",
+                            "category": "unsupported_feature",
+                            "reason": _normalize_error(f"blood verification failed: {dg}"),
+                        }
 
         # Account for AST-discovered functions not compiled in Linux --lib/--bins (e.g. #[cfg(windows)], benches)
         if len(items) < total:
@@ -2125,6 +2199,39 @@ def _run_blood_check_pkg(pkg_dir: Path, blood_file: Path, *, image: str = DEFAUL
     return proc.returncode == 0, (proc.stdout + "\n" + proc.stderr).strip()
 
 
+def _check_docker_preflight(image: str = DEFAULT_SANDBOX_IMAGE) -> None:
+    """Fail early with actionable Windows/Docker guidance if Docker or sandbox image is unavailable."""
+    try:
+        info = subprocess.run(
+            ["docker", "info", "--format", "{{.ServerVersion}}"],
+            capture_output=True, text=True, timeout=15,
+        )
+    except FileNotFoundError as exc:
+        raise Problem(
+            "Docker CLI not found on PATH. Install Docker Desktop (or Docker Engine), "
+            "verify 'docker info' succeeds, then re-run."
+        ) from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Problem(f"Failed to contact Docker: {exc}. Confirm 'docker info' works and re-run.") from exc
+    if info.returncode != 0:
+        hint = (
+            "On Windows, start Docker Desktop and wait until 'docker info' succeeds, then re-run."
+            if os.name == "nt"
+            else "Start the Docker daemon and confirm 'docker info' succeeds, then re-run."
+        )
+        detail = (info.stderr or info.stdout).strip().splitlines()[0] if (info.stderr or info.stdout).strip() else "daemon unreachable"
+        raise Problem(f"Docker daemon is not running ({detail}). {hint}")
+    img = subprocess.run(
+        ["docker", "image", "inspect", "--format", "{{.Id}}", image],
+        capture_output=True, text=True, timeout=15,
+    )
+    if img.returncode != 0:
+        raise Problem(
+            f"Docker sandbox image '{image}' is not available locally. "
+            f"Build it from the repo root with: docker build -f docker/Dockerfile.sandbox -t {image} ."
+        )
+
+
 def _evaluate_crate_dir(
     crate_dir: Path,
     *,
@@ -2135,10 +2242,14 @@ def _evaluate_crate_dir(
     partial_dir: Path | None = None,
     resume: bool = False,
     include_blood_code: bool = False,
+    progress: bool = False,
 ) -> dict[str, Any]:
+    import sys as _sys
+    import time as _time
     cargo_roots = find_cargo_roots(crate_dir)
     if not cargo_roots:
         raise Problem(f"no Cargo.toml found under {crate_dir}")
+    _check_docker_preflight(image)
     crate_label = crate_dir.name
     all_items: list[dict[str, Any]] = []
     verified = 0
@@ -2148,8 +2259,10 @@ def _evaluate_crate_dir(
     test_fns = 0
     toolchain_notes: list[str] = []
     ir_errors: list[str] = []
-    for croot in cargo_roots:
-        sub_label = crate_label if len(cargo_roots) == 1 else f"{crate_label}/{croot.relative_to(crate_dir).as_posix()}"
+    n_roots = len(cargo_roots)
+    for idx, croot in enumerate(cargo_roots, 1):
+        t0 = _time.monotonic()
+        sub_label = crate_label if n_roots == 1 else f"{crate_label}/{croot.relative_to(crate_dir).as_posix()}"
         key = eval_cache_key(sub_label, croot, image) + (":code" if include_blood_code else "")
         pfile = None
         if partial_dir is not None:
@@ -2157,9 +2270,13 @@ def _evaluate_crate_dir(
             safe = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in sub_label)[:40]
             pfile = partial_dir / f"{safe}_{slug}.json"
         res = None
+        resumed = False
         if resume and pfile is not None:
             res = _read_json_cache(pfile, key)
+            resumed = res is not None
         if res is None:
+            if progress:
+                print(f"[{idx}/{n_roots}] Analyzing {sub_label}...", file=_sys.stderr, flush=True)
             res = evaluate_cargo_root(
                 sub_label, croot, image=image,
                 vendor_cache_dir=vendor_cache_dir,
@@ -2169,6 +2286,13 @@ def _evaluate_crate_dir(
             )
             if pfile is not None:
                 _write_json_cache(pfile, key, res)
+        if progress:
+            tag = " (resumed)" if resumed else f" ({_time.monotonic() - t0:.1f}s)"
+            print(
+                f"[{idx}/{n_roots}] {sub_label}: {res['verified']}/{res['total']} verified "
+                f"({res.get('exhaustive', 0)} exhaustive){tag}",
+                file=_sys.stderr, flush=True,
+            )
         verified += res["verified"]
         exhaustive += res.get("exhaustive", 0)
         limited += res.get("limited", 0)
@@ -2204,6 +2328,7 @@ def analyze_crate(
     use_cache: bool = True,
     partial_dir: Path | None = None,
     resume: bool = False,
+    progress: bool = False,
 ) -> dict[str, Any]:
     """Analyze a Rust crate/workspace: report convertible/verified functions and blocked reasons."""
     crate_dir = _resolve_crate_dir(crate_path)
@@ -2216,6 +2341,7 @@ def analyze_crate(
         partial_dir=partial_dir,
         resume=resume,
         include_blood_code=False,
+        progress=progress,
     )
 
 
@@ -2229,6 +2355,7 @@ def port_crate(
     use_cache: bool = True,
     partial_dir: Path | None = None,
     resume: bool = False,
+    progress: bool = False,
 ) -> dict[str, Any]:
     """Port verified functions from a Rust crate into one buildable Blood package + report.json."""
     crate_dir = _resolve_crate_dir(crate_path)
@@ -2246,6 +2373,7 @@ def port_crate(
         partial_dir=partial_dir,
         resume=resume,
         include_blood_code=True,
+        progress=progress,
     )
 
     pkg_name = re.sub(r"[^a-z0-9_]", "_", crate_dir.name.lower()).strip("_") or "ported_crate"

@@ -81,16 +81,16 @@ Useful extras: `transfusion go -- python3 workload.py` (profile & rank), `transf
 
 Totals are generated from JSON reports by `scripts/update_readme_from_reports.py`. Every discovered function is verified against the original crate in `--network=none` Docker (in-crate `#[cfg(test)]` oracle with constructor recipes for private-field types):
 
-**Primary set** ([docs/reports/round27_primary.json](docs/reports/round27_primary.json)): **61 verified**, **27 exhaustive**, **0 tested-limited**, **0 lost**.
+**Primary set** ([docs/reports/round28_primary.json](docs/reports/round28_primary.json)): **95 verified**, **31 exhaustive**, **0 tested-limited**, **0 lost**.
 
 | Crate | Pinned SHA | Verified / Total | Exhaustive | Limited |
 | --- | --- | ---: | ---: | ---: |
-| `Neutron-0/rewind` | `81bc546` | `13 / 274` | `7` | `0` |
+| `Neutron-0/rewind` | `81bc546` | `19 / 274` | `7` | `0` |
 | `Neutron-0/Rustrict` | `6cf518e` | `0 / 1330` | `0` | `0` |
-| `Spine` | `9e1672a` | `48 / 2301` | `20` | `0` |
+| `Spine` | `9e1672a` | `76 / 2301` | `24` | `0` |
 | `Dex (src-tauri)` | `a337167` | `0 / 1443` | `0` | `0` |
 
-**Second set** ([docs/reports/round27_second_set.json](docs/reports/round27_second_set.json)): **11 / 195 verified**, **4 exhaustive**, **0 tested-limited**.
+**Second set** ([docs/reports/round28_second_set.json](docs/reports/round28_second_set.json)): **11 / 195 verified**, **4 exhaustive**, **0 tested-limited**.
 
 | Crate | Verified / Total | Exhaustive | Limited |
 | --- | ---: | ---: | ---: |
@@ -100,27 +100,37 @@ Totals are generated from JSON reports by `scripts/update_readme_from_reports.py
 | `hex 0.4.3` | `0 / 25` | `0` | `0` |
 | `semver 1.0.28` | `0 / 111` | `0` | `0` |
 
-**Development set (former Round 25 held-out)** ([docs/reports/round27_dev_set.json](docs/reports/round27_dev_set.json)): **1 / 258 verified**, **0 exhaustive**, **0 tested-limited**, **0 crashes**.
+**Development set (former Round 25 held-out)** ([docs/reports/round28_dev_set.json](docs/reports/round28_dev_set.json)): **2 / 258 verified**, **0 exhaustive**, **0 tested-limited**, **0 crashes**.
 
 | Crate | SHA-256 prefix | Verified / Total | Exhaustive | Limited |
 | --- | --- | ---: | ---: | ---: |
 | `crc32fast 1.4.2` | `a97769d94dda` | `0 / 47` | `0` | `0` |
-| `siphasher 1.0.1` | `56199f7ddabf` | `0 / 126` | `0` | `0` |
+| `siphasher 1.0.1` | `56199f7ddabf` | `1 / 126` | `0` | `0` |
 | `percent-encoding 2.3.1` | `e3148f504620` | `0 / 21` | `0` | `0` |
 | `itoa 1.0.14` | `d75a2a4b1b19` | `0 / 6` | `0` | `0` |
 | `fastrand 2.3.0` | `37909eebbb50` | `1 / 58` | `0` | `0` |
 
-**Held-out set (Round 27 one-shot, 5 new crates, converter not modified)** ([docs/reports/round27_new_held_out.json](docs/reports/round27_new_held_out.json)): **3 / 506 verified**, **2 exhaustive**, **0 tested-limited**, **0 crashes**.
+**Development set (former Round 27 held-out)** ([docs/reports/round27_new_held_out.json](docs/reports/round27_new_held_out.json)): **3 / 506 verified**, **2 exhaustive**, **0 tested-limited**, **0 crashes**.
+
+| Crate | SHA-256 prefix | Verified / Total | Exhaustive | Limited |
+| --- | --- | ---: | ---: | ---: |
+| `seahash 4.1.0` | `1c107b6f4780` | `3 / 37` | `2` | `0` |
+| `unicode-width 0.2.0` | `1fc81956842c` | `0 / 40` | `0` | `0` |
+| `subtle 2.6.1` | `13c2bddecc57` | `0 / 41` | `0` | `0` |
+| `twox-hash 2.1.0` | `e7b17f197b30` | `0 / 231` | `0` | `0` |
+| `byteorder 1.5.0` | `1fd0f2584146` | `0 / 157` | `0` | `0` |
+
+**Held-out set (Round 28 Stage 5 one-shot, 5 new crates, converter not modified)** ([docs/reports/round28_held_out.json](docs/reports/round28_held_out.json)): **6 / 87 verified**, **6 exhaustive**, **0 tested-limited**, **0 crashes**.
 
 | Crate | SHA-256 prefix | Verified / Total | Exhaustive | Status |
 | --- | --- | ---: | ---: | --- |
-| `seahash 4.1.0` | `1c107b6f4780` | `3 / 37` | `2` | `completed` |
-| `unicode-width 0.2.0` | `1fc81956842c` | `0 / 40` | `0` | `completed` |
-| `subtle 2.6.1` | `13c2bddecc57` | `0 / 41` | `0` | `completed` |
-| `twox-hash 2.1.0` | `e7b17f197b30` | `0 / 231` | `0` | `completed` |
-| `byteorder 1.5.0` | `1fd0f2584146` | `0 / 157` | `0` | `completed` |
+| `crc16 0.4.0` | `338089f42c42` | `0 / 9` | `0` | `completed` |
+| `base32 1.0.0` | `54ba7e3f7e6b` | `0 / 23` | `0` | `completed` |
+| `utf8-width 0.1.9` | `159a7cadce54` | `6 / 7` | `6` | `completed` |
+| `wyhash 0.6.0` | `ca4d373340c4` | `0 / 47` | `0` | `completed` |
+| `levenshtein 1.0.5` | `db13adb97ab5` | `0 / 1` | `0` | `completed` |
 
-**Stage 1 audit** ([stage1_mutation_audit.json](docs/reports/stage1_mutation_audit.json), [stage1_fuzz_report.json](docs/reports/stage1_fuzz_report.json)): **97/97 mutants killed** (`survived=0` on 53 verified functions); **748 fuzz values + 132 traps matched**, **0 mismatches** across 60 seeds.
+**Stage 1 audit** ([stage1_mutation_audit.json](docs/reports/stage1_mutation_audit.json), [stage1_fuzz_report.json](docs/reports/stage1_fuzz_report.json)): **136/136 mutants killed** (`survived=0` on 76 verified functions); **1371 fuzz values + 165 traps matched**, **0 mismatches** across 110 seeds.
 
 ### Verified Code Benchmarks: Rust vs. Blood `0.0.25` (`--network=none`, 7 paired runs)
 
@@ -128,10 +138,11 @@ Measured by `scripts/rust_vs_blood_bench.py` ([docs/reports/benchmarks_rust_vs_b
 
 | Benchmark | Iterations | Rust median | Blood median | Blood / Rust |
 | --- | ---: | ---: | ---: | ---: |
-| `is_binary_content_4k` | 50,000 | 41.23 ms | 28.88 ms | `0.70×` (Blood faster) |
-| `from_u8_algo` | 5,000,000 | 7.35 ms | 1.88 ms | `0.26×` (Blood faster) |
-| `sum_range_1000` | 200,000 | 0.68 ms | 39.55 ms | `57.86×` (Blood slower) |
-| `slice_prefix_64` | 500,000 | 1.31 ms | 1.91 ms | `1.45×` (Blood slower) |
+| `is_binary_content_4k` | 50,000 | 40.60 ms | 28.38 ms | `0.70×` (Blood faster) |
+| `from_u8_algo` | 5,000,000 | 7.28 ms | 2.13 ms | `0.29×` (Blood faster) |
+| `sum_range_1000` | 200,000 | 0.70 ms | 39.41 ms | `56.26×` (Blood slower) |
+| `slice_prefix_64` | 500,000 | 1.29 ms | 2.02 ms | `1.57×` (Blood slower) |
+| `shift_pack_32` | 5,000,000 | 7.58 ms | 1.78 ms | `0.24×` (Blood faster) |
 
 ### Rust vs. Blood `0.0.25` Microbenchmarks (`--network=none`, `2 × 20` runs)
 
