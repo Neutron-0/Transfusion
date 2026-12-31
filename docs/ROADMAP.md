@@ -1,77 +1,61 @@
 PROJECT
-C:\vault\Blood Anything\base, branch rust-converter (2c594e2). A
-deterministic Rust-to-Blood converter with no AI inside the tool.
-State: 53 verified (rewind 10/274, Spine 43/2301, Rustrict 0, Dex 0).
-Second set 0/195: adler2, fnv, strsim, hex, semver.
-Reports: docs/reports/round19*.json (query with scripts).
-First save this whole prompt as docs/ROADMAP.md and follow it in order.
+C:\vault\Blood Anything\base, a deterministic Rust-to-Blood converter with
+no AI inside. Branch rust-converter at 0b5cdca. Last measured: primary
+61/5348, second 11/195, dev 1/258, held-out 3/506.
+Replace docs/ROADMAP.md with this prompt.
 
 PERMANENT RULES
-- No retyped source, hardcoded answers, project or function special cases,
-  weakened tests or changed definitions.
-- Verified = automatic Rust vs Blood match, exhaustive for finite domains or
-  at least 64 valid cases. Otherwise "tested, limited". Traps and panics
-  must match too.
-- Probe Blood behavior before lowering. Add positive and negative tests.
-  Commit each working feature.
-- Untrusted code runs only in Docker without network. Installs only inside
-  Docker. Don't merge, post, rewrite history or delete my files. Push only
-  rust-converter.
-- After each stage: CI, coverage for all sets, lost-function check, update
-  PROGRESS.md, push.
-- After 2 failed approaches, record the blocker and continue.
-- Don't ask between stages unless a rule requires it.
+- No retyped source, hardcoded answers, special cases, weakened tests or
+  changed definitions. Verified = automatic Rust vs Blood match, exhaustive
+  or at least 64 valid cases. Panics and traps must match.
+- Probe Blood before lowering. Add positive and negative tests.
+- Untrusted code runs only in Docker with no network.
+- Don't delete untracked files, rewrite history, post issues, publish a
+  release or install on my host.
+- Commit each working feature. After each stage: CI, coverage, lost-function
+  check, update PROGRESS.md, push.
+- After 2 failed approaches, record the blocker and move on.
+- Push feature branches and open draft PRs. Merge nothing except PR #2.
 
-STAGE 1: AUDIT CORRECTNESS
-- Recheck every verified function. Deliberately mutate each Blood output
-  and confirm the harness rejects it. Fix any that survive.
-- Explain why the Dex total changed from 1425 to 1443.
-- Check integer edges, overflow, division by zero, signed remainder,
-  shifts, float NaN and -0.0, Unicode, evaluation order, moves and mutation.
-- Write a generator of small random supported Rust programs, run them
-  differentially with saved seeds, and fix every mismatch.
+STAGE 0: MERGE GATE
+Confirm docker info works. Run run_local_ci.py with no Docker skips and full
+coverage. If both pass with nothing lost, mark PR #2 ready and merge it.
+Otherwise stop and report. Update the remote URL to Neutron-0/Transfusion.
+Then work on a new branch from main.
 
-STAGE 2: PRIVATE-FIELD TYPES
-- Place the oracle harness inside the disposable crate copy so it can see
-  private items. Build values only through constructors and methods that
-  keep the type's invariants, never arbitrary field values.
-- Compare state after &mut self calls, including call sequences.
+STAGE 1: CORRECTNESS
+Extend the fuzzer to structs, enums, traits, strings, collections and &mut.
+Run many seeds, keep failures as tests, and run mutation checks on every
+verified function.
 
-STAGE 3: UNLOCK THE SECOND SET
-Rank by functions unlocked, using all blockers per function. Expected:
-Default, user traits and impls, associated types and consts, static
-dispatch for bounded generics, Iterator and FromIterator adapters, AsRef,
-Hash, BufRead, chars and Unicode behavior (match Rust's tables exactly),
-NonZero, byte conversions. Block raw pointers and unsafe unless equivalence
-is demonstrable.
+STAGE 2: BLOCKERS
+The round 27 held-out crates are now development crates. Fix the String
+harness literal, then repeatedly: rank ALL blockers per function, pick the
+generic fix unlocking the most, implement, measure. Candidates: traits and
+impls, associated types, generics with bounds, iterators, const generics,
+integer and byte methods, chars, slices and patterns, lifetimes where a copy
+can't change behavior. Stop when three fixes in a row unlock nothing.
 
-STAGE 4: GENERAL RUST COVERAGE
-Modules and visibility, const and static, tuples, arrays, slices and
-patterns, match guards, labeled loops, operator overloading, derives,
-String building and formatting, VecDeque and ordered maps only if behavior
-matches, Box and recursive types, lifetimes where returning a copy cannot
-change behavior.
+STAGE 3: SPEED
+Profile slow benchmarks and slow coverage. Fix only our lowering and tool.
+Never remove overflow checks to look faster.
 
-STAGE 5: WHOLE PACKAGE
-- `port` output must build as one Blood package, not only per function.
-  Test functions together and their public API.
-- Deterministic output, resume, clear diagnostics, source untouched.
-- Clean-clone install test from the public Dockerfile.
+STAGE 4: USABILITY
+analyze and port: clear reasons, progress output, resume, deterministic
+single package, helpful errors on Windows, Docker missing or bad projects.
+Test as a new user from a clean clone.
 
-STAGE 6: HELD-OUT TEST
-Only now, pick 5 new public pure-logic crates, pin them, and run once
-without changing the converter for them. Report as the held-out result.
+STAGE 5: HELD-OUT
+Pick 5 new pure-logic crates, pin them, run once with no changes. Report it.
 
-STAGE 7: EVIDENCE AND RELEASE
-Benchmarks on verified code including slower cases; README numbers
-generated from reports; limitations; how-it-works; credits to
-blood-anything by nazeeh111 and license notices; demo script; draft a pull
-request to main, don't merge.
+STAGE 6: DOCS AND RELEASE PREP
+README numbers generated from reports, limits, how-it-works, credits to
+blood-anything by nazeeh111, license notices, 60-second demo script,
+changelog. Draft PR, don't merge or release.
 
-STAGE 8: ASSESS ONLY
-Windows-only crates, async, file and network effects, external crates and
-FFI bridges: feasibility, design, risks and what isn't realistic.
+STAGE 7: ASSESS ONLY
+Windows-only crates, async, files, network, external crates, FFI: what's
+feasible, what isn't, and the recommended next step.
 
-FINAL REPLY, under 30 lines: stages done; verified/exhaustive/limited for
-primary, second and held-out sets; mismatches found; failures; decisions
-needed.
+FINAL REPLY, under 30 lines: merge result, stages done, scores for every set
+before and after, bugs found, failures, decisions for me.
