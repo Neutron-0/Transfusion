@@ -1,6 +1,24 @@
 # Rust-to-Blood Converter Progress
 
-## Round 28 (Stages 0–1: PR #2 Merge, Extended Fuzzing & All-Set Mutation Audit)
+## Round 28 (Stages 0–2: PR #2 Merge, Fuzzing, 76/76 Mutation Audit & +35 Verified Functions)
+- **Stage 2 (Blockers — Round 27 held-out promoted to dev):**
+  - Promoted `seahash`, `unicode-width`, `subtle`, `twox-hash`, `byteorder` into `scripts/rank_all_blockers.py` (`docs/reports/round28_all_blockers.json`).
+  - Fix 0 (`11cc545`): accept qualified `std::string::String` / `alloc::string::String` / `&str` in `port.py` harness literals (`+6` primary: `VerificationReport.is_healthy`, `LfsTrackingRules.track_pattern`, `PlacementPlan.contains_node`, `SpineUrl.requires_tls`, `EventFilter.matches_branch`, `StatusReport.is_clean`).
+  - Fix 1 (`727804d`): exact `_str_replace` (probed Blood's `.replace` differs on `""`), `_str_trim_end_matches`, `_str_trim_start_matches`, and `_str_lines` incl. `.enumerate()` (`+1` primary: `is_workflow_file`).
+  - Fix 2 (`a37b04b`): preserve `orig_arg_types` on `__ctor__` recipes, use `parse_option_type`/`parse_result_type` inner `orig_ty` in `_crate_rust_literal`, and distinguish static associated functions from `&self` methods in oracle and Blood call sites (`+1` primary: `StreamChunker.new`; cleared `harness_blocker` on 6 more).
+  - Fix 3 (`92489cd`): mark concrete owned non-`Copy` parameters (`Option<str>`, `Vec<T>`, `str`, non-`Copy` structs) as `move` in `moved_flags` (`+11` primary: `ClaudeHookOutcome.allow`, `HookOutcome.allow`, `Manifest.new`, `LfsPointer.new`, `BoundedVecWriter.{into_inner, is_empty, len}`, `FencingToken.new`, `Commit.{new, new_simple}`, `AuthTranscript.new`).
+  - Fix 4 (`06e6fdb`): byte-level `_str_trim_end_matches`/`_str_trim_start_matches` (fixing UTF-8 char-boundary trap caught by `SyncClient.new`), strip module prefix on enum `ctor`/`struct_lit` paths, and emit `[u8]` for `&[u8]` return types (`+4` primary: `SyncClient.new`, `DurabilityPolicy.verify_satisfaction`, `EnrollmentToken.validate`, `OwnershipEpoch.validate`).
+  - Fix 5 (`58888e9`): escape Blood reserved keyword `region` → `r#region`, index `[u8]` slices directly in assertions instead of `.get_cloned`, and annotate `let` bindings for `.None`/`.Some`/`.Ok`/`.Err` in `mut_ref_params` tests (`+6` primary: `FailureDomain.default`, `LfsTrackingRules.set_threshold`, `PktLine.as_bytes`, `pkt_line::{encode_delim, encode_end, encode_flush}`).
+  - Fix 6 (`9bc4ee0`): integer endian & bit-rotate methods (`to_le`, `from_le`, `to_be`, `from_be`, `swap_bytes`, `rotate_left`, `rotate_right`) (`+1` dev: `siphasher 1.0.1::Hash128.as_u64`).
+  - Fix 7 (`15283fe`): `char` literal args for `strip_prefix`/`strip_suffix`, signed `saturating_sub`, and `Vec::retain` (`+3` primary: `LfsTrackingRules.untrack_pattern`, `BranchProtectionRule.matches`, `evaluate_node_health`).
+  - Fix 8 (`bf9f454`): `char::is_control()` (verified exact `[(0, 31), (127, 159)]` vs `rustc`), byte-safe `str::find`, `Vec::extend`, and non-cyclic nested type depth `5` (`+2` rewind: `PromotionPlan.{has_conflicts, is_empty}`).
+  - **Stage 2 Coverage (`0` lost across all sets, total `76 → 111` verified):**
+    - Primary: `61/5348` → **`95/5348`** (`31` exhaustive, `0` limited): `rewind` `13 → 19/274`, `Spine` `48 → 76/2301`, `Rustrict` `0/1330`, `Dex` `0/1443`.
+    - Second: **`11/195`** (`4` exhaustive, `0` limited).
+    - Dev: `1/258` → **`2/258`** (`siphasher 1.0.1::Hash128.as_u64`, `fastrand 2.3.0::Rng.with_seed`).
+    - Round 27 held-out (now dev): **`3/506`** (`2` exhaustive, `0` limited).
+  - Local CI: `371 tests`, `docker_skips=0`.
+  - Reports: [round28_primary.json](reports/round28_primary.json), [round28_second_set.json](reports/round28_second_set.json), [round28_dev_set.json](reports/round28_dev_set.json), [round28_all_blockers.json](reports/round28_all_blockers.json).
 - **Stage 0 (Merge Gate):** Confirmed Docker `29.10.2` and `tf-sandbox-clean:latest`. Ran `scripts/run_local_ci.py` (`363 tests`, `docker_skips=0`) and coverage across primary (`61/5348`), second (`11/195`), and dev (`1/258`) — 0 lost. Updated remote URL to `Neutron-0/Transfusion`, marked PR #2 ready and merged into `main` (`1deeac0`), branched `round28-correctness-blockers` from `main`, and replaced `docs/ROADMAP.md` with the Round 28 prompt. (Note: GitHub Actions `ubuntu-24.04`/`macos-15` failed on PR #2 due to missing Docker skip guards; `verify-windows` passed.)
 - **Stage 1 (Correctness):**
   - Extended `scripts/diff_fuzz_rust.py` from 5 to 11 families (`ints`, `loops`, `shifts`, `strings_basic`, `option_match`, `structs`, `enums`, `traits`, `strings_ext`, `collections`, `mut_ref`) with JSON oracle comparison for return values, mutated `&mut` state, and panic/trap kinds.
