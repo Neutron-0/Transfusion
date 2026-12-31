@@ -1,5 +1,23 @@
 # Rust-to-Blood Converter Progress
 
+## Round 27 (Crash Fixes, All-Blocker Ranking, Benchmark Profiling & New Held-Out Set)
+- **Crash fix & guards (`01ee4f6`):** Fixed `NameError: name 'known_types' is not defined` in `_collect_moved_locals` (and the same copy-paste bug in `_mentions_any_type_param`, caught by AST scan). Added unexpected-exception guards in `rust_ir.py` and `crate_port.py` so unexpected per-item errors block that item with its reason (`internal_error`) and continue rather than crashing the tool. Regression tests in `tests/test_rust_crash_guards.py` (4/4 pass).
+- **Dex pinned (`25631f3`):** `scripts/crate_coverage.py` now pins `Dex` to clean commit `a337167` (`1443` prod fns, `368` tests) via `git archive` snapshot without modifying `C:\vault\Dex`.
+- **All-blocker ranking & 3 generic fixes (re-ranked after each):**
+  - Fix 1 (`f0e645f`): match `impl Into<String>` / `impl AsRef<[u8]>` trait bounds by `param.index` instead of first matching name (fixes duplicate `"impl Into<String>"` parameters). Unlocked **+3** on `Neutron-0/rewind` (`ClaudeHookOutcome.{block_prompt, warning}`, `HookOutcome.warning`).
+  - Fix 2 (`33bb1c4`): skip compile-time local `use` items (`hir::ItemKind::Use(..)`) inside function bodies (local `static` stays blocked). Unlocked **+1** exhaustive on `Spine` (`NodeStatus.can_transition_to`).
+  - Fix 3 (`537d315`): exact Unicode `str::trim()` via `_str_trim` using the `rustc`-dumped 25-codepoint `White_Space` table (verified differentially against `rustc` on `\u{00A0}`, `\u{3000}`, `\u{0085}`, `\u{2003}`, `\u{FEFF}`, `\u{200B}`). Cleared `method:trim` across 39 functions; `LfsTrackingRules.track_pattern` then hit a separate harness blocker (`unsupported Blood literal type: std::string::String`).
+- **Benchmark profiling (`366549a`):**
+  - `sum_range_1000` (`57.86×`, `39.55 ms` vs `0.68 ms`): **Blood semantics/compiler**, not our lowering. Default `@overflow(trap)` blocks LLVM closed-form folding; with `@overflow(wrap)` Blood runs in `0.333 ms` (vs Rust `0.252 ms`), and with `black_box` blocking Rust closed-form the loop runs in `38.10 ms` (Rust) vs `36.95 ms` (Blood). Kept default checked overflow for trap parity.
+  - `slice_prefix_64` (`4.49×` → **`1.45×`**, `6.23 ms` → **`1.91 ms`**): **our lowering**. Replaced byte-by-byte `while` loop with Blood native slice equality `a[0u64..n] == b` (and `a[(an - n)..an] == b` for `ends_with`), which compiles to SIMD `bcmp`.
+  - Updated `scripts/rust_vs_blood_bench.py` to use a compiled Rust timer inside `tf-sandbox-clean:latest` (no `python3` required in image).
+- **Coverage before → after (0 lost):**
+  - **Primary set:** `57/5373` → **`61/5348`** (`27` exhaustive, `0` limited): `rewind` `10 → 13/274`, `Spine` `47 → 48/2301`, `Rustrict` `0/1330`, `Dex` `0/1443` (pinned clean `a337167`).
+  - **Second set:** `11/195` → **`11/195`** (`4` exhaustive, `0` limited).
+  - **Dev set (former Round 25 held-out):** `0` (4 done + 1 crash) → **`1/258`** (`fastrand 2.3.0::Rng.with_seed`, `0` crashes).
+- **New held-out set (one-shot, 5 new pinned crates, NO converter changes):** **`3/506` verified** (`2` exhaustive, `0` limited, `0` crashes): `seahash 4.1.0` `3/37` (`SeaHasher.{default, new, with_seeds}`), `unicode-width 0.2.0` `0/40`, `subtle 2.6.1` `0/41`, `twox-hash 2.1.0` `0/231`, `byteorder 1.5.0` `0/157`.
+- **Reports:** [round27_primary.json](reports/round27_primary.json), [round27_second_set.json](reports/round27_second_set.json), [round27_dev_set.json](reports/round27_dev_set.json), [round27_new_held_out.json](reports/round27_new_held_out.json), [round27_all_blockers.json](reports/round27_all_blockers.json), [benchmarks_rust_vs_blood.json](reports/benchmarks_rust_vs_blood.json).
+
 ## Round 26 (Stages 7 & 8: Evidence, Release & Assessment)
 - **Stage 7 (Evidence & Release):**
   - Re-ran Rust (`rustc -O`) vs. Blood (`blood build --release`) benchmarks inside `--network=none` Docker (`scripts/rust_vs_blood_bench.py`, [benchmarks_rust_vs_blood.json](reports/benchmarks_rust_vs_blood.json)): `is_binary_content_4k` `0.66×`, `from_u8_algo` `0.26×`, `sum_range_1000` `51.58×` (slower), `slice_prefix_64` `4.49×` (slower).

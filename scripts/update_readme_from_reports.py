@@ -15,9 +15,10 @@ def _load(name: str) -> dict | list:
 
 
 def main() -> int:
-    primary = _load("round23_stage4.json")
-    second = _load("round23_stage4_second_set.json")
-    held = _load("round25_held_out.json")
+    primary = _load("round27_primary.json")
+    second = _load("round27_second_set.json")
+    dev_set = _load("round27_dev_set.json")
+    held = _load("round27_new_held_out.json")
     benches = _load("benchmarks_rust_vs_blood.json")
     mut = _load("stage1_mutation_audit.json")
     fuzz = _load("stage1_fuzz_report.json")
@@ -31,9 +32,15 @@ def main() -> int:
     s_limited = sum(r["limited"] for r in second["summary"])
     s_total = sum(r["total"] for r in second["summary"])
 
+    d_verified = sum(r["verified"] for r in dev_set["summary"])
+    d_exhaustive = sum(r["exhaustive"] for r in dev_set["summary"])
+    d_limited = sum(r["limited"] for r in dev_set["summary"])
+    d_total = sum(r["total"] for r in dev_set["summary"])
+
     h_verified = sum(r["verified"] for r in held["summary"])
     h_exhaustive = sum(r["exhaustive"] for r in held["summary"])
     h_limited = sum(r["limited"] for r in held["summary"])
+    h_total = sum(r["total"] for r in held["summary"])
 
     p_rows = "\n".join(
         f"| `{r['crate']}` | `{r['sha']}` | `{r['verified']} / {r['total']}` | `{r['exhaustive']}` | `{r['limited']}` |"
@@ -42,6 +49,10 @@ def main() -> int:
     s_rows = "\n".join(
         f"| `{r['crate']}` | `{r['verified']} / {r['total']}` | `{r['exhaustive']}` | `{r['limited']}` |"
         for r in second["summary"]
+    )
+    d_rows = "\n".join(
+        f"| `{r['crate']}` | `{r['sha256'][:12]}` | `{r['verified']} / {r['total']}` | `{r['exhaustive']}` | `{r['limited']}` |"
+        for r in dev_set["summary"]
     )
     h_rows = "\n".join(
         f"| `{r['crate']}` | `{r['sha256'][:12]}` | `{r['verified']} / {r['total'] if r['total'] is not None else 'crash'}` | `{r['exhaustive']}` | `{r['status']}` |"
@@ -56,19 +67,25 @@ def main() -> int:
 
 Totals are generated from JSON reports by `scripts/update_readme_from_reports.py`. Every discovered function is verified against the original crate in `--network=none` Docker (in-crate `#[cfg(test)]` oracle with constructor recipes for private-field types):
 
-**Primary set** ([docs/reports/round23_stage4.json](docs/reports/round23_stage4.json)): **{p_verified} verified**, **{p_exhaustive} exhaustive**, **{p_limited} tested-limited**, **0 lost**.
+**Primary set** ([docs/reports/round27_primary.json](docs/reports/round27_primary.json)): **{p_verified} verified**, **{p_exhaustive} exhaustive**, **{p_limited} tested-limited**, **0 lost**.
 
 | Crate | Pinned SHA | Verified / Total | Exhaustive | Limited |
 | --- | --- | ---: | ---: | ---: |
 {p_rows}
 
-**Second set** ([docs/reports/round23_stage4_second_set.json](docs/reports/round23_stage4_second_set.json)): **{s_verified} / {s_total} verified**, **{s_exhaustive} exhaustive**, **{s_limited} tested-limited**.
+**Second set** ([docs/reports/round27_second_set.json](docs/reports/round27_second_set.json)): **{s_verified} / {s_total} verified**, **{s_exhaustive} exhaustive**, **{s_limited} tested-limited**.
 
 | Crate | Verified / Total | Exhaustive | Limited |
 | --- | ---: | ---: | ---: |
 {s_rows}
 
-**Held-out set (one-shot, converter not modified)** ([docs/reports/round25_held_out.json](docs/reports/round25_held_out.json)): **{h_verified} verified**, **{h_exhaustive} exhaustive**, **{h_limited} tested-limited** (4 completed at `0/200`, 1 crashed on a pre-existing bug in `_collect_moved_locals`).
+**Development set (former Round 25 held-out)** ([docs/reports/round27_dev_set.json](docs/reports/round27_dev_set.json)): **{d_verified} / {d_total} verified**, **{d_exhaustive} exhaustive**, **{d_limited} tested-limited**, **0 crashes**.
+
+| Crate | SHA-256 prefix | Verified / Total | Exhaustive | Limited |
+| --- | --- | ---: | ---: | ---: |
+{d_rows}
+
+**Held-out set (Round 27 one-shot, 5 new crates, converter not modified)** ([docs/reports/round27_new_held_out.json](docs/reports/round27_new_held_out.json)): **{h_verified} / {h_total} verified**, **{h_exhaustive} exhaustive**, **{h_limited} tested-limited**, **0 crashes**.
 
 | Crate | SHA-256 prefix | Verified / Total | Exhaustive | Status |
 | --- | --- | ---: | ---: | --- |

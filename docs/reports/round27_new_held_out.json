@@ -1,0 +1,716 @@
+{
+  "note": "Round 27 one-shot held-out evaluation on 5 NEW pinned pure-logic crates; converter was NOT modified after picking or running them.",
+  "summary": [
+    {
+      "crate": "seahash 4.1.0",
+      "version": "4.1.0",
+      "sha256": "1c107b6f4780854c8b126e228ea8869f4d7b71260f962fefb57b996b8959ba6b",
+      "verified": 3,
+      "exhaustive": 2,
+      "limited": 0,
+      "total": 37,
+      "test_fns": 19,
+      "status": "completed"
+    },
+    {
+      "crate": "unicode-width 0.2.0",
+      "version": "0.2.0",
+      "sha256": "1fc81956842c57dac11422a97c3b8195a1ff727f06e85c84ed2e8aa277c9a0fd",
+      "verified": 0,
+      "exhaustive": 0,
+      "limited": 0,
+      "total": 40,
+      "test_fns": 35,
+      "status": "completed"
+    },
+    {
+      "crate": "subtle 2.6.1",
+      "version": "2.6.1",
+      "sha256": "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292",
+      "verified": 0,
+      "exhaustive": 0,
+      "limited": 0,
+      "total": 41,
+      "test_fns": 28,
+      "status": "completed"
+    },
+    {
+      "crate": "twox-hash 2.1.0",
+      "version": "2.1.0",
+      "sha256": "e7b17f197b3050ba473acf9181f7b1d3b66d1cf7356c6cc57886662276e65908",
+      "verified": 0,
+      "exhaustive": 0,
+      "limited": 0,
+      "total": 231,
+      "test_fns": 85,
+      "status": "completed"
+    },
+    {
+      "crate": "byteorder 1.5.0",
+      "version": "1.5.0",
+      "sha256": "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b",
+      "verified": 0,
+      "exhaustive": 0,
+      "limited": 0,
+      "total": 157,
+      "test_fns": 8,
+      "status": "completed"
+    }
+  ],
+  "verified_functions": [
+    "seahash 4.1.0::seahash::SeaHasher.default (1 cases, exhaustive)",
+    "seahash 4.1.0::seahash::SeaHasher.new (1 cases, exhaustive)",
+    "seahash 4.1.0::seahash::SeaHasher.with_seeds (64 cases, sampled)"
+  ],
+  "limited_functions": [],
+  "grouped_errors": {
+    "project_loading": [],
+    "harness_blocker": [
+      {
+        "error": "in-crate oracle failed: error[E0603]: struct `State` is private",
+        "count": 3,
+        "examples": [
+          "seahash 4.1.0::seahash::State.new",
+          "seahash 4.1.0::seahash::State.push",
+          "seahash 4.1.0::seahash::State.pop"
+        ]
+      },
+      {
+        "error": "tuple struct Secret has private constructor and no public pass-through constructor",
+        "count": 3,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Secret.len",
+          "twox-hash 2.1.0::twox_hash::Secret.n_stripes",
+          "twox-hash 2.1.0::twox_hash::Secret.is_valid"
+        ]
+      },
+      {
+        "error": "crate oracle failed: error[E0603]: module `buffer` is private",
+        "count": 2,
+        "examples": [
+          "seahash 4.1.0::seahash::buffer::hash",
+          "seahash 4.1.0::seahash::buffer::hash_seeded"
+        ]
+      },
+      {
+        "error": "crate oracle failed: error[E0603]: module `helper` is private",
+        "count": 2,
+        "examples": [
+          "seahash 4.1.0::seahash::helper::diffuse",
+          "seahash 4.1.0::seahash::helper::undiffuse"
+        ]
+      },
+      {
+        "error": "crate oracle failed: error[E0603]: module `xxhash3` is private",
+        "count": 2,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash3::avalanche",
+          "twox-hash 2.1.0::twox_hash::xxhash3::avalanche_xxh64"
+        ]
+      },
+      {
+        "error": "unsupported Rust literal type: char",
+        "count": 2,
+        "examples": [
+          "unicode-width 0.2.0::unicode_width::tables::single_char_width",
+          "unicode-width 0.2.0::unicode_width::tables::single_char_width_cjk"
+        ]
+      },
+      {
+        "error": "unsupported parameter type for automatic case generation: T",
+        "count": 2,
+        "examples": [
+          "subtle 2.6.1::subtle::CtOption.new",
+          "subtle 2.6.1::subtle::BlackBox.new"
+        ]
+      },
+      {
+        "error": "crate oracle failed: error[E0599]: no method named `finish_32` found for struct `XxHash3_128` in the current scope",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Hasher.finish_32"
+        ]
+      },
+      {
+        "error": "crate oracle failed: error[E0603]: module `stream` is private",
+        "count": 1,
+        "examples": [
+          "seahash 4.1.0::seahash::SeaHasher.finish"
+        ]
+      },
+      {
+        "error": "crate oracle failed: error[E0603]: struct `State` is private",
+        "count": 1,
+        "examples": [
+          "seahash 4.1.0::seahash::State.finalize"
+        ]
+      },
+      {
+        "error": "in-crate oracle failed: error[E0133]: call to unsafe function `sse2::Impl::new_unchecked` is unsafe and requires unsafe function or block",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Impl.new_unchecked"
+        ]
+      },
+      {
+        "error": "in-crate oracle failed: error[E0603]: module `streaming` is private",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::StripeAccumulator.new"
+        ]
+      },
+      {
+        "error": "tuple struct Choice has private constructor and no public pass-through constructor",
+        "count": 1,
+        "examples": [
+          "subtle 2.6.1::subtle::Choice.unwrap_u8"
+        ]
+      },
+      {
+        "error": "unsupported parameter type for automatic case generation: BlackBox<T>",
+        "count": 1,
+        "examples": [
+          "subtle 2.6.1::subtle::BlackBox.get"
+        ]
+      },
+      {
+        "error": "unsupported parameter type for automatic case generation: CtOption<T>",
+        "count": 1,
+        "examples": [
+          "subtle 2.6.1::subtle::CtOption.is_none"
+        ]
+      },
+      {
+        "error": "unsupported parameter type for automatic case generation: SecretTooShortError<S>",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::SecretTooShortError.into_secret"
+        ]
+      },
+      {
+        "error": "unsupported parameter type for automatic case generation: SecretWithSeedError<S>",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::SecretWithSeedError.into_secret"
+        ]
+      }
+    ],
+    "unsupported_feature": [
+      {
+        "error": "not compiled in Linux --lib/--bins target (cfg/bench/example)",
+        "count": 245,
+        "examples": [
+          "seahash 4.1.0::benches/bench.rs::describe_benches",
+          "seahash 4.1.0::src/impl_std.rs::SeaHasher.flush",
+          "unicode-width 0.2.0::benches/benches.rs::cargo"
+        ]
+      },
+      {
+        "error": "private function (not pub)",
+        "count": 23,
+        "examples": [
+          "seahash 4.1.0::seahash::State.write_u64",
+          "seahash 4.1.0::seahash::State.finish",
+          "seahash 4.1.0::seahash::State.with_seeds"
+        ]
+      },
+      {
+        "error": "unsupported Rust type u128",
+        "count": 18,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash3::mix_step",
+          "twox-hash 2.1.0::twox_hash::xxhash3_128::impl_0_bytes",
+          "twox-hash 2.1.0::twox_hash::xxhash3_128::impl_1_to_3_bytes"
+        ]
+      },
+      {
+        "error": "lifetime-parameterized impl unsupported",
+        "count": 17,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Secret64BitView.words_for_0",
+          "twox-hash 2.1.0::twox_hash::Secret64BitView.words_for_1_to_3",
+          "twox-hash 2.1.0::twox_hash::Secret64BitView.words_for_4_to_8"
+        ]
+      },
+      {
+        "error": "trait-bounded generic impl unsupported (requires FixedBuffer)",
+        "count": 9,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::SecretBuffer.new",
+          "twox-hash 2.1.0::twox_hash::SecretBuffer.n_stripes",
+          "twox-hash 2.1.0::twox_hash::SecretBuffer.parts"
+        ]
+      },
+      {
+        "error": "unsupported method call write",
+        "count": 9,
+        "examples": [
+          "seahash 4.1.0::seahash::SeaHasher.write_u64",
+          "seahash 4.1.0::seahash::SeaHasher.write_u16",
+          "seahash 4.1.0::seahash::SeaHasher.write_u32"
+        ]
+      },
+      {
+        "error": "unsupported path core::panicking::panic",
+        "count": 9,
+        "examples": [
+          "seahash 4.1.0::seahash::reference::read_int",
+          "twox-hash 2.1.0::twox_hash::xxhash3::impl_1_to_3_bytes_combined",
+          "twox-hash 2.1.0::twox_hash::xxhash3_64::impl_1_to_3_bytes"
+        ]
+      },
+      {
+        "error": "receiver type Hasher is blocked",
+        "count": 8,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Hasher.default",
+          "twox-hash 2.1.0::twox_hash::Hasher.oneshot",
+          "twox-hash 2.1.0::twox_hash::Hasher.with_seed"
+        ]
+      },
+      {
+        "error": "trait-bounded generic impl unsupported (requires Vector)",
+        "count": 8,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Algorithm.oneshot",
+          "twox-hash 2.1.0::twox_hash::Algorithm.rounds",
+          "twox-hash 2.1.0::twox_hash::Algorithm.round"
+        ]
+      },
+      {
+        "error": "unsupported method call into",
+        "count": 6,
+        "examples": [
+          "unicode-width 0.2.0::unicode_width::tables::is_transparent_zero_width",
+          "unicode-width 0.2.0::unicode_width::tables::is_solidus_transparent",
+          "unicode-width 0.2.0::unicode_width::tables::starts_emoji_presentation_seq"
+        ]
+      },
+      {
+        "error": "trait-bounded generic function unsupported (requires FixedBuffer)",
+        "count": 5,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::do_scalar",
+          "twox-hash 2.1.0::twox_hash::do_avx2",
+          "twox-hash 2.1.0::twox_hash::do_sse2"
+        ]
+      },
+      {
+        "error": "receiver type RawHasherCore is blocked",
+        "count": 4,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::RawHasherCore.new",
+          "twox-hash 2.1.0::twox_hash::RawHasherCore.into_secret",
+          "twox-hash 2.1.0::twox_hash::RawHasherCore.allocate_default"
+        ]
+      },
+      {
+        "error": "receiver type SecretBuffer is blocked",
+        "count": 4,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::SecretBuffer.into_secret",
+          "twox-hash 2.1.0::twox_hash::SecretBuffer.default",
+          "twox-hash 2.1.0::twox_hash::SecretBuffer.allocate_default"
+        ]
+      },
+      {
+        "error": "unsupported Rust type *const u8",
+        "count": 4,
+        "examples": [
+          "seahash 4.1.0::seahash::helper::read_int",
+          "seahash 4.1.0::seahash::helper::read_u64",
+          "seahash 4.1.0::seahash::State.hash"
+        ]
+      },
+      {
+        "error": "trait-bounded generic method unsupported (requires ConditionallySelectable)",
+        "count": 3,
+        "examples": [
+          "subtle 2.6.1::subtle::CtOption.unwrap_or",
+          "subtle 2.6.1::subtle::CtOption.unwrap_or_else",
+          "subtle 2.6.1::subtle::CtOption.or_else"
+        ]
+      },
+      {
+        "error": "trait-bounded generic method unsupported (requires Into)",
+        "count": 3,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::SecretBuffer.allocate_with_seed_and_secret",
+          "twox-hash 2.1.0::twox_hash::RawHasherCore.allocate_with_seed_and_secret",
+          "twox-hash 2.1.0::twox_hash::Hasher.with_seed_and_secret"
+        ]
+      },
+      {
+        "error": "unsupported Rust type AssertKind",
+        "count": 3,
+        "examples": [
+          "subtle 2.6.1::subtle::CtOption.expect",
+          "subtle 2.6.1::subtle::CtOption.unwrap",
+          "twox-hash 2.1.0::twox_hash::Buffer.set"
+        ]
+      },
+      {
+        "error": "unsupported path xxhash3_64::oneshot_impl",
+        "count": 3,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash3_64::impl_241_plus_bytes::do_scalar",
+          "twox-hash 2.1.0::twox_hash::xxhash3_64::impl_241_plus_bytes::do_avx2",
+          "twox-hash 2.1.0::twox_hash::xxhash3_64::impl_241_plus_bytes::do_sse2"
+        ]
+      },
+      {
+        "error": "receiver type RawHasher is blocked",
+        "count": 2,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::RawHasher.new",
+          "twox-hash 2.1.0::twox_hash::RawHasher.into_secret"
+        ]
+      },
+      {
+        "error": "trait-bounded generic method unsupported (requires Default)",
+        "count": 2,
+        "examples": [
+          "subtle 2.6.1::subtle::CtOption.map",
+          "subtle 2.6.1::subtle::CtOption.and_then"
+        ]
+      },
+      {
+        "error": "unsupported Rust type std::ops::RangeFrom<usize>",
+        "count": 2,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Secret.last_stripe_secret_better_name",
+          "twox-hash 2.1.0::twox_hash::Secret.final_secret"
+        ]
+      },
+      {
+        "error": "unsupported let pattern",
+        "count": 2,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Accumulators.write",
+          "twox-hash 2.1.0::twox_hash::Accumulators.finish"
+        ]
+      },
+      {
+        "error": "unsupported literal pattern type char",
+        "count": 2,
+        "examples": [
+          "unicode-width 0.2.0::unicode_width::tables::width_in_str",
+          "unicode-width 0.2.0::unicode_width::tables::is_ligature_transparent"
+        ]
+      },
+      {
+        "error": "unsupported method call chars",
+        "count": 2,
+        "examples": [
+          "unicode-width 0.2.0::unicode_width::tables::str_width",
+          "unicode-width 0.2.0::unicode_width::tables::str_width_cjk"
+        ]
+      },
+      {
+        "error": "unsupported method call rotate_left",
+        "count": 2,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash32::round",
+          "twox-hash 2.1.0::twox_hash::xxhash64::round"
+        ]
+      },
+      {
+        "error": "unsupported method call round_scramble",
+        "count": 2,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash3::large::avx2::round_scramble_avx2",
+          "twox-hash 2.1.0::twox_hash::xxhash3::large::sse2::round_scramble_sse2"
+        ]
+      },
+      {
+        "error": "unsupported method call to_le_bytes",
+        "count": 2,
+        "examples": [
+          "seahash 4.1.0::seahash::SeaHasher.write_u8",
+          "seahash 4.1.0::seahash::SeaHasher.write_i8"
+        ]
+      },
+      {
+        "error": "unsupported path core::panicking::panic_fmt",
+        "count": 2,
+        "examples": [
+          "byteorder 1.5.0::byteorder::BigEndian.default",
+          "byteorder 1.5.0::byteorder::LittleEndian.default"
+        ]
+      },
+      {
+        "error": "blood verification failed: [load] rejected duplicate_definition: Eq_for_State (first declared at port.blood:2:1, duplicate at port.blood:6:1) (port.blood) at port.blood:6:1",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::State.with_seed"
+        ]
+      },
+      {
+        "error": "blood verification failed: [load] rejected duplicate_definition: Eq_for_State (first declared at port.blood:5:1, duplicate at port.blood:13:1) (port.blood) at port.blood:13:1",
+        "count": 1,
+        "examples": [
+          "seahash 4.1.0::seahash::reference::hash"
+        ]
+      },
+      {
+        "error": "cannot locate defining module file for private-field struct RandomState",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::RandomState.default"
+        ]
+      },
+      {
+        "error": "closure-bounded generic function unsupported (requires FnMut)",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::impl_17_to_128_bytes_iter"
+        ]
+      },
+      {
+        "error": "error: 2 definition(s) refused",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Secret.new"
+        ]
+      },
+      {
+        "error": "generic borrowed parameter cannot be moved in Blood without changing semantics",
+        "count": 1,
+        "examples": [
+          "subtle 2.6.1::subtle::CtOption.is_some"
+        ]
+      },
+      {
+        "error": "trait-bounded generic function unsupported (requires Vector)",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::oneshot_impl"
+        ]
+      },
+      {
+        "error": "trait-bounded generic impl unsupported (requires FixedMutBuffer)",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::SecretBuffer.with_seed"
+        ]
+      },
+      {
+        "error": "trait-bounded generic method unsupported (requires Vector)",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::StripeAccumulator.process_stripe"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &'d [u8]",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Buffer.extend"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &[[u8; 64]]",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash3::stripes_with_tail"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut [u8; 32]",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::BufferData.bytes_mut"
+        ]
+      },
+      {
+        "error": "unsupported Rust type &mut [u8]",
+        "count": 1,
+        "examples": [
+          "byteorder 1.5.0::byteorder::io::slice_to_u8_mut"
+        ]
+      },
+      {
+        "error": "unsupported Rust type *mut std::arch::x86_64::__m128i",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash3::large::sse2::accumulate_sse2"
+        ]
+      },
+      {
+        "error": "unsupported Rust type *mut std::arch::x86_64::__m256i",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash3::large::avx2::accumulate_avx2"
+        ]
+      },
+      {
+        "error": "unsupported Rust type [[[u8; 16]; 2]]",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash3::pairs_of_u64_bytes"
+        ]
+      },
+      {
+        "error": "unsupported Rust type [[u8; 16]; 2]",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash3_128::mix_two_chunks"
+        ]
+      },
+      {
+        "error": "unsupported Rust type [[u8; 16]]",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Secret.words_for_17_to_128"
+        ]
+      },
+      {
+        "error": "unsupported Rust type [u8; DEFAULT_SECRET_LENGTH]",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash3::derive_secret"
+        ]
+      },
+      {
+        "error": "unsupported Rust type i128",
+        "count": 1,
+        "examples": [
+          "byteorder 1.5.0::byteorder::unextend_sign128"
+        ]
+      },
+      {
+        "error": "unsupported Rust type std::boxed::Box<[u8]>",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Hasher.into_secret"
+        ]
+      },
+      {
+        "error": "unsupported Rust type xxhash3::secret::Secret128BitView<'_>",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Secret.for_128"
+        ]
+      },
+      {
+        "error": "unsupported Rust type xxhash3::secret::Secret64BitView<'_>",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Secret.for_64"
+        ]
+      },
+      {
+        "error": "unsupported for-loop iterator core::slice::Chunks<'_, u8>",
+        "count": 1,
+        "examples": [
+          "seahash 4.1.0::seahash::reference::hash_seeded"
+        ]
+      },
+      {
+        "error": "unsupported local item statement",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash3_64::impl_241_plus_bytes"
+        ]
+      },
+      {
+        "error": "unsupported method call as_ptr",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::BufferData.bytes"
+        ]
+      },
+      {
+        "error": "unsupported method call bp_as_chunks",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash3::to_u64s"
+        ]
+      },
+      {
+        "error": "unsupported method call into_u64",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash3::large::scalar::multiply_64_as_32_and_add"
+        ]
+      },
+      {
+        "error": "unsupported method call last_chunk",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Secret.last_stripe"
+        ]
+      },
+      {
+        "error": "unsupported method call push_bytes",
+        "count": 1,
+        "examples": [
+          "seahash 4.1.0::seahash::SeaHasher.write"
+        ]
+      },
+      {
+        "error": "unsupported method call split_first_chunk",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Accumulators.write_many"
+        ]
+      },
+      {
+        "error": "unsupported method call words_for_0",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::xxhash3_64::impl_0_bytes"
+        ]
+      },
+      {
+        "error": "unsupported path core::ptr::read_volatile",
+        "count": 1,
+        "examples": [
+          "subtle 2.6.1::subtle::black_box"
+        ]
+      },
+      {
+        "error": "unsupported path rand::random",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::RandomState.new"
+        ]
+      },
+      {
+        "error": "unsupported path std::intrinsics::transmute",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Secret.new_unchecked"
+        ]
+      },
+      {
+        "error": "unsupported path std::mem::size_of",
+        "count": 1,
+        "examples": [
+          "twox-hash 2.1.0::twox_hash::Hasher.finish_with"
+        ]
+      },
+      {
+        "error": "unsupported path tables::WIDTH_ROOT",
+        "count": 1,
+        "examples": [
+          "unicode-width 0.2.0::unicode_width::tables::lookup_width"
+        ]
+      },
+      {
+        "error": "unsupported path tables::WIDTH_ROOT_CJK",
+        "count": 1,
+        "examples": [
+          "unicode-width 0.2.0::unicode_width::tables::lookup_width_cjk"
+        ]
+      },
+      {
+        "error": "unsupported pattern path tables.WidthInfo.COMBINING_LONG_SOLIDUS_OVERLAY",
+        "count": 1,
+        "examples": [
+          "unicode-width 0.2.0::unicode_width::tables::width_in_str_cjk"
+        ]
+      }
+    ]
+  }
+}
