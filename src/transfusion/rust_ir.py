@@ -465,6 +465,26 @@ def _collect_moved_locals(node: dict[str, Any] | None, *, in_move_pos: bool) -> 
     return moved
 
 
+def _is_non_copy_blood_ty(ty: str, non_copy_structs: set[str], non_copy_enums: set[str]) -> bool:
+    t = ty.strip()
+    if t in ("str", "String", "std::string::String", "alloc::string::String"):
+        return True
+    if t in non_copy_structs or t in non_copy_enums:
+        return True
+    if parse_vec_type(t) is not None or parse_map_type(t) is not None or parse_set_type(t) is not None:
+        return True
+    opt = parse_option_type(t)
+    if opt is not None:
+        return _is_non_copy_blood_ty(opt, non_copy_structs, non_copy_enums)
+    res = parse_result_type(t)
+    if res is not None:
+        return _is_non_copy_blood_ty(res[0], non_copy_structs, non_copy_enums) or _is_non_copy_blood_ty(res[1], non_copy_structs, non_copy_enums)
+    tup = parse_tuple_type(t)
+    if tup is not None:
+        return any(_is_non_copy_blood_ty(e, non_copy_structs, non_copy_enums) for e in tup)
+    return False
+
+
 def _extract_monomorph_params(raw_tps: Any) -> tuple[dict[str, tuple[str, str]], list[Any]]:
     """Split type params into ({name: (blood_ty, rust_orig_ty)}, remaining_type_params)."""
     mono: dict[str, tuple[str, str]] = {}
@@ -1987,10 +2007,13 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 if p.get("mut_param"):
                     mut_shadows.append(f"let {p['name']}: {pty} = {p['name']}")
             ret = _check_ty(fn["result"], known_types, type_params=tp_names)
-            moved_names = _collect_moved_locals(fn["body"], in_move_pos=True) if non_copy_tps else set()
+            moved_names = _collect_moved_locals(fn["body"], in_move_pos=True)
             moved_flags = [
-                bool(non_copy_tps and pn in moved_names and _mentions_any_type_param(pt, non_copy_tps))
-                for pn, pt, _ in params
+                bool(
+                    (non_copy_tps and pn in moved_names and _mentions_any_type_param(pt, non_copy_tps))
+                    or (not is_ref and not mrf and pn in moved_names and _is_non_copy_blood_ty(pt, non_copy_structs, non_copy_enums))
+                )
+                for (pn, pt, is_ref), mrf in zip(params, mut_ref_flags)
             ]
             if any(is_ref and mv for (_, _, is_ref), mv in zip(params, moved_flags)):
                 raise Problem("generic borrowed parameter cannot be moved in Blood without changing semantics")
@@ -2137,10 +2160,13 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 if p.get("mut_param"):
                     mut_shadows.append(f"let {pname}: {pty} = {pname}")
             ret = _check_ty(m["result"], known_types, type_params=tp_names)
-            moved_names = _collect_moved_locals(m["body"], in_move_pos=True) if non_copy_tps else set()
+            moved_names = _collect_moved_locals(m["body"], in_move_pos=True)
             moved_flags = [
-                bool(non_copy_tps and pn in moved_names and _mentions_any_type_param(pt, non_copy_tps))
-                for pn, pt, _ in params
+                bool(
+                    (non_copy_tps and pn in moved_names and _mentions_any_type_param(pt, non_copy_tps))
+                    or (not is_ref and not mrf and pn in moved_names and _is_non_copy_blood_ty(pt, non_copy_structs, non_copy_enums))
+                )
+                for (pn, pt, is_ref), mrf in zip(params, mut_ref_flags)
             ]
             if any(is_ref and mv for (_, _, is_ref), mv in zip(params, moved_flags)):
                 raise Problem("generic borrowed parameter cannot be moved in Blood without changing semantics")

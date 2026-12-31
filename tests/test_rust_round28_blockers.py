@@ -81,6 +81,55 @@ class Round28BlockerFixTests(unittest.TestCase):
             bp = _run_in_sandbox(bdir, "blood check && blood test")
             self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
 
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
+    def test_concrete_owned_non_copy_params_marked_move(self) -> None:
+        with TemporaryDirectory(prefix="tf-r28-move-") as tmp:
+            root = Path(tmp)
+            src = root / "lib.rs"
+            src.write_text(
+                "#[derive(Debug, Clone, PartialEq, Eq)]\n"
+                "pub struct Boxed {\n"
+                "    pub tag: Option<String>,\n"
+                "    pub buf: Vec<u8>,\n"
+                "}\n"
+                "impl Boxed {\n"
+                "    pub fn new(tag: Option<String>, buf: Vec<u8>) -> Self {\n"
+                "        Self { tag, buf }\n"
+                "    }\n"
+                "    pub fn into_buf(self) -> Vec<u8> {\n"
+                "        self.buf\n"
+                "    }\n"
+                "    pub fn buf_len(&self) -> usize {\n"
+                "        self.buf.len()\n"
+                "    }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            ir = extract_rust_ir(src)
+            low = lower_rust_ir_to_blood(ir, allow_enums=True)
+            self.assertIn("Boxed.new", low["methods"])
+            self.assertEqual(low["methods"]["Boxed.new"]["moved_params"], [True, True])
+            self.assertEqual(low["methods"]["Boxed.into_buf"]["moved_params"], [True])
+            # Borrowed &self method must NOT be marked move
+            self.assertEqual(low["methods"]["Boxed.buf_len"]["moved_params"], [False])
+            bdir = root / "b"
+            bdir.mkdir()
+            (bdir / "package.blood").write_text('Package {\n    name: "p"\n    version: "0.1.0"\n}\n', encoding="utf-8")
+            (bdir / "p.blood").write_text(
+                low["blood_code"]
+                + '\ntest "move_concrete" {\n'
+                + '    let v = Vec.new<u8>()\n'
+                + '    v.push(42u8)\n'
+                + '    let b = Boxed.new(move .Some("ok"), move v)\n'
+                + '    assert b.buf_len() == 1u64\n'
+                + '    let out = Boxed.into_buf(move b)\n'
+                + '    assert out.len() == 1u64\n'
+                + '}\n',
+                encoding="utf-8",
+            )
+            bp = _run_in_sandbox(bdir, "blood check && blood test")
+            self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
