@@ -1,9 +1,9 @@
 # Final visual identity
 
-The [narrated V3.2 film](../assets/transfusion-intro-v3.2.mp4) is the visual
-reference. The [identity review board](review/final-identity-review.png)
+The narrated V3.2 film (archived in git history) is the visual
+reference. The identity review board (archived in git history)
 compares film frames with the wordmark, hero, social artwork and technical
-graphics. The [final film review](review/transfusion-final-film-polish.md)
+graphics. The final film review (archived in git history)
 records the finishing decision.
 
 ## Colour and light
@@ -27,7 +27,7 @@ grain and reflected title treatment. Keep technical labels and code sharp.
 ## Typography and marks
 
 The custom Roman-capital wordmark uses the approved outlines in
-[brand_lettering.py](../../scripts/brand_lettering.py). The
+brand_lettering.py (archived in git history). The
 [primary](../assets/logo.svg), [light](../assets/logo-light.svg),
 [dark](../assets/logo-dark.svg) and [monochrome](../assets/logo-mono.svg)
 variants preserve the same geometry. Use the [favicon](../assets/favicon.svg)
@@ -45,7 +45,7 @@ The [desktop hero](../assets/hero.svg) is 1120 × 300 and the
 source and generated Blood code. The [social artwork](../assets/social.svg)
 and [PNG](../assets/social.png) are 1200 × 630, with the wordmark and taglines
 inside a 70 px horizontal margin. The film is 1920 × 1080. Supporting
-[film stills](../assets/film-stills/opening.jpg) are 960 × 540.
+film stills (archived in git history) are 960 × 540.
 
 Use the wordmark above the README tagline and the clickable film poster
 near the top. The poster opens the MP4 with narration. The animated WebP is

@@ -4,9 +4,9 @@
 
 The film was rendered three times. The first review found repeated heading scale and limited camera movement. The second revision enlarged display type, separated the failure and reduction compositions, and darkened the background. The final revision added camera drift, a transition light sweep and clearer mismatch emphasis.
 
-[Frames from 00:00–00:30](review/intro-frames-a.png) · [Frames from 00:30–00:58](review/intro-frames-b.png)
+Frames from 00:00–00:30 (archived in git history) · Frames from 00:30–00:58 (archived in git history)
 
-The sheets sample every two seconds. Transition timing and animation were reviewed in the frame-addressable source and rendered samples. The full file was decoded with FFmpeg. Local [desktop](review/intro-desktop.png) and [mobile](review/intro-mobile.png) README previews were inspected. These use a local approximation of GitHub rendering and do not establish live GitHub behavior.
+The sheets sample every two seconds. Transition timing and animation were reviewed in the frame-addressable source and rendered samples. The full file was decoded with FFmpeg. Local desktop (archived in git history) and mobile (archived in git history) README previews were inspected. These use a local approximation of GitHub rendering and do not establish live GitHub behavior.
 
 ## Technical checks
 

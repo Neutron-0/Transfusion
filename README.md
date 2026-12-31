@@ -63,7 +63,7 @@ The [verification path](docs/assets/hero-pipeline.svg) shows how the original an
   <img src="docs/assets/hero.svg" width="100%" alt="Captured Python source and generated Blood code">
 </picture>
 
-[Production guide](docs/demo-video.md) · [Generated voice provenance](docs/design/transfusion-film-v3.2-voice-provenance.md) · [Film QA](docs/design/review/transfusion-film-v3.2-final-audio-qa.md) · [Blood VM evidence](docs/assets/film-v3-vm-evidence.json)
+[Production guide](docs/demo-video.md) · [Generated voice provenance](docs/design/transfusion-film-v3.2-voice-provenance.md) · Film QA (archived in git history) · [Blood VM evidence](docs/assets/film-v3-vm-evidence.json)
 
 The film follows a Python square function through translation, Blood VM execution, sampled comparison, a controlled defect, reduction and repair. Transfusion's reducer isolates input 1 from a failing input of 16. The [captured VM tests](docs/assets/film-v3-vm-evidence.json) record the results.
 

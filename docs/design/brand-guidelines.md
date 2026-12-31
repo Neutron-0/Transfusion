@@ -16,7 +16,7 @@ The primary mark is an original outlined Roman-capital wordmark. The contrast be
 - [2048px primary PNG](../assets/logo-2048.png), [dark PNG](../assets/logo-dark-2048.png) and [512px avatar](../assets/avatar.png)
 - [Social SVG](../assets/social.svg) and [1200px social PNG](../assets/social.png)
 
-The editable outlines and optical spacing live in [brand_lettering.py](../../scripts/brand_lettering.py). The SVGs contain paths and no embedded raster artwork. The display headlines in the film use Georgia or a system serif fallback. Code uses Consolas or a system monospace fallback. The wordmark is drawn independently of those fonts. No font files are distributed.
+The editable outlines and optical spacing live in brand_lettering.py (archived in git history). The SVGs contain paths and no embedded raster artwork. The display headlines in the film use Georgia or a system serif fallback. Code uses Consolas or a system monospace fallback. The wordmark is drawn independently of those fonts. No font files are distributed.
 
 ## Colour and surfaces
 

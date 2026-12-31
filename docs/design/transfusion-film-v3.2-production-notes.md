@@ -1,6 +1,6 @@
 # V3.2 audio production notes
 
-The [score source](../../scripts/film_audio_v32.py) renders three separate
+The score source (archived in git history) renders three separate
 stems and the instrumental premix. It retains the original 128 BPM score,
 thins upper-register notes during speech, adds an answering phrase and
 automates music around provisional voice windows. The shared gain preserves
@@ -17,7 +17,7 @@ Run `python scripts/render_preview_v32.py` for the labeled preview.
 Run `python scripts/check_audio_v32.py` for signal measurements.
 The preview renderer requires FFmpeg with libx264, AAC and drawtext.
 
-The [mix configuration](../../scripts/mix_film_v32.py) routes the approved
+The mix configuration (archived in git history) routes the approved
 aligned mono voice centrally over independent music, effects and ambience.
 High-pass, low-pass, compression, de-essing and limiting are provisional
 starting settings. Adjust them to the actual take after listening.
