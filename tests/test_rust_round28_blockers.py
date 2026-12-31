@@ -166,6 +166,45 @@ class Round28BlockerFixTests(unittest.TestCase):
             bp = _run_in_sandbox(bdir, "blood check && blood test")
             self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
 
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
+    def test_char_strip_signed_sat_sub_and_vec_retain(self) -> None:
+        with TemporaryDirectory(prefix="tf-r28-f7-") as tmp:
+            root = Path(tmp)
+            src = root / "lib.rs"
+            src.write_text(
+                "pub fn strip_star(s: &str) -> bool { s.strip_suffix('*').is_some() }\n"
+                "pub fn ssub_i64(a: i64, b: i64) -> i64 { a.saturating_sub(b) }\n"
+                "pub fn drop_val(v: &mut Vec<i32>, target: i32) -> usize {\n"
+                "    v.retain(|x| *x != target);\n"
+                "    v.len()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            ir = extract_rust_ir(src)
+            low = lower_rust_ir_to_blood(ir, allow_enums=True)
+            for name in ("strip_star", "ssub_i64", "drop_val"):
+                self.assertIn(name, low["functions"], low)
+            bdir = root / "b"
+            bdir.mkdir()
+            (bdir / "package.blood").write_text('Package {\n    name: "p"\n    version: "0.1.0"\n}\n', encoding="utf-8")
+            (bdir / "p.blood").write_text(
+                low["blood_code"]
+                + '\ntest "f7" {\n'
+                + '    assert port_strip_star("feat/*")\n'
+                + '    assert !port_strip_star("main")\n'
+                + '    assert port_ssub_i64(-9223372036854775807i64 - 1i64, 1i64) == (-9223372036854775807i64 - 1i64)\n'
+                + '    assert port_ssub_i64(9223372036854775807i64, -1i64) == 9223372036854775807i64\n'
+                + '    assert port_ssub_i64(10i64, 3i64) == 7i64\n'
+                + '    let v = Vec.new<i32>()\n'
+                + '    v.push(1i32); v.push(2i32); v.push(1i32); v.push(3i32)\n'
+                + '    assert port_drop_val(mut v, 1i32) == 2u64\n'
+                + '    assert v.len() == 2u64\n'
+                + '}\n',
+                encoding="utf-8",
+            )
+            bp = _run_in_sandbox(bdir, "blood check && blood test")
+            self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

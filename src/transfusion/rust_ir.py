@@ -1581,22 +1581,34 @@ def _lower_expr(
         if is_str:
             arg0_ty = node["args"][0].get("ty", "") if node["args"] else ""
             arg0_is_str = arg0_ty in ("str", "String", "std::string::String", "alloc::string::String", "&str")
-            if meth in ("starts_with", "ends_with", "contains") and len(args) == 1 and arg0_is_str:
-                return f"{recv}.{meth}({args[0]})"
-            if meth == "strip_prefix" and len(args) == 1 and arg0_is_str:
+            raw0 = node["args"][0] if node["args"] else None
+            pat0_s: str | None = None
+            if raw0 is not None:
+                if arg0_is_str:
+                    pat0_s = args[0]
+                elif raw0.get("ty") == "char" and raw0.get("kind") == "lit":
+                    ch = chr(int(raw0["value"]))
+                    pat0_s = (
+                        f'"\\u{{{ord(ch):04x}}}"'
+                        if ord(ch) < 0x20 and ch not in ("\n", "\r", "\t")
+                        else json.dumps(ch, ensure_ascii=False)
+                    )
+            if meth in ("starts_with", "ends_with", "contains") and len(args) == 1 and pat0_s is not None:
+                return f"{recv}.{meth}({pat0_s})"
+            if meth == "strip_prefix" and len(args) == 1 and pat0_s is not None:
                 return (
                     "{\n"
                     f"    let _s = {recv}\n"
-                    f"    let _p = {args[0]}\n"
+                    f"    let _p = {pat0_s}\n"
                     "    let _r: Option<str> = if _s.starts_with(_p) { .Some(_s[_p.len().._s.len()].clone()) } else { .None }\n"
                     "    _r\n"
                     "}"
                 )
-            if meth == "strip_suffix" and len(args) == 1 and arg0_is_str:
+            if meth == "strip_suffix" and len(args) == 1 and pat0_s is not None:
                 return (
                     "{\n"
                     f"    let _s = {recv}\n"
-                    f"    let _p = {args[0]}\n"
+                    f"    let _p = {pat0_s}\n"
                     "    let _r: Option<str> = if _s.ends_with(_p) { .Some(_s[0u64..(_s.len() - _p.len())].clone()) } else { .None }\n"
                     "    _r\n"
                     "}"
@@ -1822,8 +1834,26 @@ def _lower_expr(
             return f"std.num.min({recv}, {args[0]})"
         if meth == "max" and len(args) == 1:
             return f"std.num.max({recv}, {args[0]})"
-        if meth == "saturating_sub" and len(args) == 1 and node["ty"] in ("u8", "u16", "u32", "u64"):
-            return f"_sat_sub_{node['ty']}({recv}, {args[0]})"
+        if meth == "saturating_sub" and len(args) == 1 and node["ty"] in ("u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "isize", "usize"):
+            nty = "u64" if node["ty"] == "usize" else ("i64" if node["ty"] == "isize" else node["ty"])
+            return f"_sat_sub_{nty}({recv}, {args[0]})"
+        if meth == "retain" and len(node["args"]) == 1 and is_vec and node["args"][0].get("kind") == "closure":
+            vec_inner = parse_vec_type(recv_ty) or ""
+            vec_bty = "str" if vec_inner in ("str", "String", "std::string::String", "alloc::string::String") else vec_inner
+            pred_s = _lower_closure_inline(node["args"][0], ["_ret_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return (
+                "{\n"
+                f"    let _keep = Vec.new<{vec_bty}>()\n"
+                f"    let _rn = {recv}.len()\n"
+                "    let _ri = 0u64\n"
+                "    while _ri < _rn {\n"
+                f"        let _ret_el = {recv}[_ri].clone()\n"
+                f"        if {pred_s} {{ _keep.push(move _ret_el) }}\n"
+                "        _ri = _ri + 1u64\n"
+                "    }\n"
+                f"    {recv} = _keep\n"
+                "}"
+            )
         if meth == "contains" and len(args) == 1 and recv_ty in ("&[u8]", "[u8]"):
             return f"_slice_contains_u8({recv}, {args[0]})"
         if meth in ("wrapping_mul", "wrapping_add", "wrapping_sub") and len(args) == 1 and node["ty"] in _INT_TYPES:
@@ -2466,6 +2496,20 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
     for uty in ("u8", "u16", "u32", "u64"):
         if f"_sat_sub_{uty}(" in blood_code:
             blood_code = f"priv fn _sat_sub_{uty}(a: {uty}, b: {uty}) -> {uty} {{ if a > b {{ a - b }} else {{ 0{uty} }} }}\n\n" + blood_code
+    for sty, lo_lit, hi_lit in (
+        ("i8", "(-128i8)", "127i8"),
+        ("i16", "(-32768i16)", "32767i16"),
+        ("i32", "(-2147483648i32)", "2147483647i32"),
+        ("i64", "(-9223372036854775807i64 - 1i64)", "9223372036854775807i64"),
+    ):
+        if f"_sat_sub_{sty}(" in blood_code:
+            blood_code = (
+                f"priv fn _sat_sub_{sty}(a: {sty}, b: {sty}) -> {sty} {{\n"
+                f"    if b > 0{sty} && a < ({lo_lit} + b) {{ {lo_lit} }}\n"
+                f"    else if b < 0{sty} && a > ({hi_lit} + b) {{ {hi_lit} }}\n"
+                "    else { a - b }\n"
+                "}\n\n"
+            ) + blood_code
     return {
         "blood_code": blood_code,
         "structs": sorted(known_structs),
