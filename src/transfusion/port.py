@@ -183,7 +183,7 @@ def _blood_literal(value: Any, kind: str) -> str:
         cargs = ", ".join(_blood_literal(a, t) for a, t in zip(value.get("args", []), value.get("arg_types", [])))
         return f"{value['struct']}.{value['__ctor__']}({cargs})"
     if isinstance(value, dict) and "__struct__" in value:
-        fields = ", ".join(f"{k}: {_blood_literal(v, t)}" for k, (v, t) in value["fields"].items())
+        fields = ", ".join(f"{'r#' + k if k == 'region' else k}: {_blood_literal(v, t)}" for k, (v, t) in value["fields"].items())
         return f"{value['__struct__']} {{ {fields} }}"
     if isinstance(value, dict) and "__tuple__" in value:
         elems = ", ".join(_blood_literal(v, t) for v, t in value["__tuple__"])
@@ -1302,20 +1302,25 @@ def _verify_blood_package(
             if isinstance(expected, dict) and "__vec__" in expected:
                 rv = _next_tmp("vec")
                 items = expected["__vec__"]
+                is_slice_ret = parse_slice_type(ty) is not None
                 out = [
                     f"{indent}let {rv} = {expr}",
                     f"{indent}assert {rv}.len() == {len(items)}u64",
                 ]
                 for i, x in enumerate(items):
-                    ev = _next_tmp("ve")
-                    sub = _emit_blood_bool(ev, x, expected["ty"])
-                    out.append(f"{indent}assert match {rv}.get_cloned({i}u64) {{ .Some({ev}) => {sub}, .None => false, }}")
+                    if is_slice_ret:
+                        out.append(f"{indent}assert {_emit_blood_bool(f'{rv}[{i}u64]', x, expected['ty'])}")
+                    else:
+                        ev = _next_tmp("ve")
+                        sub = _emit_blood_bool(ev, x, expected["ty"])
+                        out.append(f"{indent}assert match {rv}.get_cloned({i}u64) {{ .Some({ev}) => {sub}, .None => false, }}")
                 return out
             if isinstance(expected, dict) and "__struct__" in expected:
                 rv = _next_tmp("st")
                 out = [f"{indent}let {rv} = {expr}"]
                 for fname, (fval, fty) in expected["fields"].items():
-                    out.extend(_emit_blood_asserts(f"{rv}.{fname}", fval, fty, indent))
+                    bf = f"r#{fname}" if fname == "region" else fname
+                    out.extend(_emit_blood_asserts(f"{rv}.{bf}", fval, fty, indent))
                 return out
             if isinstance(expected, dict) and "__enum__" in expected:
                 rv = _next_tmp("en")
@@ -1373,15 +1378,19 @@ def _verify_blood_package(
                 return "(" + " && ".join(checks) + ")"
             if isinstance(expected, dict) and "__vec__" in expected:
                 items = expected["__vec__"]
+                is_slice_ret = parse_slice_type(ty) is not None
                 checks = [f"({expr}.len() == {len(items)}u64)"]
                 for i, x in enumerate(items):
-                    ev = _next_tmp("ve")
-                    sub = _emit_blood_bool(ev, x, expected["ty"])
-                    checks.append(f"(match {expr}.get_cloned({i}u64) {{ .Some({ev}) => {sub}, .None => false, }})")
+                    if is_slice_ret:
+                        checks.append(_emit_blood_bool(f"{expr}[{i}u64]", x, expected["ty"]))
+                    else:
+                        ev = _next_tmp("ve")
+                        sub = _emit_blood_bool(ev, x, expected["ty"])
+                        checks.append(f"(match {expr}.get_cloned({i}u64) {{ .Some({ev}) => {sub}, .None => false, }})")
                 return "(" + " && ".join(checks) + ")"
             if isinstance(expected, dict) and "__struct__" in expected:
                 checks = [
-                    _emit_blood_bool(f"{expr}.{fname}", fval, fty)
+                    _emit_blood_bool(f"{expr}.{'r#' + fname if fname == 'region' else fname}", fval, fty)
                     for fname, (fval, fty) in expected["fields"].items()
                 ]
                 return "(" + " && ".join(checks) + ")" if checks else "true"
@@ -1435,8 +1444,11 @@ def _verify_blood_package(
                 assertions.extend(pre_stmts)
                 if mut_ref_params and any(mut_ref_params):
                     arg_vars = [_next_tmp("ma") for _ in call_lits]
-                    for av, alit in zip(arg_vars, call_lits):
-                        assertions.append(f"    let {av} = {alit}")
+                    for av, alit, pty in zip(arg_vars, call_lits, param_types):
+                        if alit == ".None" or alit.startswith(".Some(") or alit.startswith(".Ok(") or alit.startswith(".Err("):
+                            assertions.append(f"    let {av}: {_blood_ty_name(pty)} = {alit}")
+                        else:
+                            assertions.append(f"    let {av} = {alit}")
                     call_args = [
                         (f"mut {av}" if i < len(mut_ref_params) and mut_ref_params[i] else (f"move {av}" if moved_params and i < len(moved_params) and moved_params[i] else av))
                         for i, av in enumerate(arg_vars)

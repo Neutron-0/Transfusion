@@ -287,6 +287,13 @@ def _parse_generic_app(ty: str) -> tuple[str, list[str]] | None:
     return base, args
 
 
+_BLOOD_RESERVED_IDENTS = frozenset({"region"})
+
+
+def _blood_ident(name: str) -> str:
+    return f"r#{name}" if name in _BLOOD_RESERVED_IDENTS else name
+
+
 def _format_type_params(type_params: list[dict[str, Any]]) -> str:
     if not type_params:
         return ""
@@ -1275,7 +1282,7 @@ def _lower_expr(
         else:
             path = raw_path
         fs = ", ".join(
-            f"{f['name']}: {_lower_expr(f['expr'], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)}"
+            f"{_blood_ident(f['name'])}: {_lower_expr(f['expr'], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)}"
             for f in node["fields"]
         )
         return f"{path} {{ {fs} }}"
@@ -1304,7 +1311,7 @@ def _lower_expr(
             vars_ = [f"_tf{i}" if i == idx else "_" for i in range(len(base_tup))]
             pat = f"({vars_[0]},)" if len(vars_) == 1 else f"({', '.join(vars_)})"
             return f"{{\n    let {pat} = {base}\n    _tf{idx}\n}}"
-        fname = f"f{raw_field}" if raw_field.isdigit() else raw_field
+        fname = f"f{raw_field}" if raw_field.isdigit() else _blood_ident(raw_field)
         return f"{base}.{fname}"
     if kind == "call":
         callee_node = node["callee"]
@@ -1884,7 +1891,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                     if is_col:
                         has_collection = True
                     vis = "pub " if f.get("public") else ""
-                    fields_src.append(f"    {vis}{f['name']}: {fty}")
+                    fields_src.append(f"    {vis}{_blood_ident(f['name'])}: {fty}")
                 known_structs.add(st["name"])
                 if not is_copy:
                     non_copy_structs.add(st["name"])
