@@ -26,6 +26,37 @@ from transfusion.crate_port import (
 )
 from transfusion.port import DEFAULT_SANDBOX_IMAGE
 
+PINNED_DEX_SHA = "a337167"
+
+
+def _materialize_pinned_git_crate(repo_root: Path, sha: str, cache_dir: Path, subdir: str = "") -> Path:
+    """Export a clean, immutable snapshot of repo_root@sha into cache_dir without touching repo_root."""
+    import io
+    import tarfile
+
+    dest = cache_dir / f"{repo_root.name}-{sha}"
+    target = dest / subdir if subdir else dest
+    marker = dest / ".pinned_sha"
+    if marker.is_file() and marker.read_text(encoding="utf-8").strip() == sha and (target / "Cargo.toml").is_file():
+        return target
+    if dest.exists():
+        import shutil
+        shutil.rmtree(dest)
+    mkdir(dest)
+    proc = subprocess.run(
+        ["git", "-C", str(repo_root), "archive", "--format=tar", sha],
+        capture_output=True,
+        timeout=60,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"git archive {repo_root}@{sha} failed: {proc.stderr.decode('utf-8', errors='replace').strip()}")
+    with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r:") as tf:
+        tf.extractall(dest, filter="data")
+    marker.write_text(sha + "\n", encoding="utf-8")
+    if not (target / "Cargo.toml").is_file():
+        raise RuntimeError(f"Expected {target / 'Cargo.toml'} in pinned snapshot {repo_root}@{sha}")
+    return target
+
 
 def _git_short_sha(crate_root: Path) -> str:
     try:
@@ -137,6 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rustrict", type=Path, default=ROOT.parent.parent / "Rustrict")
     parser.add_argument("--spine", type=Path, default=ROOT.parent.parent / "Spine")
     parser.add_argument("--dex", type=Path, default=ROOT.parent.parent / "Dex" / "src-tauri")
+    parser.add_argument("--dex-sha", type=str, default=PINNED_DEX_SHA, help="pin Dex to this git commit via clean archive snapshot (empty = use working tree)")
     parser.add_argument("--vendor-cache", type=Path, default=default_vendor_cache_dir())
     parser.add_argument("--eval-cache", type=Path, default=default_eval_cache_dir())
     parser.add_argument("--no-cache", action="store_true", help="bypass build/eval cache for a fresh uncached run")
@@ -158,18 +190,28 @@ def main(argv: list[str] | None = None) -> int:
             else (ROOT / ".cache" / "coverage-partial")
         )
 
+    dex_path = args.dex
+    dex_sha_override: str | None = None
+    if args.dex_sha:
+        dex_repo = dex_path.resolve().parent if dex_path.resolve().name == "src-tauri" else dex_path.resolve()
+        dex_subdir = "src-tauri" if dex_path.resolve().name == "src-tauri" else ""
+        if (dex_repo / ".git").exists():
+            pinned_cache = Path.home() / ".cache" / "transfusion" / "pinned-crates"
+            dex_path = _materialize_pinned_git_crate(dex_repo, args.dex_sha, pinned_cache, subdir=dex_subdir)
+            dex_sha_override = args.dex_sha
+
     crates = [
-        ("Neutron-0/rewind", args.rewind),
-        ("Neutron-0/Rustrict", args.rustrict),
-        ("Spine", args.spine),
-        ("Dex (src-tauri)", args.dex),
+        ("Neutron-0/rewind", args.rewind, None),
+        ("Neutron-0/Rustrict", args.rustrict, None),
+        ("Spine", args.spine, None),
+        ("Dex (src-tauri)", dex_path, dex_sha_override),
     ]
 
     crate_meta: list[tuple[str, str, list[tuple[str, Path]]]] = []
     tasks: list[tuple[int, int, str, str, Path]] = []
-    for ci, (label, path) in enumerate(crates):
+    for ci, (label, path, sha_override) in enumerate(crates):
         croot_resolved = path.resolve()
-        sha = _git_short_sha(croot_resolved)
+        sha = sha_override if sha_override else _git_short_sha(croot_resolved)
         cargo_roots = find_cargo_roots(croot_resolved)
         subs: list[tuple[str, Path]] = []
         for si, croot in enumerate(cargo_roots):
