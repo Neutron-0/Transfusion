@@ -26,6 +26,7 @@ from .port import (
     _verify_blood_package,
     extract_ir_bytes_constants,
     extract_ir_constants,
+    extract_ir_shift_widths,
     extract_ir_str_constants,
     generate_inputs_with_meta,
 )
@@ -1708,6 +1709,7 @@ def evaluate_cargo_root(
                     ir_consts = extract_ir_constants(sub_ir)
                     ir_str_consts = extract_ir_str_constants(sub_ir)
                     ir_bytes_consts = extract_ir_bytes_constants(sub_ir)
+                    ir_shift_widths = extract_ir_shift_widths(sub_ir)
                     inputs, case_meta = generate_inputs_with_meta(
                         sub_entry["params"], ir_structs, ir_enums,
                         MIN_NONFINITE_CASES, 42, -100, 100,
@@ -1715,6 +1717,7 @@ def evaluate_cargo_root(
                         str_constants=ir_str_consts,
                         bytes_constants=ir_bytes_consts,
                         struct_ctors=all_value_ctors,
+                        shift_widths=ir_shift_widths,
                     )
                     fn_oracle_path = tkey if is_method else sub_entry.get("path", tkey)
                     oracle_params = sub_entry.get("orig_params") or sub_entry["params"]

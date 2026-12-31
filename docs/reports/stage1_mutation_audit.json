@@ -1,8 +1,8 @@
 {
-  "verified_captured": 53,
+  "verified_captured": 76,
   "baseline_failed": 0,
-  "total_mutants": 97,
-  "killed": 97,
+  "total_mutants": 136,
+  "killed": 136,
   "compile_err": 0,
   "survived": 0,
   "no_mutant_fns": [],
@@ -42,6 +42,67 @@
       ]
     },
     {
+      "symbol": "ClaudeHookOutcome.block_prompt",
+      "base_ok": true,
+      "cases": 64,
+      "mutants": [
+        {
+          "kind": "flip_bool",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        },
+        {
+          "kind": "perturb_int",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        },
+        {
+          "kind": "perturb_str",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
+      "symbol": "ClaudeHookOutcome.warning",
+      "base_ok": true,
+      "cases": 64,
+      "mutants": [
+        {
+          "kind": "flip_bool",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        },
+        {
+          "kind": "perturb_int",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
+      "symbol": "HookOutcome.warning",
+      "base_ok": true,
+      "cases": 64,
+      "mutants": [
+        {
+          "kind": "flip_bool",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        },
+        {
+          "kind": "perturb_int",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        },
+        {
+          "kind": "perturb_str",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
       "symbol": "AgentKind.as_str",
       "base_ok": true,
       "cases": 2,
@@ -66,7 +127,7 @@
         {
           "kind": "swap_ord",
           "status": "killed",
-          "diag_head": "56a4)\n\n  rerun: blood test rust_oracle_cases_0 --engine native\nrust_oracle_cases_1 (depth 0, Direct) native\n  fail cases"
+          "diag_head": "9664)\n\n  rerun: blood test rust_oracle_cases_0 --engine native\nrust_oracle_cases_1 (depth 0, Direct) native\n  fail cases"
         },
         {
           "kind": "perturb_int",
@@ -76,7 +137,7 @@
         {
           "kind": "swap_arith",
           "status": "killed",
-          "diag_head": "3 main (0x62a31918f768)\n  #4 0x7de80b7471c9\n  #5 0x7de80b74728a\n  #6 _start (0x62a3191566a4)\n\n  rerun: blood test rust_o"
+          "diag_head": "3 main (0x5e3aaf7e89d4)\n  #4 0x72d411bcd1c9\n  #5 0x72d411bcd28a\n  #6 _start (0x5e3aaf7ad664)\n\n  rerun: blood test rust_o"
         },
         {
           "kind": "const_override",
@@ -326,6 +387,28 @@
       ]
     },
     {
+      "symbol": "NodeStatus.can_transition_to",
+      "base_ok": true,
+      "cases": 49,
+      "mutants": [
+        {
+          "kind": "flip_bool",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        },
+        {
+          "kind": "swap_eq",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        },
+        {
+          "kind": "const_override",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
       "symbol": "NodeStatus.is_write_eligible",
       "base_ok": true,
       "cases": 7,
@@ -385,6 +468,35 @@
           "kind": "const_override",
           "status": "killed",
           "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
+      "symbol": "BoundedVecWriter.new",
+      "base_ok": true,
+      "cases": 64,
+      "mutants": [
+        {
+          "kind": "xor_field",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
+      "symbol": "RepositoryConfig.default",
+      "base_ok": true,
+      "cases": 1,
+      "mutants": [
+        {
+          "kind": "perturb_int",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases (depth 0, Direct) native\n  fail cases=1: blood failure: asser"
+        },
+        {
+          "kind": "perturb_str",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases (depth 0, Direct) native\n  fail cases=1: blood failure: asser"
         }
       ]
     },
@@ -530,6 +642,18 @@
           "kind": "const_override",
           "status": "killed",
           "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
+      "symbol": "ExtractionLimits.default",
+      "base_ok": true,
+      "cases": 1,
+      "mutants": [
+        {
+          "kind": "perturb_int",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases (depth 0, Direct) native\n  fail cases=1: blood failure: asser"
         }
       ]
     },
@@ -714,6 +838,23 @@
       ]
     },
     {
+      "symbol": "AttributionPolicy.default",
+      "base_ok": true,
+      "cases": 1,
+      "mutants": [
+        {
+          "kind": "flip_bool",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases (depth 0, Direct) native\n  fail cases=1: blood failure: asser"
+        },
+        {
+          "kind": "perturb_str",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases (depth 0, Direct) native\n  fail cases=1: blood failure: asser"
+        }
+      ]
+    },
+    {
       "symbol": "Role.can_read",
       "base_ok": true,
       "cases": 3,
@@ -858,6 +999,221 @@
       "mutants": [
         {
           "kind": "noop_mut",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
+      "symbol": "Adler32.new",
+      "base_ok": true,
+      "cases": 1,
+      "mutants": [
+        {
+          "kind": "wrong_ctor_ret",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases (depth 0, Direct) native\n  fail cases=1: blood failure: asser"
+        }
+      ]
+    },
+    {
+      "symbol": "Adler32.from_checksum",
+      "base_ok": true,
+      "cases": 64,
+      "mutants": [
+        {
+          "kind": "perturb_int",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
+      "symbol": "Adler32.checksum",
+      "base_ok": true,
+      "cases": 64,
+      "mutants": [
+        {
+          "kind": "perturb_int",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        },
+        {
+          "kind": "const_override",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
+      "symbol": "Adler32.default",
+      "base_ok": true,
+      "cases": 1,
+      "mutants": [
+        {
+          "kind": "perturb_int",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases (depth 0, Direct) native\n  fail cases=1: blood failure: asser"
+        }
+      ]
+    },
+    {
+      "symbol": "Adler32.finish",
+      "base_ok": true,
+      "cases": 64,
+      "mutants": [
+        {
+          "kind": "const_override",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
+      "symbol": "FnvHasher.default",
+      "base_ok": true,
+      "cases": 1,
+      "mutants": [
+        {
+          "kind": "perturb_int",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases (depth 0, Direct) native\n  fail cases=1: blood failure: asser"
+        }
+      ]
+    },
+    {
+      "symbol": "FnvHasher.with_key",
+      "base_ok": true,
+      "cases": 64,
+      "mutants": [
+        {
+          "kind": "xor_field",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
+      "symbol": "FnvHasher.finish",
+      "base_ok": true,
+      "cases": 64,
+      "mutants": [
+        {
+          "kind": "const_override",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
+      "symbol": "FnvHasher.write",
+      "base_ok": true,
+      "cases": 64,
+      "mutants": [
+        {
+          "kind": "swap_ord",
+          "status": "killed",
+          "diag_head": "\n  #6 _start (0x59dee27a57a4)\n\n  rerun: blood test rust_oracle_cases_0 --engine native\nrust_oracle_cases_1 (depth 0, Dir"
+        },
+        {
+          "kind": "perturb_int",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        },
+        {
+          "kind": "swap_arith",
+          "status": "killed",
+          "diag_head": "ort (0x5999d22f4986)\n  #3 main (0x5999d22f4d64)\n  #4 0x7ac6561141c9\n  #5 0x7ac65611428a\n  #6 _start (0x5999d22ea7a4)\n\n  "
+        },
+        {
+          "kind": "noop_mut",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
+      "symbol": "port_osa_distance",
+      "base_ok": true,
+      "cases": 64,
+      "mutants": [
+        {
+          "kind": "swap_eq",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        },
+        {
+          "kind": "swap_ord",
+          "status": "killed",
+          "diag_head": " (0x63d5fea98764)\n\n  rerun: blood test rust_oracle_cases_0 --engine native\nrust_oracle_cases_1 (depth 0, Direct) native\n"
+        },
+        {
+          "kind": "perturb_int",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        },
+        {
+          "kind": "swap_arith",
+          "status": "killed",
+          "diag_head": "2a63d86)\n  #3 main (0x623442a64164)\n  #4 0x7d6ec385f1c9\n  #5 0x7d6ec385f28a\n  #6 _start (0x623442a59764)\n\n  rerun: blood"
+        }
+      ]
+    },
+    {
+      "symbol": "RowId.default",
+      "base_ok": true,
+      "cases": 1,
+      "mutants": [
+        {
+          "kind": "perturb_int",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases (depth 0, Direct) native\n  fail cases=1: blood failure: asser"
+        }
+      ]
+    },
+    {
+      "symbol": "Rng.with_seed",
+      "base_ok": true,
+      "cases": 64,
+      "mutants": [
+        {
+          "kind": "xor_field",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
+        }
+      ]
+    },
+    {
+      "symbol": "SeaHasher.default",
+      "base_ok": true,
+      "cases": 1,
+      "mutants": [
+        {
+          "kind": "perturb_int",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases (depth 0, Direct) native\n  fail cases=1: blood failure: asser"
+        }
+      ]
+    },
+    {
+      "symbol": "SeaHasher.new",
+      "base_ok": true,
+      "cases": 1,
+      "mutants": [
+        {
+          "kind": "wrong_ctor_ret",
+          "status": "killed",
+          "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases (depth 0, Direct) native\n  fail cases=1: blood failure: asser"
+        }
+      ]
+    },
+    {
+      "symbol": "SeaHasher.with_seeds",
+      "base_ok": true,
+      "cases": 64,
+      "mutants": [
+        {
+          "kind": "perturb_int",
           "status": "killed",
           "diag_head": "ok: check\n\nquery-v2 test scope=workspace\nrust_oracle_cases_0 (depth 0, Direct) native\n  fail cases=1: blood failure: ass"
         }

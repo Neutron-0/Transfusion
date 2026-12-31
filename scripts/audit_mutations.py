@@ -112,20 +112,32 @@ def generate_mutants(code: str, symbol: str, params: list[str], result_ty: str, 
         repl = "!=" if em.group(1) == "==" else "=="
         mutants.append(("swap_eq", _wrap(body[:em.start()] + repl + body[em.end():])))
 
-    # 3. Swap first < / <= / > / >= (avoid -> and =>)
-    om = re.search(r"(?<![-<=!>])(<=|>=|<|>)(?![=>])", body)
-    if om:
+    # Strip dead constant-shift guard lines (`if _sh < 0i32 || _sh >= 32i32 ...`) when searching for relational/literal mutants
+    def _is_in_dead_shift_guard(pos: int) -> bool:
+        line_start = body.rfind("\n", 0, pos) + 1
+        line_end = body.find("\n", pos)
+        if line_end == -1:
+            line_end = len(body)
+        return "if _sh < 0" in body[line_start:line_end]
+
+    # 3. Swap first < / <= / > / >= (avoid ->, =>, and constant _sh guard)
+    for om in re.finditer(r"(?<![-<=!>])(<=|>=|<|>)(?![=>])", body):
+        if _is_in_dead_shift_guard(om.start()):
+            continue
         swap_map = {"<": "<=", "<=": "<", ">": ">=", ">=": ">"}
         repl = swap_map[om.group(1)]
         mutants.append(("swap_ord", _wrap(body[:om.start()] + repl + body[om.end():])))
+        break
 
-    # 4. Perturb first integer literal
-    im = re.search(r"\b(\d+)(i8|i16|i32|i64|u8|u16|u32|u64)\b", body)
-    if im:
+    # 4. Perturb first integer literal (avoid constant _sh guard bound)
+    for im in re.finditer(r"\b(\d+)(i8|i16|i32|i64|u8|u16|u32|u64)\b", body):
+        if _is_in_dead_shift_guard(im.start()):
+            continue
         n = int(im.group(1))
         suf = im.group(2)
         new_n = 1 if n == 0 else n - 1
         mutants.append(("perturb_int", _wrap(body[:im.start()] + f"{new_n}{suf}" + body[im.end():])))
+        break
 
     # 5. Swap first string literal
     sm = re.search(r'"([^"\\]*)"', body)
@@ -230,6 +242,33 @@ def generate_mutants(code: str, symbol: str, params: list[str], result_ty: str, 
         # Mutate identity scalar expr
         if not mutants and "{" not in body and result_ty in ("u64", "i64", "u32", "i32", "u16", "i16", "u8", "i8"):
             mutants.append(("inc_ret", _wrap(f" ({body.strip()}) + 1{result_ty} ")))
+        # Mutate 1-line delegating constructor wrapper (e.g., `Adler32.default()`, `SeaHasher.default()`)
+        if not mutants and cases and isinstance(cases[0].expected, dict) and "__struct__" in cases[0].expected:
+            sname = cases[0].expected["__struct__"]
+            fdict = cases[0].expected["fields"]
+            if fdict:
+                first_k = next(iter(fdict))
+                fval, fty = fdict[first_k]
+                lit_parts = []
+                for k, (v, t) in fdict.items():
+                    if k == first_k and t in ("u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"):
+                        alt_v = 1 if int(v) == 0 else 0
+                        lit_parts.append(f"{k}: {alt_v}{t}")
+                    elif k == first_k and isinstance(v, dict) and "__tuple__" in v:
+                        te = []
+                        for ti, (tv, tt) in enumerate(v["__tuple__"]):
+                            if ti == 0 and tt in ("u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"):
+                                te.append(f"{1 if int(tv) == 0 else 0}{tt}")
+                            else:
+                                te.append(f"{int(tv)}{tt}")
+                        lit_parts.append(f"{k}: ({', '.join(te)})")
+                    elif t in ("u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"):
+                        lit_parts.append(f"{k}: {int(v)}{t}")
+                    elif isinstance(v, dict) and "__tuple__" in v:
+                        te = [f"{int(tv)}{tt}" for tv, tt in v["__tuple__"]]
+                        lit_parts.append(f"{k}: ({', '.join(te)})")
+                if len(lit_parts) == len(fdict):
+                    mutants.append(("wrong_ctor_ret", _wrap(f" {sname} {{ {', '.join(lit_parts)} }} ")))
 
     # Deduplicate while preserving order
     seen: set[str] = set()
@@ -261,6 +300,7 @@ def main() -> int:
                 "params": param_types,
                 "result": result_type,
                 "mut_ref_params": kwargs.get("mut_ref_params"),
+                "moved_params": kwargs.get("moved_params"),
                 "cases": cases,
                 "blood_code": blood_file.read_text(encoding="utf-8") if blood_file.is_file() else "",
             })
@@ -269,10 +309,15 @@ def main() -> int:
     targets = [
         ("Neutron-0/rewind", ROOT.parent / "rewind"),
         ("Spine/git-alternative", ROOT.parent.parent / "Spine" / "git-alternative"),
+        ("adler2 2.0.1", Path.home() / ".cache" / "transfusion" / "second-test-set" / "adler2-2.0.1"),
+        ("fnv 1.0.7", Path.home() / ".cache" / "transfusion" / "second-test-set" / "fnv-1.0.7"),
+        ("strsim 0.11.1", Path.home() / ".cache" / "transfusion" / "second-test-set" / "strsim-0.11.1"),
+        ("fastrand 2.3.0", Path.home() / ".cache" / "transfusion" / "held-out-set" / "fastrand-2.3.0"),
+        ("seahash 4.1.0", Path.home() / ".cache" / "transfusion" / "held-out-set-r27" / "seahash-4.1.0"),
     ]
     eval_cache = cp.default_eval_cache_dir()
     vendor_cache = cp.default_vendor_cache_dir()
-    snap_path = ROOT / ".cache" / "stage1_verified_snapshot.json"
+    snap_path = ROOT / ".cache" / "stage1_verified_all_snapshot.json"
 
     freshly_captured = not (snap_path.is_file() and "--recapture" not in sys.argv)
     if not freshly_captured:
@@ -282,10 +327,13 @@ def main() -> int:
             item["cases"] = [PortCase(args=c["args"], expected=c["expected"]) for c in item["cases"]]
             captured.append(item)
     else:
-        print("Step 1: Capturing verified functions and oracle cases...", flush=True)
+        print("Step 1: Capturing verified functions and oracle cases across ALL sets...", flush=True)
         with patch.object(cp, "_read_json_cache", side_effect=patched_read), \
              patch.object(cp, "_verify_blood_package", side_effect=patched_verify):
             for label, cpath in targets:
+                if not cpath.is_dir():
+                    print(f"  [SKIP missing] {label}: {cpath}", flush=True)
+                    continue
                 for croot in cp.find_cargo_roots(cpath.resolve()):
                     sub = label if croot == cpath.resolve() else f"{label}/{croot.relative_to(cpath.resolve()).as_posix()}"
                     res = cp.evaluate_cargo_root(
@@ -331,6 +379,7 @@ def main() -> int:
         res_ty = item["result"]
         cases = item["cases"]
         mut_ref = item["mut_ref_params"]
+        moved_params = item.get("moved_params")
 
         with TemporaryDirectory(prefix=f"tf-mut-{idx}-") as tmp:
             tmp_root = Path(tmp)
@@ -343,7 +392,7 @@ def main() -> int:
             else:
                 base_ok, base_diag = orig_verify(
                     base_dir, sym, params, res_ty, cases,
-                    image=DEFAULT_SANDBOX_IMAGE, mut_ref_params=mut_ref,
+                    image=DEFAULT_SANDBOX_IMAGE, mut_ref_params=mut_ref, moved_params=moved_params,
                 )
             muts = generate_mutants(code, sym, params, res_ty, cases)
             fn_mut_results = []
@@ -354,7 +403,7 @@ def main() -> int:
                 atomic(mdir / "port.blood", mcode.encode("utf-8"))
                 mok, mdiag = orig_verify(
                     mdir, sym, params, res_ty, cases,
-                    image=DEFAULT_SANDBOX_IMAGE, mut_ref_params=mut_ref,
+                    image=DEFAULT_SANDBOX_IMAGE, mut_ref_params=mut_ref, moved_params=moved_params,
                 )
                 if mok:
                     status = "survived"

@@ -1062,8 +1062,9 @@ def _lower_expr(
         left = _lower_expr(node["left"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         right = _lower_expr(node["right"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         if op in ("<<", ">>") and node["ty"] in _INT_TYPES:
-            lty = node["ty"]
-            rty = node["right"].get("ty", lty)
+            lty = "u64" if node["ty"] == "usize" else ("i64" if node["ty"] == "isize" else node["ty"])
+            raw_rty = node["right"].get("ty", lty)
+            rty = "u64" if raw_rty == "usize" else ("i64" if raw_rty == "isize" else raw_rty)
             if rty != lty and rty in _INT_TYPES:
                 bits = int(lty[1:])
                 cond = f"_sh < 0{rty} || _sh >= {bits}{rty}" if rty.startswith("i") else f"_sh >= {bits}{rty}"
@@ -1467,7 +1468,11 @@ def _lower_expr(
         if tgt not in _INT_TYPES:
             raise Problem(f"unsupported cast target {tgt}")
         inner = _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        return f"({inner}).to_{tgt}()"
+        src_norm = "u64" if src_ty == "usize" else ("i64" if src_ty == "isize" else src_ty)
+        tgt_norm = "u64" if tgt == "usize" else ("i64" if tgt == "isize" else tgt)
+        if src_norm in _INT_TYPES and src_norm == tgt_norm:
+            return inner
+        return f"({inner}).to_{tgt_norm}()"
     if kind == "addr_of":
         if node.get("mut"):
             raise Problem("unsupported &mut borrow expression")
@@ -1764,8 +1769,10 @@ def _lower_expr(
         lhs = _lower_expr(node["lhs"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         rhs = _lower_expr(node["rhs"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         if op in ("<<", ">>"):
-            lty = node["lhs"].get("ty", "")
-            rty = node["rhs"].get("ty", lty)
+            raw_lty = node["lhs"].get("ty", "")
+            raw_rty = node["rhs"].get("ty", raw_lty)
+            lty = "u64" if raw_lty == "usize" else ("i64" if raw_lty == "isize" else raw_lty)
+            rty = "u64" if raw_rty == "usize" else ("i64" if raw_rty == "isize" else raw_rty)
             if lty in _INT_TYPES and rty in _INT_TYPES and rty != lty:
                 bits = int(lty[1:])
                 cond = f"_sh < 0{rty} || _sh >= {bits}{rty}" if rty.startswith("i") else f"_sh >= {bits}{rty}"

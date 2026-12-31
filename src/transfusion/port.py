@@ -514,6 +514,36 @@ def extract_ir_constants(ir_or_node: Any) -> list[int]:
     return sorted(found)
 
 
+def extract_ir_shift_widths(ir_or_node: Any) -> list[int]:
+    """Extract constant shift counts from `<<`/`>>` (and `<<=`/`>>=`) nodes in rustc_ir."""
+    found: set[int] = set()
+
+    def _walk(node: Any) -> None:
+        if isinstance(node, list):
+            for x in node:
+                _walk(x)
+            return
+        if not isinstance(node, dict):
+            return
+        if node.get("kind") in ("bin", "assign_op") and node.get("op") in ("<<", ">>", "<<=", ">>="):
+            rhs = node.get("right") if node.get("kind") == "bin" else node.get("rhs")
+            if isinstance(rhs, dict) and rhs.get("kind") == "lit" and rhs.get("ty") in _INT_BOUNDS:
+                raw = rhs.get("value")
+                try:
+                    if not isinstance(raw, bool):
+                        s = int(raw)
+                        if 1 <= s < 64:
+                            found.add(s)
+                except (TypeError, ValueError):
+                    pass
+        for v in node.values():
+            if isinstance(v, (dict, list)):
+                _walk(v)
+
+    _walk(ir_or_node)
+    return sorted(found)
+
+
 def extract_ir_str_constants(ir_or_node: Any) -> list[str]:
     """Extract string literal constants from a rustc_ir dict or AST node."""
     found: list[str] = []
@@ -595,9 +625,11 @@ def generate_inputs_with_meta(
     str_constants: list[str] | None = None,
     bytes_constants: list[list[int]] | None = None,
     struct_ctors: dict[str, list[dict[str, Any]]] | None = None,
+    shift_widths: list[int] | None = None,
 ) -> tuple[list[list[Any]], dict[str, Any]]:
     """Generate deterministic test inputs with domain metadata (exhaustive vs sampled/limited)."""
     consts = sorted(set(constants or []))
+    shift_w = sorted({s for s in (shift_widths or []) if 1 <= s < 64})
     str_consts = list(dict.fromkeys(str_constants or []))
     bytes_consts = [list(b) for b in (bytes_constants or [])]
     ctors_map = struct_ctors or {}
@@ -754,8 +786,14 @@ def generate_inputs_with_meta(
                 eff_lo, eff_lo + 1, eff_hi - 1, eff_hi,
             ]
             near_c = [v for c in consts for v in (c, c - 1, c + 1) if lo <= v <= hi]
+            shift_b: list[int] = []
+            for sw in shift_w:
+                pv = 1 << sw
+                for cand in (pv - 1, pv, pv + 1):
+                    if lo <= cand <= hi:
+                        shift_b.append(cand)
             in_range_base = [v for v in base if eff_lo <= v <= eff_hi]
-            return _dedupe_vals(near_c + in_range_base)
+            return _dedupe_vals(shift_b + near_c + in_range_base)
         if ty == "f64":
             base = [-1.5, -1.0, -0.5, -0.0, 0.0, 0.5, 1.0, 3.25, float(low), float(high)]
             near_c = [float(v) for c in consts for v in (c - 1, c, c + 1)]

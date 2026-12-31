@@ -1,5 +1,17 @@
 # Rust-to-Blood Converter Progress
 
+## Round 28 (Stages 0–1: PR #2 Merge, Extended Fuzzing & All-Set Mutation Audit)
+- **Stage 0 (Merge Gate):** Confirmed Docker `29.10.2` and `tf-sandbox-clean:latest`. Ran `scripts/run_local_ci.py` (`363 tests`, `docker_skips=0`) and coverage across primary (`61/5348`), second (`11/195`), and dev (`1/258`) — 0 lost. Updated remote URL to `Neutron-0/Transfusion`, marked PR #2 ready and merged into `main` (`1deeac0`), branched `round28-correctness-blockers` from `main`, and replaced `docs/ROADMAP.md` with the Round 28 prompt. (Note: GitHub Actions `ubuntu-24.04`/`macos-15` failed on PR #2 due to missing Docker skip guards; `verify-windows` passed.)
+- **Stage 1 (Correctness):**
+  - Extended `scripts/diff_fuzz_rust.py` from 5 to 11 families (`ints`, `loops`, `shifts`, `strings_basic`, `option_match`, `structs`, `enums`, `traits`, `strings_ext`, `collections`, `mut_ref`) with JSON oracle comparison for return values, mutated `&mut` state, and panic/trap kinds.
+  - **Bug 1 found & fixed (fuzzer seeds `3067`, `3089`, `3102`):** identity integer casts (`u64 as u64`, `usize as u64`, `isize as i64`) in `src/transfusion/rust_ir.py` emitted `.to_u64()`/`.to_i64()` which Blood rejects. Normalized `usize`/`isize` in `cast`, `bin` shifts, and `assign_op` shifts and omitted identity casts. Regression test: `test_identity_int_and_usize_casts_lower_cleanly`.
+  - Final 110-seed extended fuzz (`3000..3109`): **109/110 programs verified** (1 compile-time shift overflow `12u8 >> 15u8` rejected by `rustc`), **1,371 value matches, 165 trap/panic matches, 0 mismatches**.
+  - Extended `scripts/audit_mutations.py` to cover **all 76 verified functions** across primary (`61`), second (`11`), dev (`1`), and Round 27 held-out/now-dev (`3`), plus delegating constructor wrappers (`Adler32.new`, `SeaHasher.new`) and dead shift-guard filtering.
+  - **Bug 2 found & fixed (mutation audit):** `crate_port.py` clipped random ints to `[-100, 100]`, so `Adler32.from_checksum` / `Adler32.checksum` never tested bits ≥ 16 and let `16 -> 15` mutants survive. Added `extract_ir_shift_widths` in `src/transfusion/port.py` and wired it into `crate_port.py` to emit `(1<<s)-1, 1<<s, (1<<s)+1` shift boundary probes. Regression test: `test_shift_width_boundaries_generated_beyond_default_range`.
+  - Final mutation audit: **76/76 verified (`base_fail=0`), 136/136 mutants killed, 0 survived, 0 compile errors, 0 unmutated**.
+  - Local CI: `365 tests`, `docker_skips=0`. Coverage check: primary `61/5348`, second `11/195`, dev `1/258` (**0 lost**).
+  - Reports: [stage1_fuzz_report.json](reports/stage1_fuzz_report.json), [stage1_mutation_audit.json](reports/stage1_mutation_audit.json).
+
 ## Round 27 (Crash Fixes, All-Blocker Ranking, Benchmark Profiling & New Held-Out Set)
 - **Crash fix & guards (`01ee4f6`):** Fixed `NameError: name 'known_types' is not defined` in `_collect_moved_locals` (and the same copy-paste bug in `_mentions_any_type_param`, caught by AST scan). Added unexpected-exception guards in `rust_ir.py` and `crate_port.py` so unexpected per-item errors block that item with its reason (`internal_error`) and continue rather than crashing the tool. Regression tests in `tests/test_rust_crash_guards.py` (4/4 pass).
 - **Dex pinned (`25631f3`):** `scripts/crate_coverage.py` now pins `Dex` to clean commit `a337167` (`1443` prod fns, `368` tests) via `git archive` snapshot without modifying `C:\vault\Dex`.
