@@ -509,8 +509,12 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
                         stmts.push(format!("{{\"kind\":\"expr_stmt\",\"expr\":{}}}", expr_json(tcx, typeck, e)));
                     }
                     hir::StmtKind::Item(item_id) => {
-                        // Local `const` items are inlined at their use sites via `const_ref`.
-                        if !matches!(tcx.hir_item(item_id).kind, hir::ItemKind::Const(..)) {
+                        // Local `const` items are inlined at their use sites via `const_ref`,
+                        // and local `use` items are compile-time imports already resolved in HIR.
+                        if !matches!(
+                            tcx.hir_item(item_id).kind,
+                            hir::ItemKind::Const(..) | hir::ItemKind::Use(..)
+                        ) {
                             return "{\"kind\":\"unsupported\",\"reason\":\"unsupported local item statement\"}".to_string();
                         }
                     }

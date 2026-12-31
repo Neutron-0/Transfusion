@@ -59,6 +59,51 @@ class Round27GenericFixTests(unittest.TestCase):
             bp = _run_in_sandbox(bdir, "blood check && blood test")
             self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
 
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
+    def test_local_use_item_allowed_local_static_blocked(self) -> None:
+        with TemporaryDirectory(prefix="tf-r27-use-") as tmp:
+            root = Path(tmp)
+            src = root / "lib.rs"
+            src.write_text(
+                "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\n"
+                "pub enum State { A, B, C }\n"
+                "impl State {\n"
+                "    pub fn can_go(&self, next: State) -> bool {\n"
+                "        use State::*;\n"
+                "        match self {\n"
+                "            A => matches!(next, B),\n"
+                "            B => matches!(next, C),\n"
+                "            C => false,\n"
+                "        }\n"
+                "    }\n"
+                "}\n"
+                "pub fn uses_local_static(i: usize) -> u8 {\n"
+                "    static T: [u8; 3] = [1, 2, 3];\n"
+                "    T[i]\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            ir = extract_rust_ir(src)
+            low = lower_rust_ir_to_blood(ir, allow_enums=True)
+            self.assertIn("State.can_go", low["methods"], low)
+            # Negative: local static item stays honestly blocked.
+            self.assertNotIn("uses_local_static", low["functions"])
+            bdir = root / "b"
+            bdir.mkdir()
+            (bdir / "package.blood").write_text('Package {\n    name: "p"\n    version: "0.1.0"\n}\n', encoding="utf-8")
+            (bdir / "p.blood").write_text(
+                low["blood_code"]
+                + '\ntest "local_use" {\n'
+                + '    assert State.can_go(.A, .B)\n'
+                + '    assert !State.can_go(.A, .C)\n'
+                + '    assert State.can_go(.B, .C)\n'
+                + '    assert !State.can_go(.C, .A)\n'
+                + '}\n',
+                encoding="utf-8",
+            )
+            bp = _run_in_sandbox(bdir, "blood check && blood test")
+            self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

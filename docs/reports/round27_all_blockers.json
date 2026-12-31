@@ -1,5 +1,5 @@
 {
-  "total_blocked_pub_fns_recorded": 856,
+  "total_blocked_pub_fns_recorded": 850,
   "top_single_blocker_unlocks": [
     [
       "ir:async function unsupported",
@@ -32,14 +32,6 @@
     [
       "ir:async method unsupported",
       8
-    ],
-    [
-      "ir:trait-bounded generic method unsupported (impl Trait)",
-      6
-    ],
-    [
-      "ir:unsupported local item statement",
-      6
     ],
     [
       "ir:trait-bounded generic method unsupported (requires ArtifactStore)",
@@ -120,20 +112,28 @@
     [
       "call:serde_json::from_str",
       1
+    ],
+    [
+      "call:std::env::var",
+      1
+    ],
+    [
+      "ir:.. in struct pattern",
+      1
     ]
   ],
   "top_total_blockers": [
     [
       "call:std::fmt::Arguments::<'a>::new",
-      155
+      160
     ],
     [
       "call:core::fmt::rt::Argument::<'_>::new_display",
-      148
+      151
     ],
     [
       "call:std::fmt::format",
-      134
+      135
     ],
     [
       "type:Path",
@@ -145,7 +145,7 @@
     ],
     [
       "method:join",
-      87
+      88
     ],
     [
       "type:anyhow::Error",
@@ -180,16 +180,16 @@
       45
     ],
     [
+      "method:unwrap",
+      42
+    ],
+    [
       "method:trim",
       39
     ],
     [
-      "method:unwrap",
-      39
-    ],
-    [
       "call:std::io::_print",
-      37
+      38
     ],
     [
       "type:ObjectId",
@@ -212,11 +212,11 @@
       32
     ],
     [
-      "cast:[&dyn rusqlite::ToSql]",
+      "cast:dyn rusqlite::ToSql",
       30
     ],
     [
-      "cast:dyn rusqlite::ToSql",
+      "cast:[&dyn rusqlite::ToSql]",
       30
     ],
     [
@@ -225,7 +225,7 @@
     ],
     [
       "method:to_hex",
-      27
+      28
     ],
     [
       "call:std::fs::read_to_string",
@@ -272,15 +272,15 @@
       25
     ],
     [
+      "call:std::fmt::Arguments::<'a>::from_str",
+      24
+    ],
+    [
       "ir:trait-bounded generic function unsupported (requires AsRef)",
       24
     ],
     [
       "call:std::fs::create_dir_all",
-      23
-    ],
-    [
-      "call:std::fmt::Arguments::<'a>::from_str",
       23
     ]
   ],
@@ -349,7 +349,11 @@
       "crate": "rewind::rewind",
       "fn": "snapshot::restore::ensure_writable",
       "blockers": [
-        "ir:unsupported local item statement",
+        "call:std::fs::metadata",
+        "call:std::fs::set_permissions",
+        "call:std::os::unix::fs::PermissionsExt::from_mode",
+        "method:mode",
+        "method:permissions",
         "type:Path"
       ]
     },
@@ -1264,27 +1268,6 @@
     },
     {
       "crate": "rewind::rewind",
-      "fn": "ClaudeHookOutcome.allow",
-      "blockers": [
-        "ir:trait-bounded generic method unsupported (impl Trait)"
-      ]
-    },
-    {
-      "crate": "rewind::rewind",
-      "fn": "ClaudeHookOutcome.block_prompt",
-      "blockers": [
-        "ir:trait-bounded generic method unsupported (impl Trait)"
-      ]
-    },
-    {
-      "crate": "rewind::rewind",
-      "fn": "ClaudeHookOutcome.warning",
-      "blockers": [
-        "ir:trait-bounded generic method unsupported (impl Trait)"
-      ]
-    },
-    {
-      "crate": "rewind::rewind",
       "fn": "ClaudeHookHandler.handle_payload_str",
       "blockers": [
         "call:core::fmt::rt::Argument::<'_>::new_display",
@@ -1424,23 +1407,11 @@
     },
     {
       "crate": "rewind::rewind",
-      "fn": "HookOutcome.allow",
-      "blockers": [
-        "ir:trait-bounded generic method unsupported (impl Trait)"
-      ]
-    },
-    {
-      "crate": "rewind::rewind",
       "fn": "HookOutcome.block_prompt",
       "blockers": [
-        "ir:trait-bounded generic method unsupported (impl Trait)"
-      ]
-    },
-    {
-      "crate": "rewind::rewind",
-      "fn": "HookOutcome.warning",
-      "blockers": [
-        "ir:trait-bounded generic method unsupported (impl Trait)"
+        "call:serde_json::Map::<std::string::String, serde_json::Value>::new",
+        "call:serde_json::to_value",
+        "method:unwrap"
       ]
     },
     {
@@ -3696,7 +3667,22 @@
       "crate": "Spine/git-alternative::spine_cli",
       "fn": "ops_history::cmd_bisect",
       "blockers": [
-        "ir:unsupported local item statement",
+        "call:anyhow::__private::format_err",
+        "call:anyhow::__private::must_use",
+        "call:core::fmt::rt::Argument::<'_>::new_display",
+        "call:spine_history::BisectState::clear",
+        "call:spine_history::BisectState::load_from_dir",
+        "call:spine_history::BisectState::new",
+        "call:spine_history::get_commit",
+        "call:spine_worktree::execute_switch",
+        "call:std::fmt::Arguments::<'a>::from_str",
+        "call:std::fmt::Arguments::<'a>::new",
+        "call:std::fmt::format",
+        "call:std::io::_print",
+        "method:join",
+        "method:save_to_dir",
+        "method:save_to_file",
+        "method:to_hex",
         "type:CompositeObjectStore",
         "type:Index",
         "type:Path",
@@ -4881,13 +4867,6 @@
     },
     {
       "crate": "Spine/git-alternative::spine_cluster",
-      "fn": "NodeStatus.can_transition_to",
-      "blockers": [
-        "ir:unsupported local item statement"
-      ]
-    },
-    {
-      "crate": "Spine/git-alternative::spine_cluster",
       "fn": "PlacementPlan.all_nodes",
       "blockers": [
         "call:alloc::intrinsics::write_box_via_move",
@@ -4980,16 +4959,19 @@
         "call:core::fmt::rt::Argument::<'_>::new_display",
         "call:std::fmt::Arguments::<'a>::new",
         "call:std::fmt::format",
+        "call:std::fs::File::create",
         "call:std::fs::remove_file",
         "call:std::path::Path::new",
         "call:uuid::v4::<impl uuid::Uuid>::new_v4",
-        "ir:unsupported local item statement",
         "method:as_os_str",
+        "method:flush",
         "method:join",
         "method:load",
         "method:parent",
         "method:store",
+        "method:sync_all",
         "method:with_extension",
+        "method:write_all",
         "type:FileBackedCoordinatorStore",
         "type:anyhow::Error",
         "type:std::path::PathBuf",
@@ -5233,7 +5215,10 @@
       "crate": "Spine/git-alternative::spine_core",
       "fn": "ObjectId.to_hex",
       "blockers": [
-        "ir:unsupported local item statement"
+        "call:core::fmt::rt::Argument::<'_>::new_lower_hex",
+        "call:std::fmt::Arguments::<'a>::new",
+        "method:unwrap",
+        "method:write_fmt"
       ]
     },
     {
@@ -5272,7 +5257,12 @@
       "crate": "Spine/git-alternative::spine_diff",
       "fn": "format_diff_stat",
       "blockers": [
-        "ir:unsupported local item statement"
+        "call:core::fmt::rt::Argument::<'_>::from_usize",
+        "call:core::fmt::rt::Argument::<'_>::new_display",
+        "call:std::fmt::Arguments::<'a>::new",
+        "ir:unsupported closure parameter pattern",
+        "method:repeat",
+        "method:write_fmt"
       ]
     },
     {
@@ -5286,7 +5276,10 @@
       "crate": "Spine/git-alternative::spine_diff",
       "fn": "format_unified_diff",
       "blockers": [
-        "ir:unsupported local item statement"
+        "call:core::fmt::rt::Argument::<'_>::new_display",
+        "call:std::fmt::Arguments::<'a>::new",
+        "method:last_mut",
+        "method:write_fmt"
       ]
     },
     {
@@ -6505,7 +6498,10 @@
       "crate": "Spine/git-alternative::spine_migration",
       "fn": "GitOid.to_hex",
       "blockers": [
-        "ir:unsupported local item statement"
+        "call:core::fmt::rt::Argument::<'_>::new_lower_hex",
+        "call:std::fmt::Arguments::<'a>::new",
+        "method:unwrap",
+        "method:write_fmt"
       ]
     },
     {
@@ -8018,13 +8014,16 @@
         "call:core::fmt::rt::Argument::<'_>::new_display",
         "call:std::fmt::Arguments::<'a>::new",
         "call:std::fmt::format",
+        "call:std::fs::File::create",
         "call:std::fs::remove_file",
         "call:uuid::v4::<impl uuid::Uuid>::new_v4",
-        "ir:unsupported local item statement",
+        "method:flush",
         "method:join",
         "method:load",
         "method:store",
+        "method:sync_all",
         "method:with_extension",
+        "method:write_all",
         "type:FileSystemStorageBackend",
         "type:PathBuf",
         "type:anyhow::Error",
@@ -8252,13 +8251,14 @@
       "crate": "Spine/git-alternative::spine_worktree",
       "fn": "metadata_to_stat",
       "blockers": [
-        "ir:unsupported local item statement",
         "method:as_secs",
         "method:duration",
         "method:duration_since",
         "method:file_type",
         "method:is_symlink",
+        "method:mode",
         "method:modified",
+        "method:permissions",
         "method:subsec_nanos",
         "type:Metadata",
         "type:spine_core::FileMode"
