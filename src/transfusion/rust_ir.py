@@ -1047,7 +1047,11 @@ def _lower_expr(
             return builtin
         if not allow_enums:
             raise Problem("unsupported Rust enum constructor")
-        return node["path"].replace("::", ".")
+        p = node["path"].replace("::", ".")
+        parts = p.split(".")
+        if len(parts) >= 2 and parts[-2] in known_enums:
+            return f"{parts[-2]}.{parts[-1]}"
+        return p
     if kind == "path":
         builtin = _builtin_opt_res_ctor(node["path"])
         if builtin is not None:
@@ -1263,8 +1267,13 @@ def _lower_expr(
     if kind == "struct_lit":
         _check_ty(node["ty"], known_types, type_params=type_params)
         raw_path = node["path"].replace("::", ".")
-        short_name = raw_path.split(".")[-1]
-        path = short_name if short_name in known_types else raw_path
+        parts = raw_path.split(".")
+        if len(parts) >= 2 and parts[-2] in known_enums:
+            path = f"{parts[-2]}.{parts[-1]}"
+        elif parts[-1] in known_types:
+            path = parts[-1]
+        else:
+            path = raw_path
         fs = ", ".join(
             f"{f['name']}: {_lower_expr(f['expr'], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)}"
             for f in node["fields"]
@@ -2030,7 +2039,8 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             )
             moved_fn_params[symbol] = moved_flags
             tp_str = _format_type_params(tps)
-            fn_decls.append(f"pub fn {symbol}{tp_str}({sig_params}) -> {ret} {body_src}")
+            ret_sig = "[u8]" if ret == "&[u8]" else ret
+            fn_decls.append(f"pub fn {symbol}{tp_str}({sig_params}) -> {ret_sig} {body_src}")
             entry = {
                 "name": name,
                 "path": fpath,
@@ -2185,7 +2195,8 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             )
             moved_fn_params[full] = moved_flags
             tp_str = _format_type_params(tps)
-            fn_decls.append(f"pub fn {full}{tp_str}({sig_params}) -> {ret} {body_src}")
+            ret_sig = "[u8]" if ret == "&[u8]" else ret
+            fn_decls.append(f"pub fn {full}{tp_str}({sig_params}) -> {ret_sig} {body_src}")
             emitted_methods[full] = {
                 "name": full,
                 "path": m.get("path", full),
@@ -2328,8 +2339,14 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             "    let end = s.len()\n"
             "    let pl = pat.len()\n"
             "    if pl == 0u64 { return s.clone() }\n"
-            "    while end >= pl && s[(end - pl)..end] == pat {\n"
-            "        end = end - pl\n"
+            "    while end >= pl {\n"
+            "        let k = 0u64\n"
+            "        let ok = true\n"
+            "        while k < pl {\n"
+            "            if s.byte(end - pl + k) != pat.byte(k) { ok = false; break }\n"
+            "            k = k + 1u64\n"
+            "        }\n"
+            "        if ok { end = end - pl } else { break }\n"
             "    }\n"
             "    s[0u64..end].clone()\n"
             "}\n\n"
@@ -2341,8 +2358,14 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             "    let n = s.len()\n"
             "    let pl = pat.len()\n"
             "    if pl == 0u64 { return s.clone() }\n"
-            "    while start + pl <= n && s[start..(start + pl)] == pat {\n"
-            "        start = start + pl\n"
+            "    while start + pl <= n {\n"
+            "        let k = 0u64\n"
+            "        let ok = true\n"
+            "        while k < pl {\n"
+            "            if s.byte(start + k) != pat.byte(k) { ok = false; break }\n"
+            "            k = k + 1u64\n"
+            "        }\n"
+            "        if ok { start = start + pl } else { break }\n"
             "    }\n"
             "    s[start..n].clone()\n"
             "}\n\n"

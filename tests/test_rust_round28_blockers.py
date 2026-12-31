@@ -71,6 +71,8 @@ class Round28BlockerFixTests(unittest.TestCase):
                 + '    assert port_rep_str("hé🦀", "", "-") == "-h-é-🦀-"\n'
                 + '    assert port_strip_slashes("///a/b///") == "a/b"\n'
                 + '    assert port_strip_slashes("///") == ""\n'
+                + '    assert port_strip_slashes("🦀") == "🦀"\n'
+                + '    assert port_strip_slashes("/hé/") == "hé"\n'
                 + '    assert port_count_lines("") == 0u64\n'
                 + '    assert port_count_lines("\\n") == 1u64\n'
                 + '    assert port_count_lines("a\\nb\\r\\nc\\n") == 3u64\n'
