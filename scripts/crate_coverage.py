@@ -175,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--partial-dir", type=Path, default=None, help="directory for saving partial per-crate-root results")
     parser.add_argument("--resume", action="store_true", help="reuse valid partial results from --partial-dir")
     parser.add_argument("-j", "--jobs", type=int, default=4, help="parallel workers for independent crates")
-    parser.add_argument("--baseline", type=Path, default=ROOT / "docs" / "reports" / "round11.json")
+    parser.add_argument("--baseline", type=Path, default=ROOT / "docs" / "reports" / "round27_primary.json")
     parser.add_argument("--no-baseline", action="store_true")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)

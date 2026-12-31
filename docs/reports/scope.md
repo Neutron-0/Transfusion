@@ -2,7 +2,7 @@
 
 **Branch:** `rust-converter`  
 **Mode:** Analysis only (no converter features added).  
-**Sources:** `docs/reports/round7.json`, fresh offline `rustc_ir` dumps for `Neutron-0/rewind` (2 IR files) and `Spine/git-alternative` (25 IR files), and source-level inspection of short-circuited generic/lifetime items.
+**Sources:** historical snapshot `round7.json` (in git history), fresh offline `rustc_ir` dumps for `Neutron-0/rewind` (2 IR files) and `Spine/git-alternative` (25 IR files), and source-level inspection of short-circuited generic/lifetime items.
 
 ---
 

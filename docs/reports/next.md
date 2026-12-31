@@ -2,9 +2,10 @@
 
 **Status:** Stage 8 assessment only (no implementation).  
 **Evidence base:**
-- Primary set: [round23_stage4.json](round23_stage4.json) (`57` verified, `26` exhaustive, `0` limited, `0` lost across `5,373` production functions in `rewind`, `Spine`, `Rustrict`, `Dex`).
-- Second set: [round23_stage4_second_set.json](round23_stage4_second_set.json) (`11 / 195` verified: `fnv 4/4`, `adler2 5/16`, `strsim 2/39`, `hex 0/25`, `semver 0/111`).
-- Held-out set (one-shot, unmodified converter): [round25_held_out.json](round25_held_out.json) (`0/200` on 4 crates; `fastrand 2.3.0` hit a pre-existing `NameError` in `_collect_moved_locals`).
+- Primary set: [round27_primary.json](round27_primary.json) (`61` verified, `27` exhaustive, `0` limited, `0` lost across `5,348` production functions in `rewind`, `Spine`, `Rustrict`, `Dex` pinned clean `a337167`).
+- Second set: [round27_second_set.json](round27_second_set.json) (`11 / 195` verified: `fnv 4/4`, `adler2 5/16`, `strsim 2/39`, `hex 0/25`, `semver 0/111`).
+- Development set (former Round 25 held-out): [round27_dev_set.json](round27_dev_set.json) (`1 / 258` verified: `fastrand 2.3.0::Rng.with_seed`, `0` crashes).
+- Held-out set (Round 27 one-shot, unmodified converter): [round27_new_held_out.json](round27_new_held_out.json) (`3 / 506` verified: `seahash 4.1.0` `3/37`, `2` exhaustive, `0` crashes).
 
 ---
 
