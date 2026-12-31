@@ -529,19 +529,24 @@ def _crate_rust_literal(
         sname = value["struct"]
         st = ir_structs.get(sname, {})
         spath = st.get("path") or sname
+        arg_types = value.get("orig_arg_types") or value.get("arg_types", [])
         args = ", ".join(
             _crate_rust_literal(a, t, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)
-            for a, t in zip(value.get("args", []), value.get("arg_types", []))
+            for a, t in zip(value.get("args", []), arg_types)
         )
         return f"{prefix}::{spath}::{value['__ctor__']}({args})"
     if isinstance(value, dict) and "__option__" in value:
         if value["__option__"] == "None":
             return "None"
-        return f"Some({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
+        inner_ty = parse_option_type(kind) or value["ty"]
+        return f"Some({_crate_rust_literal(value['value'], inner_ty, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
     if isinstance(value, dict) and "__result__" in value:
+        res_pair = parse_result_type(kind)
         if value["__result__"] == "Ok":
-            return f"Ok({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
-        return f"Err({_crate_rust_literal(value['value'], value['ty'], crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
+            ok_ty = res_pair[0] if res_pair is not None else value["ty"]
+            return f"Ok({_crate_rust_literal(value['value'], ok_ty, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
+        err_ty = res_pair[1] if res_pair is not None else value["ty"]
+        return f"Err({_crate_rust_literal(value['value'], err_ty, crate_name, ir_structs, ir_enums, public_ctors, root_prefix=prefix)})"
     if isinstance(value, dict) and "__map__" in value:
         entries = value["__map__"]
         if not entries:
@@ -1082,7 +1087,7 @@ def _record_crate_oracle_cases(
                     else:
                         call_args.append(pa)
                 call = f"<{root_prefix}::{ty_path} as {m_trait}>::{meth}({', '.join(call_args)})"
-            elif param_types and row and isinstance(row[0], dict):
+            elif m_info and m_info.get("params") and m_info["params"][0].get("name") == "self" and param_types and row and isinstance(row[0], dict):
                 call = f"({arg_names[0]}).{meth}({', '.join(pass_args[1:])})"
             else:
                 ty_info = ir_structs.get(ty_name) or ir_enums.get(ty_name) or {}

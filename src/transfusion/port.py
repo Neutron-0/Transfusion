@@ -442,7 +442,9 @@ def _run_in_sandbox(sandbox_dir: Path, cmd: str, *, image: str = DEFAULT_SANDBOX
 def _format_rust_call(function_name: str, args_lits: list[str], param_types: list[str], raw_args: list[Any]) -> str:
     if "." in function_name:
         ty_name, meth = function_name.split(".", 1)
-        if param_types and raw_args and isinstance(raw_args[0], dict) and ("__enum__" in raw_args[0] or "__struct__" in raw_args[0] or "__ctor__" in raw_args[0]):
+        a0 = raw_args[0] if raw_args and isinstance(raw_args[0], dict) else None
+        a0_ty = (a0.get("__enum__") or a0.get("__struct__") or a0.get("struct")) if a0 else None
+        if param_types and a0_ty == ty_name:
             return f"({args_lits[0]}).{meth}({', '.join(args_lits[1:])})"
         return f"{ty_name}::{meth}({', '.join(args_lits)})"
     return f"{function_name}({', '.join(args_lits)})"
@@ -461,7 +463,9 @@ def _format_blood_call(
         ]
     if "." in symbol:
         ty_name, meth = symbol.split(".", 1)
-        if raw_args and isinstance(raw_args[0], dict) and ("__enum__" in raw_args[0] or "__struct__" in raw_args[0] or "__ctor__" in raw_args[0]) and not (moved_params and moved_params[0]):
+        a0 = raw_args[0] if raw_args and isinstance(raw_args[0], dict) else None
+        a0_ty = (a0.get("__enum__") or a0.get("__struct__") or a0.get("struct")) if a0 else None
+        if a0_ty == ty_name and not (moved_params and moved_params[0]):
             return f"({args_lits[0]}).{meth}({', '.join(args_lits[1:])})"
         return f"{ty_name}.{meth}({', '.join(args_lits)})"
     return f"{symbol}({', '.join(args_lits)})"
@@ -963,6 +967,7 @@ def generate_inputs_with_meta(
                                 "struct": skey,
                                 "args": [p[idx % len(p)] for p in apools],
                                 "arg_types": list(cparams),
+                                "orig_arg_types": list(ctor.get("orig_params") or cparams),
                             })
                 if out_ctors:
                     return _dedupe_vals(out_ctors)
@@ -1085,6 +1090,7 @@ def generate_inputs_with_meta(
                     "struct": skey,
                     "args": [_random_val(pt, depth + 1) for pt in cparams],
                     "arg_types": list(cparams),
+                    "orig_arg_types": list(ctor.get("orig_params") or cparams),
                 }
             if fields:
                 return {
@@ -1435,9 +1441,13 @@ def _verify_blood_package(
                         (f"mut {av}" if i < len(mut_ref_params) and mut_ref_params[i] else (f"move {av}" if moved_params and i < len(moved_params) and moved_params[i] else av))
                         for i, av in enumerate(arg_vars)
                     ]
-                    if "." in symbol and case.args and isinstance(case.args[0], dict) and ("__enum__" in case.args[0] or "__struct__" in case.args[0] or "__ctor__" in case.args[0]) and not (moved_params and moved_params[0]):
-                        _, meth = symbol.split(".", 1)
-                        call = f"{arg_vars[0]}.{meth}({', '.join(call_args[1:])})"
+                    if "." in symbol and case.args and isinstance(case.args[0], dict) and not (moved_params and moved_params[0]):
+                        ty_name, meth = symbol.split(".", 1)
+                        a0_ty = case.args[0].get("__enum__") or case.args[0].get("__struct__") or case.args[0].get("struct")
+                        if a0_ty == ty_name:
+                            call = f"{arg_vars[0]}.{meth}({', '.join(call_args[1:])})"
+                        else:
+                            call = f"{symbol}({', '.join(call_args)})"
                     else:
                         call = f"{symbol}({', '.join(call_args)})"
                     exp = case.expected
