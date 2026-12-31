@@ -207,7 +207,7 @@ def _blood_literal(value: Any, kind: str) -> str:
         if fv == 0.0 and math.copysign(1.0, fv) < 0:
             return "(-0.0f64)"
         return f"{fv}f64"
-    if kind in ("str", "String"):
+    if kind in ("str", "String", "&str", "std::string::String", "alloc::string::String"):
         return _escape_rust_str(str(value))
     if kind == "&[u8]":
         if len(value) > 64:
@@ -364,9 +364,9 @@ def _rust_literal(value: Any, kind: str) -> str:
         if fv == 0.0 and math.copysign(1.0, fv) < 0:
             return "-0.0_f64"
         return f"{fv}_f64"
-    if kind == "str":
+    if kind in ("str", "&str"):
         return _escape_rust_str(str(value))
-    if kind == "String":
+    if kind in ("String", "std::string::String", "alloc::string::String"):
         return f"String::from({_escape_rust_str(str(value))})"
     if kind == "&[u8]":
         if len(value) > 64:
@@ -1185,7 +1185,7 @@ def record_rust_cases(
                     ival: Any = inner_s == "true"
                 elif opt_inner == "f64":
                     ival = float(inner_s)
-                elif opt_inner in ("str", "String"):
+                elif opt_inner in ("str", "String", "&str", "std::string::String", "alloc::string::String"):
                     ival = _parse_rust_debug_str(inner_s)
                 elif opt_inner == "()":
                     ival = None
@@ -1198,7 +1198,7 @@ def record_rust_cases(
             val = s == "true"
         elif result_type == "f64":
             val = float(s)
-        elif result_type in ("str", "String"):
+        elif result_type in ("str", "String", "&str", "std::string::String", "alloc::string::String"):
             val = _parse_rust_debug_str(s)
         elif result_type == "()":
             val = None

@@ -150,6 +150,15 @@ class Round27GenericFixTests(unittest.TestCase):
             bp = _run_in_sandbox(bdir, "blood check && blood test")
             self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
 
+    def test_string_harness_literals_accept_qualified_paths(self) -> None:
+        from transfusion.port import _blood_literal, _rust_literal
+        for k in ("str", "&str", "String", "std::string::String", "alloc::string::String"):
+            self.assertEqual(_blood_literal("hi", k), '"hi"')
+        for k in ("str", "&str"):
+            self.assertEqual(_rust_literal("hi", k), '"hi"')
+        for k in ("String", "std::string::String", "alloc::string::String"):
+            self.assertEqual(_rust_literal("hi", k), 'String::from("hi")')
+
 
 if __name__ == "__main__":
     unittest.main()
