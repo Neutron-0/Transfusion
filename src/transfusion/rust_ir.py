@@ -1121,15 +1121,22 @@ def _lower_expr(
             and not it.get("args")
             and it.get("recv", {}).get("ty", "") in ("str", "String", "std::string::String", "alloc::string::String", "&str")
         )
+        is_lines_it = (
+            it.get("kind") == "method_call"
+            and it.get("method") == "lines"
+            and not it.get("args")
+            and it.get("recv", {}).get("ty", "") in ("str", "String", "std::string::String", "alloc::string::String", "&str")
+        )
         if it.get("kind") == "method_call" and it.get("method") == "iter" and not it.get("args"):
             it = it["recv"]
         body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         bind_idx = f"let {idx_var} = _idx\n        " if is_enum_tuple and idx_var != "_" else ""
-        if is_chars_it:
+        if is_chars_it or is_lines_it:
+            helper_fn = "_str_chars" if is_chars_it else "_str_lines"
             recv_s = _lower_expr(it["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             return (
                 "{\n"
-                f"    let _col = _str_chars({recv_s})\n"
+                f"    let _col = {helper_fn}({recv_s})\n"
                 "    let _len = _col.len()\n"
                 "    let _idx = 0u64\n"
                 "    while _idx < _len {\n"
@@ -1576,6 +1583,30 @@ def _lower_expr(
                 return f"_str_is_ascii({recv})"
             if meth == "eq_ignore_ascii_case" and len(args) == 1 and arg0_is_str:
                 return f"_str_eq_ignore_ascii_case({recv}, {args[0]})"
+            if meth == "lines" and not args:
+                return f"_str_lines({recv})"
+            if meth in ("replace", "trim_end_matches", "trim_start_matches"):
+                raw0 = node["args"][0] if node["args"] else None
+                pat_s: str | None = None
+                if raw0 is not None:
+                    if arg0_is_str:
+                        pat_s = args[0]
+                    elif raw0.get("ty") == "char" and raw0.get("kind") == "lit":
+                        ch = chr(int(raw0["value"]))
+                        pat_s = (
+                            f'"\\u{{{ord(ch):04x}}}"'
+                            if ord(ch) < 0x20 and ch not in ("\n", "\r", "\t")
+                            else json.dumps(ch, ensure_ascii=False)
+                        )
+                if pat_s is not None:
+                    if meth == "replace" and len(args) == 2:
+                        arg1_ty = node["args"][1].get("ty", "")
+                        if arg1_ty in ("str", "String", "std::string::String", "alloc::string::String", "&str"):
+                            return f"_str_replace({recv}, {pat_s}, {args[1]})"
+                    elif meth == "trim_end_matches" and len(args) == 1:
+                        return f"_str_trim_end_matches({recv}, {pat_s})"
+                    elif meth == "trim_start_matches" and len(args) == 1:
+                        return f"_str_trim_start_matches({recv}, {pat_s})"
         if recv_ty == "char" and not args:
             if meth == "is_whitespace":
                 return f"_char_is_whitespace({recv})"
@@ -2223,6 +2254,73 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             "}\n\n"
         )
         blood_code = helper + blood_code
+    if "_str_lines(" in blood_code:
+        blood_code = (
+            "priv fn _str_lines(s: str) -> Vec<str> {\n"
+            "    let out = Vec.new<str>()\n"
+            "    let n = s.len()\n"
+            "    let i = 0u64\n"
+            "    let start = 0u64\n"
+            "    while i < n {\n"
+            "        if s.byte(i) == 10u8 {\n"
+            "            let end = if i > start && s.byte(i - 1u64) == 13u8 { i - 1u64 } else { i }\n"
+            "            out.push(move s[start..end].clone())\n"
+            "            start = i + 1u64\n"
+            "        }\n"
+            "        i = i + 1u64\n"
+            "    }\n"
+            "    if start < n {\n"
+            "        out.push(move s[start..n].clone())\n"
+            "    }\n"
+            "    out\n"
+            "}\n\n"
+        ) + blood_code
+    if "_str_replace(" in blood_code:
+        blood_code = (
+            "priv fn _str_replace(s: str, a: str, b: str) -> str {\n"
+            '    if a == "" {\n'
+            '        let out = ""\n'
+            "        out.push(b)\n"
+            "        let i = 0u64\n"
+            "        let n = s.len()\n"
+            "        while i < n {\n"
+            "            let c = s.byte(i)\n"
+            "            let step = if c < 128u8 { 1u64 } else if c < 224u8 { 2u64 } else if c < 240u8 { 3u64 } else { 4u64 }\n"
+            "            out.push(s[i..(i + step)])\n"
+            "            out.push(b)\n"
+            "            i = i + step\n"
+            "        }\n"
+            "        out\n"
+            "    } else {\n"
+            "        s.replace(a, b)\n"
+            "    }\n"
+            "}\n\n"
+        ) + blood_code
+    if "_str_trim_end_matches(" in blood_code:
+        blood_code = (
+            "priv fn _str_trim_end_matches(s: str, pat: str) -> str {\n"
+            "    let end = s.len()\n"
+            "    let pl = pat.len()\n"
+            "    if pl == 0u64 { return s.clone() }\n"
+            "    while end >= pl && s[(end - pl)..end] == pat {\n"
+            "        end = end - pl\n"
+            "    }\n"
+            "    s[0u64..end].clone()\n"
+            "}\n\n"
+        ) + blood_code
+    if "_str_trim_start_matches(" in blood_code:
+        blood_code = (
+            "priv fn _str_trim_start_matches(s: str, pat: str) -> str {\n"
+            "    let start = 0u64\n"
+            "    let n = s.len()\n"
+            "    let pl = pat.len()\n"
+            "    if pl == 0u64 { return s.clone() }\n"
+            "    while start + pl <= n && s[start..(start + pl)] == pat {\n"
+            "        start = start + pl\n"
+            "    }\n"
+            "    s[start..n].clone()\n"
+            "}\n\n"
+        ) + blood_code
     if "_str_trim(" in blood_code:
         helper = (
             "priv fn _str_trim(s: str) -> str {\n"
