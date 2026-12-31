@@ -81,7 +81,7 @@ Useful extras: `transfusion go -- python3 workload.py` (profile & rank), `transf
 
 Totals are generated from JSON reports by `scripts/update_readme_from_reports.py`. Every discovered function is verified against the original crate in `--network=none` Docker (in-crate `#[cfg(test)]` oracle with constructor recipes for private-field types):
 
-**Primary set** ([docs/reports/round28_primary.json](docs/reports/round28_primary.json)): **95 verified**, **31 exhaustive**, **0 tested-limited**, **0 lost**.
+**Primary set** ([docs/reports/round29_primary.json](docs/reports/round29_primary.json)): **95 verified**, **31 exhaustive**, **0 tested-limited**, **0 lost**.
 
 | Crate | Pinned SHA | Verified / Total | Exhaustive | Limited |
 | --- | --- | ---: | ---: | ---: |
@@ -90,7 +90,7 @@ Totals are generated from JSON reports by `scripts/update_readme_from_reports.py
 | `Spine` | `9e1672a` | `76 / 2301` | `24` | `0` |
 | `Dex (src-tauri)` | `a337167` | `0 / 1443` | `0` | `0` |
 
-**Second set** ([docs/reports/round28_second_set.json](docs/reports/round28_second_set.json)): **11 / 195 verified**, **4 exhaustive**, **0 tested-limited**.
+**Second set** ([docs/reports/round29_second_set.json](docs/reports/round29_second_set.json)): **11 / 195 verified**, **4 exhaustive**, **0 tested-limited**.
 
 | Crate | Verified / Total | Exhaustive | Limited |
 | --- | ---: | ---: | ---: |
@@ -100,7 +100,7 @@ Totals are generated from JSON reports by `scripts/update_readme_from_reports.py
 | `hex 0.4.3` | `0 / 25` | `0` | `0` |
 | `semver 1.0.28` | `0 / 111` | `0` | `0` |
 
-**Development set (former Round 25 held-out)** ([docs/reports/round28_dev_set.json](docs/reports/round28_dev_set.json)): **2 / 258 verified**, **0 exhaustive**, **0 tested-limited**, **0 crashes**.
+**Development set (former Round 25 held-out)** ([docs/reports/round29_dev_set.json](docs/reports/round29_dev_set.json)): **2 / 258 verified**, **0 exhaustive**, **0 tested-limited**, **0 crashes**.
 
 | Crate | SHA-256 prefix | Verified / Total | Exhaustive | Limited |
 | --- | --- | ---: | ---: | ---: |

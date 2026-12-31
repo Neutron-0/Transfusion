@@ -15,9 +15,9 @@ def _load(name: str) -> dict | list:
 
 
 def main() -> int:
-    primary = _load("round28_primary.json")
-    second = _load("round28_second_set.json")
-    dev_set = _load("round28_dev_set.json")
+    primary = _load("round29_primary.json")
+    second = _load("round29_second_set.json")
+    dev_set = _load("round29_dev_set.json")
     r27_dev = _load("round27_new_held_out.json")
     held = _load("round28_held_out.json")
     benches = _load("benchmarks_rust_vs_blood.json")
@@ -77,19 +77,19 @@ def main() -> int:
 
 Totals are generated from JSON reports by `scripts/update_readme_from_reports.py`. Every discovered function is verified against the original crate in `--network=none` Docker (in-crate `#[cfg(test)]` oracle with constructor recipes for private-field types):
 
-**Primary set** ([docs/reports/round28_primary.json](docs/reports/round28_primary.json)): **{p_verified} verified**, **{p_exhaustive} exhaustive**, **{p_limited} tested-limited**, **0 lost**.
+**Primary set** ([docs/reports/round29_primary.json](docs/reports/round29_primary.json)): **{p_verified} verified**, **{p_exhaustive} exhaustive**, **{p_limited} tested-limited**, **0 lost**.
 
 | Crate | Pinned SHA | Verified / Total | Exhaustive | Limited |
 | --- | --- | ---: | ---: | ---: |
 {p_rows}
 
-**Second set** ([docs/reports/round28_second_set.json](docs/reports/round28_second_set.json)): **{s_verified} / {s_total} verified**, **{s_exhaustive} exhaustive**, **{s_limited} tested-limited**.
+**Second set** ([docs/reports/round29_second_set.json](docs/reports/round29_second_set.json)): **{s_verified} / {s_total} verified**, **{s_exhaustive} exhaustive**, **{s_limited} tested-limited**.
 
 | Crate | Verified / Total | Exhaustive | Limited |
 | --- | ---: | ---: | ---: |
 {s_rows}
 
-**Development set (former Round 25 held-out)** ([docs/reports/round28_dev_set.json](docs/reports/round28_dev_set.json)): **{d_verified} / {d_total} verified**, **{d_exhaustive} exhaustive**, **{d_limited} tested-limited**, **0 crashes**.
+**Development set (former Round 25 held-out)** ([docs/reports/round29_dev_set.json](docs/reports/round29_dev_set.json)): **{d_verified} / {d_total} verified**, **{d_exhaustive} exhaustive**, **{d_limited} tested-limited**, **0 crashes**.
 
 | Crate | SHA-256 prefix | Verified / Total | Exhaustive | Limited |
 | --- | --- | ---: | ---: | ---: |

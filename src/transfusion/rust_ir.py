@@ -1006,6 +1006,240 @@ def _default_value_expr(
     raise Problem(f"unsupported Default::default() for {ty}")
 
 
+_STR_LIKE_TYPES = ("str", "String", "std::string::String", "alloc::string::String", "&str")
+_PARSE_INT_ERR_TYPES = ("std::num::ParseIntError", "core::num::ParseIntError", "ParseIntError")
+_PARSE_INT_BOUNDS: dict[str, tuple[bool, int, int, str]] = {
+    # blood_ty: (signed, max_pos, max_neg, min_lit)
+    "i8": (True, 127, 128, "(-128i8)"),
+    "i16": (True, 32767, 32768, "(-32768i16)"),
+    "i32": (True, 2147483647, 2147483648, "(-2147483648i32)"),
+    "i64": (True, 9223372036854775807, 9223372036854775808, "(-9223372036854775807i64 - 1i64)"),
+    "u8": (False, 255, 0, "0u8"),
+    "u16": (False, 65535, 0, "0u16"),
+    "u32": (False, 4294967295, 0, "0u32"),
+    "u64": (False, 18446744073709551615, 0, "0u64"),
+}
+
+
+def _unwrap_empty_blocks(node: dict[str, Any]) -> dict[str, Any]:
+    cur = node
+    while cur.get("kind") == "block" and not cur.get("stmts") and cur.get("tail") is not None:
+        cur = cur["tail"]
+    return cur
+
+
+def _parse_int_target(res_ty: str) -> str | None:
+    rt = parse_result_type(res_ty)
+    if not rt:
+        return None
+    ok_ty, err_ty = rt
+    if err_ty.strip() not in _PARSE_INT_ERR_TYPES:
+        return None
+    norm = _norm_int_ty(ok_ty.strip())
+    if norm in _PARSE_INT_BOUNDS:
+        return norm
+    return None
+
+
+def _norm_int_ty(ty: str) -> str:
+    if ty == "isize":
+        return "i64"
+    if ty == "usize":
+        return "u64"
+    return ty
+
+
+def _decode_fmt_template(bs: list[int]) -> list[tuple[str, Any]] | None:
+    """Strictly decode rustc Arguments::new bytecode template.
+
+    Allows only:
+    - 1 <= b < 0x80: literal UTF-8 piece of length b
+    - 0xC0: next positional default {} (Display) argument
+    - trailing 0x00 terminator
+    Returns None for any format flag, width, precision, positional reorder, or long chunk.
+    """
+    if not isinstance(bs, list) or not bs or bs[-1] != 0:
+        return None
+    pieces: list[tuple[str, Any]] = []
+    i = 0
+    arg_idx = 0
+    n = len(bs)
+    while i < n:
+        b = bs[i]
+        if not isinstance(b, int) or b < 0 or b > 255:
+            return None
+        if b == 0:
+            if i != n - 1:
+                return None
+            break
+        if 1 <= b < 0x80:
+            end = i + 1 + b
+            if end >= n:
+                return None
+            try:
+                text = bytes(bs[i + 1 : end]).decode("utf-8")
+            except UnicodeDecodeError:
+                return None
+            pieces.append(("lit", text))
+            i = end
+        elif b == 0xC0:
+            pieces.append(("arg", arg_idx))
+            arg_idx += 1
+            i += 1
+        else:
+            return None
+    return pieces
+
+
+def _lower_fmt_format(
+    arg_node: dict[str, Any],
+    known_types: set[str],
+    known_enums: dict[str, list[str]],
+    fn_map: dict[str, str],
+    allow_enums: bool,
+    type_params: set[str] | None,
+    moved_fn_params: dict[str, list[bool]] | None,
+) -> str:
+    node = _unwrap_empty_blocks(arg_node)
+    if node.get("kind") == "call":
+        callee = node.get("callee", {})
+        cpath = callee.get("path", "") if callee.get("kind") == "path" else ""
+        if cpath.endswith("::from_str") and "fmt::Arguments" in cpath and len(node.get("args", [])) == 1:
+            lit = node["args"][0]
+            if lit.get("kind") == "lit" and lit.get("ty") == "str":
+                return json.dumps(lit["value"], ensure_ascii=False)
+        raise _Unsupported("unsupported format! Arguments::from_str call")
+    if node.get("kind") != "block":
+        raise _Unsupported("unsupported format! expansion")
+    stmts = node.get("stmts") or []
+    tail = _unwrap_empty_blocks(node.get("tail") or {})
+    if tail.get("kind") != "call":
+        raise _Unsupported("unsupported format! Arguments::new call")
+    tcallee = tail.get("callee", {})
+    tpath = tcallee.get("path", "") if tcallee.get("kind") == "path" else ""
+    if "fmt::Arguments" not in tpath or not tpath.endswith("::new") or len(tail.get("args", [])) != 2:
+        raise _Unsupported("unsupported format! Arguments constructor")
+    tpl_arg = tail["args"][0]
+    if tpl_arg.get("kind") != "lit" or tpl_arg.get("ty") != "&[u8]":
+        raise _Unsupported("unsupported format! template")
+    pieces = _decode_fmt_template(tpl_arg.get("value"))
+    if pieces is None:
+        raise _Unsupported("unsupported format! specifier (only plain {} Display placeholders supported)")
+    if len(stmts) != 2 or stmts[0].get("kind") != "let" or stmts[1].get("kind") != "let":
+        raise _Unsupported("unsupported format! argument bindings")
+    tup_init = stmts[0].get("init") or {}
+    arr_init = stmts[1].get("init") or {}
+    if tup_init.get("kind") != "tuple" or arr_init.get("kind") != "array":
+        raise _Unsupported("unsupported format! argument tuple/array")
+    tup_elems = tup_init.get("elems") or []
+    arr_elems = arr_init.get("elems") or []
+    if len(tup_elems) != len(arr_elems):
+        raise _Unsupported("unsupported format! argument count mismatch")
+    n_placeholders = sum(1 for kind, _ in pieces if kind == "arg")
+    if n_placeholders != len(tup_elems):
+        raise _Unsupported("unsupported format! placeholder count mismatch")
+    # Every placeholder must use core::fmt::rt::Argument::new_display referencing args.i in order.
+    for idx, ae in enumerate(arr_elems):
+        if ae.get("kind") != "call":
+            raise _Unsupported("unsupported format! argument formatter")
+        ac = ae.get("callee", {})
+        ap = ac.get("path", "") if ac.get("kind") == "path" else ""
+        if "fmt::rt::Argument" not in ap or not ap.endswith("::new_display") or len(ae.get("args", [])) != 1:
+            raise _Unsupported("unsupported format! specifier (only Display {} supported)")
+        af = ae["args"][0]
+        if af.get("kind") != "field" or str(af.get("field")) != str(idx):
+            raise _Unsupported("unsupported format! positional argument reordering unsupported")
+    # Lower every argument once in left-to-right order.
+    arg_lets: list[str] = []
+    arg_exprs: list[str] = []
+    for idx, te in enumerate(tup_elems):
+        inner = te["expr"] if te.get("kind") == "addr_of" and not te.get("mut") else te
+        inner_ty = _norm_int_ty(inner.get("ty", ""))
+        lowered = _lower_expr(inner, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        if inner_ty in _STR_LIKE_TYPES:
+            bty = "str"
+            fmt_e = f"_fmt_arg_{idx}"
+        elif inner_ty in _INT_TYPES:
+            bty = inner_ty
+            fmt_e = f"std.text.show(_fmt_arg_{idx})"
+        elif inner_ty == "bool":
+            bty = "bool"
+            fmt_e = f"std.text.show(_fmt_arg_{idx})"
+        else:
+            raise _Unsupported(f"unsupported format! Display argument type {inner.get('ty', '')}")
+        arg_lets.append(f"    let _fmt_arg_{idx}: {bty} = {lowered}")
+        arg_exprs.append(fmt_e)
+    lines = ["{"] + arg_lets + ['    let _fmt_out: str = ""']
+    for kind, val in pieces:
+        if kind == "lit":
+            if val:
+                lines.append(f"    _fmt_out.push({json.dumps(val, ensure_ascii=False)})")
+        else:
+            lines.append(f"    _fmt_out.push({arg_exprs[val]})")
+    lines.append("    _fmt_out")
+    lines.append("}")
+    return "\n".join(lines)
+
+
+def _blood_parse_int_helper(blood_ty: str) -> str:
+    signed, max_pos, max_neg, min_lit = _PARSE_INT_BOUNDS[blood_ty]
+    if signed:
+        return (
+            f"priv fn _parse_{blood_ty}(s: str) -> Result<{blood_ty}, str> {{\n"
+            "    let b = std.bytes.of_str(s)\n"
+            "    let n: u64 = b.len()\n"
+            "    if n == 0u64 { return .Err(\"empty\") }\n"
+            "    let i: u64 = 0u64\n"
+            "    let neg: bool = false\n"
+            "    if b[0u64] == 43u8 {\n"
+            "        i = 1u64\n"
+            "    } else if b[0u64] == 45u8 {\n"
+            "        neg = true\n"
+            "        i = 1u64\n"
+            "    }\n"
+            "    if i == n { return .Err(\"invalid\") }\n"
+            f"    let limit: u64 = if neg {{ {max_neg}u64 }} else {{ {max_pos}u64 }}\n"
+            "    let acc: u64 = 0u64\n"
+            "    while i < n {\n"
+            "        let ch: u8 = b[i]\n"
+            "        if ch < 48u8 || ch > 57u8 { return .Err(\"invalid\") }\n"
+            "        let d: u64 = (ch - 48u8).to_u64()\n"
+            "        if acc > (limit - d) / 10u64 {\n"
+            "            if neg { return .Err(\"neg_overflow\") } else { return .Err(\"pos_overflow\") }\n"
+            "        }\n"
+            "        acc = acc * 10u64 + d\n"
+            "        i = i + 1u64\n"
+            "    }\n"
+            f"    if neg && acc == {max_neg}u64 {{ return .Ok({min_lit}) }}\n"
+            f"    if neg {{ return .Ok(-(acc.to_{blood_ty}())) }}\n"
+            f"    .Ok(acc.to_{blood_ty}())\n"
+            "}\n\n"
+        )
+    return (
+        f"priv fn _parse_{blood_ty}(s: str) -> Result<{blood_ty}, str> {{\n"
+        "    let b = std.bytes.of_str(s)\n"
+        "    let n: u64 = b.len()\n"
+        "    if n == 0u64 { return .Err(\"empty\") }\n"
+        "    let i: u64 = 0u64\n"
+        "    if b[0u64] == 43u8 { i = 1u64 }\n"
+        "    if i == n { return .Err(\"invalid\") }\n"
+        f"    let limit: u64 = {max_pos}u64\n"
+        "    let acc: u64 = 0u64\n"
+        "    while i < n {\n"
+        "        let ch: u8 = b[i]\n"
+        "        if ch < 48u8 || ch > 57u8 { return .Err(\"invalid\") }\n"
+        "        let d: u64 = (ch - 48u8).to_u64()\n"
+        "        if acc > (limit - d) / 10u64 {\n"
+        "            return .Err(\"pos_overflow\")\n"
+        "        }\n"
+        "        acc = acc * 10u64 + d\n"
+        "        i = i + 1u64\n"
+        "    }\n"
+        f"    .Ok({'acc' if blood_ty == 'u64' else f'acc.to_{blood_ty}()'})\n"
+        "}\n\n"
+    )
+
+
 def _lower_expr(
     node: dict[str, Any],
     known_types: set[str],
@@ -1361,6 +1595,15 @@ def _lower_expr(
             cp_norm = cp.replace("::<T>", "").replace("::<K, V>", "")
             if cp_norm == "std::hint::must_use":
                 return _lower_expr(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if cp_norm in ("std::fmt::format", "core::fmt::format", "alloc::fmt::format"):
+                return _lower_fmt_format(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if cp_norm in ("std::str::FromStr::from_str", "core::str::FromStr::from_str"):
+                pt = _parse_int_target(node.get("ty", ""))
+                if pt is not None:
+                    a0 = node["args"][0]
+                    if a0.get("ty", "") in _STR_LIKE_TYPES:
+                        a0_s = _lower_expr(a0, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                        return f"_parse_{pt}({a0_s})"
             if cp_norm in ("std::char::methods::<impl char>::is_whitespace", "core::char::methods::<impl char>::is_whitespace"):
                 a0_s = _lower_expr(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
                 return f"_char_is_whitespace({a0_s})"
@@ -1641,6 +1884,10 @@ def _lower_expr(
                 return f"_str_eq_ignore_ascii_case({recv}, {args[0]})"
             if meth == "lines" and not args:
                 return f"_str_lines({recv})"
+            if meth == "parse" and not args:
+                pt = _parse_int_target(node.get("ty", ""))
+                if pt is not None:
+                    return f"_parse_{pt}({recv})"
             if meth == "find" and len(args) == 1 and pat0_s is not None:
                 return f"_str_find({recv}, {pat0_s})"
             if meth in ("replace", "trim_end_matches", "trim_start_matches"):
@@ -2545,6 +2792,9 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             "    if i < s.len() { .Some(s[i].clone()) } else { .None }\n"
             "}\n\n"
         ) + blood_code
+    for pt in sorted(_PARSE_INT_BOUNDS):
+        if f"_parse_{pt}(" in blood_code:
+            blood_code = _blood_parse_int_helper(pt) + blood_code
     for wop, sym in (("wrapping_mul", "*"), ("wrapping_add", "+"), ("wrapping_sub", "-")):
         for wty in sorted(_INT_TYPES):
             if f"_{wop}_{wty}(" in blood_code:

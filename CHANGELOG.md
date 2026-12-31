@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Round 29 (Exact-parity `format!` & `str::parse::<integer>()`, new-user polish):**
+  - Merged PR #3 (`3f41fe9`) into `main` after local Docker CI (`376 tests`, `docker_skips=0`) and coverage verification (`95/5348`, `11/195`, `2/258`, 0 lost).
+  - **New-user usability:** Reclassified `rustc` `E0133` (`unsafe fn`) errors from `harness_blocker` to `unsupported_feature`; `transfusion analyze` now shows example function names, overflow counts past 15 reasons, and next-step `port`/`--json` hints; `transfusion port` prints an explicit note when 0 functions verify.
+  - **Exact-parity `format!` and `str::parse::<integer>()`:** Lowered `std::fmt::Arguments::from_str` and strictly decoded plain `Display` `{}` `Arguments::new` templates for `str`, integer, and `bool` arguments (rejecting format flags, debug/hex, positional reordering, and unsupported types). Lowered `str::parse::<integer>()` and `std::str::FromStr::from_str` for `i8`/`i16`/`i32`/`i64`/`isize`/`u8`/`u16`/`u32`/`u64`/`usize` with immediate left-to-right overflow checks matching Rust across `150/150` differential edge cases (`tests/test_round29_format_parse.py` positive + negative). Existing tracked crate totals held steady with `0` lost (`95/5348`, `11/195`, `2/258`).
+  - Verified `scripts/demo_60s.py` live output (`5.1s`, showing `analyze`, `port`, verified functions, and blocked `Path` reason), regenerated `README.md` from Round 29 reports, and preserved `nazeeh111` / MIT / third-party notices.
+
 - **Round 28 (Deterministic Rust-to-Blood converter):**
   - Merged PR #2 (`1deeac0`) into `main` after Docker CI (`363 tests`, `0` Docker skips) and coverage verification.
   - **Correctness (Stage 1):** Extended differential fuzzer to 11 families (`ints`, `loops`, `shifts`, `strings_basic`, `option_match`, `structs`, `enums`, `traits`, `strings_ext`, `collections`, `mut_ref`): 109/110 programs verified, 1,371 value matches, 165 trap/panic matches, 0 mismatches. Fixed identity integer/usize/isize casts (seeds `3067`, `3089`, `3102`) and added `extract_ir_shift_widths` shift-boundary probes so mutation auditing killed 136/136 mutants across all 76 baseline verified functions (0 survived, 0 unmutated).
