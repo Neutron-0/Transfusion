@@ -1535,7 +1535,37 @@ def evaluate_cargo_root(
             cname = ir.get("crate", "")
             ctype = ir.get("crate_type", "lib")
             has_lib = ctype == "lib" and cname in rlib_crates
-            lowered = lower_rust_ir_to_blood(ir, allow_enums=True)
+            try:
+                lowered = lower_rust_ir_to_blood(ir, allow_enums=True)
+            except Exception as exc:
+                err_msg = _normalize_error(f"internal converter error ({type(exc).__name__}): {exc}")
+                for fn in ir.get("functions", []):
+                    fpath = fn.get("path") or fn.get("name", "<unknown>")
+                    seen_names.add(fn.get("name", ""))
+                    if (cname, fpath) not in seen_keys:
+                        seen_keys.add((cname, fpath))
+                        items.append({
+                            "crate": crate_label,
+                            "file": cname,
+                            "name": fpath,
+                            "status": "blocked",
+                            "category": "internal_error",
+                            "reason": err_msg,
+                        })
+                for m in ir.get("methods", []):
+                    full = f"{m.get('type', '?')}.{m.get('name', '?')}"
+                    seen_names.add(m.get("name", ""))
+                    if (cname, full) not in seen_keys:
+                        seen_keys.add((cname, full))
+                        items.append({
+                            "crate": crate_label,
+                            "file": cname,
+                            "name": full,
+                            "status": "blocked",
+                            "category": "internal_error",
+                            "reason": err_msg,
+                        })
+                continue
             ir_structs = {s["name"]: s for s in ir.get("structs", [])}
             ir_enums = {e["name"]: e for e in ir.get("enums", [])}
             blocked_map = {b["name"]: b["reason"] for b in lowered.get("blocked", [])}
@@ -1638,8 +1668,19 @@ def evaluate_cargo_root(
                     _collect_nested_ctors(pty)
 
                 # Extract minimal reachable slice for this function (no unrelated broken helpers).
-                sub_ir = _slice_ir_for_target(ir, tkey, is_method, extra_methods=extra_ctor_ms)
-                sub_low = lower_rust_ir_to_blood(sub_ir, allow_enums=True)
+                try:
+                    sub_ir = _slice_ir_for_target(ir, tkey, is_method, extra_methods=extra_ctor_ms)
+                    sub_low = lower_rust_ir_to_blood(sub_ir, allow_enums=True)
+                except Exception as exc:
+                    items.append({
+                        "crate": crate_label,
+                        "file": cname,
+                        "name": tkey,
+                        "status": "blocked",
+                        "category": "internal_error",
+                        "reason": _normalize_error(f"internal converter error ({type(exc).__name__}): {exc}"),
+                    })
+                    continue
                 sub_entry = (
                     sub_low["methods"].get(tkey) if is_method
                     else (sub_low["functions"].get(tkey) or sub_low["functions"].get(entry["name"]))
@@ -1790,6 +1831,15 @@ def evaluate_cargo_root(
                         "status": "blocked",
                         "category": cat,
                         "reason": _normalize_error(msg),
+                    })
+                except Exception as exc:
+                    items.append({
+                        "crate": crate_label,
+                        "file": cname,
+                        "name": tkey,
+                        "status": "blocked",
+                        "category": "internal_error",
+                        "reason": _normalize_error(f"internal converter error ({type(exc).__name__}): {exc}"),
                     })
 
         # Account for AST-discovered functions not compiled in Linux --lib/--bins (e.g. #[cfg(windows)], benches)

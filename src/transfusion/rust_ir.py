@@ -307,8 +307,7 @@ def _mentions_any_type_param(ty: str, tparams: set[str]) -> bool:
         return True
     tup_elems = parse_tuple_type(ty)
     if tup_elems is not None:
-        checked = [_check_ty(et, known_types, allow_string=allow_string, type_params=type_params) for et in tup_elems]
-        return f"({checked[0]},)" if len(checked) == 1 else f"({', '.join(checked)})"
+        return any(_mentions_any_type_param(et, tparams) for et in tup_elems)
     opt_inner = parse_option_type(ty)
     if opt_inner is not None:
         return _mentions_any_type_param(opt_inner, tparams)
@@ -428,25 +427,13 @@ def _collect_moved_locals(node: dict[str, Any] | None, *, in_move_pos: bool) -> 
         moved |= _collect_moved_locals(scrut, in_move_pos=scrut_moved)
         return moved
     if kind == "try_op":
-        inner = node["expr"]
-        inner_ty = inner.get("ty", "")
-        inner_s = _lower_expr(inner, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        if parse_option_type(inner_ty) is not None:
-            return f"(match {inner_s} {{ .Some(_v) => _v, .None => return .None, }})"
-        if parse_result_type(inner_ty) is not None:
-            return f"(match {inner_s} {{ .Ok(_v) => _v, .Err(_e) => return .Err(_e), }})"
-        raise Problem(f"unsupported ? operator on type {inner_ty}")
+        moved |= _collect_moved_locals(node.get("expr"), in_move_pos=in_move_pos)
+        return moved
     if kind == "closure":
-        params = ", ".join(node.get("params", []))
-        body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        return f"{{ {params} => {body_s} }}"
+        binds = set(node.get("params", []))
+        moved |= _collect_moved_locals(node.get("body"), in_move_pos=True) - binds
+        return moved
     if kind == "method_call":
-        iter_res = _try_lower_iter_pipeline(node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        if iter_res is not None:
-            return iter_res
-        opt_res = _try_lower_opt_res_combinator(node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        if opt_res is not None:
-            return opt_res
         meth = node.get("method", "")
         if meth in ("len", "is_empty", "contains", "contains_key", "first", "last", "get"):
             moved |= _collect_moved_locals(node.get("recv"), in_move_pos=False)
@@ -1816,6 +1803,9 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 progressed = True
             except Problem:
                 next_pending.append(st)
+            except Exception as exc:
+                blocked_items.append({"kind": "struct", "name": st.get("name", "<unknown>"), "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
+                progressed = True
         if not progressed:
             for st in next_pending:
                 st_tps = st.get("type_params") or []
@@ -1825,6 +1815,8 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                         _check_ty(f["ty"], known_structs, type_params=st_tp_names)
                 except Problem as exc:
                     blocked_items.append({"kind": "struct", "name": st["name"], "reason": str(exc)})
+                except Exception as exc:
+                    blocked_items.append({"kind": "struct", "name": st.get("name", "<unknown>"), "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
             break
         pending_structs = next_pending
 
@@ -1867,6 +1859,8 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
                 decls.append(f"{derive}\n{vis}enum {en['name']}{tp_str} {{\n" + "\n".join(vars_src) + "\n}")
             except Problem as exc:
                 blocked_items.append({"kind": "enum", "name": en["name"], "reason": str(exc)})
+            except Exception as exc:
+                blocked_items.append({"kind": "enum", "name": en.get("name", "<unknown>"), "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
     else:
         for en in ir.get("enums", []):
             blocked_items.append({"kind": "enum", "name": en["name"], "reason": "enums not enabled in this pass"})
@@ -1967,6 +1961,8 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             emitted_fns[fpath] = entry
         except Problem as exc:
             blocked_items.append({"kind": "fn", "name": fpath, "reason": str(exc)})
+        except Exception as exc:
+            blocked_items.append({"kind": "fn", "name": fpath, "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
 
     blood_code = "\n\n".join(decls + fn_decls) + "\n"
     if "_str_chars(" in blood_code:
@@ -2117,6 +2113,8 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             }
         except Problem as exc:
             blocked_items.append({"kind": "method", "name": full, "reason": str(exc)})
+        except Exception as exc:
+            blocked_items.append({"kind": "method", "name": full, "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
 
     blood_code = "\n\n".join(decls + fn_decls) + "\n"
     if "_str_chars(" in blood_code:
