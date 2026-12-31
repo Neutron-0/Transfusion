@@ -1553,6 +1553,8 @@ def _lower_expr(
                     "    _r\n"
                     "}"
                 )
+            if meth == "trim" and not args:
+                return f"_str_trim({recv})"
             if meth == "trim_ascii" and not args:
                 return f"{recv}.trim().clone()"
             if meth in ("as_str", "to_string") and not args:
@@ -2211,6 +2213,54 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             "        i = i + 1u64\n"
             "    }\n"
             "    false\n"
+            "}\n\n"
+        )
+        blood_code = helper + blood_code
+    if "_str_trim(" in blood_code:
+        helper = (
+            "priv fn _str_trim(s: str) -> str {\n"
+            "    let b: Vec<u8> = std.bytes.of_str(s)\n"
+            "    let n: u64 = b.len()\n"
+            "    let start: u64 = 0u64\n"
+            "    let end: u64 = n\n"
+            "    while start < end {\n"
+            "        let b0: u32 = b[start].to_u32()\n"
+            "        let step: u64 = 1u64\n"
+            "        let cp: u32 = b0\n"
+            "        if b0 < 128u32 {\n"
+            "            step = 1u64\n"
+            "            cp = b0\n"
+            "        } else if b0 < 224u32 && (start + 1u64) < end {\n"
+            "            step = 2u64\n"
+            "            cp = ((b0 & 31u32) << 6u32) | (b[start + 1u64].to_u32() & 63u32)\n"
+            "        } else if b0 < 240u32 && (start + 2u64) < end {\n"
+            "            step = 3u64\n"
+            "            cp = ((b0 & 15u32) << 12u32) | ((b[start + 1u64].to_u32() & 63u32) << 6u32) | (b[start + 2u64].to_u32() & 63u32)\n"
+            "        } else if (start + 3u64) < end {\n"
+            "            step = 4u64\n"
+            "            cp = ((b0 & 7u32) << 18u32) | ((b[start + 1u64].to_u32() & 63u32) << 12u32) | ((b[start + 2u64].to_u32() & 63u32) << 6u32) | (b[start + 3u64].to_u32() & 63u32)\n"
+            "        }\n"
+            "        if _char_is_whitespace(cp) { start = start + step } else { break }\n"
+            "    }\n"
+            "    while end > start {\n"
+            "        let p: u64 = end - 1u64\n"
+            "        while p > start && (b[p] & 192u8) == 128u8 {\n"
+            "            p = p - 1u64\n"
+            "        }\n"
+            "        let b0: u32 = b[p].to_u32()\n"
+            "        let cp: u32 = b0\n"
+            "        if b0 < 128u32 {\n"
+            "            cp = b0\n"
+            "        } else if b0 < 224u32 && (p + 1u64) < end {\n"
+            "            cp = ((b0 & 31u32) << 6u32) | (b[p + 1u64].to_u32() & 63u32)\n"
+            "        } else if b0 < 240u32 && (p + 2u64) < end {\n"
+            "            cp = ((b0 & 15u32) << 12u32) | ((b[p + 1u64].to_u32() & 63u32) << 6u32) | (b[p + 2u64].to_u32() & 63u32)\n"
+            "        } else if (p + 3u64) < end {\n"
+            "            cp = ((b0 & 7u32) << 18u32) | ((b[p + 1u64].to_u32() & 63u32) << 12u32) | ((b[p + 2u64].to_u32() & 63u32) << 6u32) | (b[p + 3u64].to_u32() & 63u32)\n"
+            "        }\n"
+            "        if _char_is_whitespace(cp) { end = p } else { break }\n"
+            "    }\n"
+            "    s[start..end].clone()\n"
             "}\n\n"
         )
         blood_code = helper + blood_code

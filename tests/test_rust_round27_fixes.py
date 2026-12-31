@@ -104,6 +104,52 @@ class Round27GenericFixTests(unittest.TestCase):
             bp = _run_in_sandbox(bdir, "blood check && blood test")
             self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
 
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
+    def test_unicode_str_trim_matches_rust(self) -> None:
+        with TemporaryDirectory(prefix="tf-r27-trim-") as tmp:
+            root = Path(tmp)
+            src = root / "lib.rs"
+            src.write_text(
+                "pub fn clean(s: &str) -> String { s.trim().to_string() }\n",
+                encoding="utf-8",
+            )
+            ir = extract_rust_ir(src)
+            low = lower_rust_ir_to_blood(ir, allow_enums=True)
+            self.assertIn("clean", low["functions"], low)
+            # Differential check against rustc on Unicode White_Space and non-whitespace chars.
+            odir = root / "o"
+            odir.mkdir()
+            (odir / "o.rs").write_text(
+                'fn clean(s: &str) -> String { s.trim().to_string() }\n'
+                'fn main() {\n'
+                '    for s in ["", "   \\t\\n ", "\\u{00A0}hi\\u{3000}", "\\u{0085}\\u{2003}", "\\u{FEFF}hi\\u{200B}", "a\\u{00A0}b"] {\n'
+                '        println!("{:?}", clean(s));\n'
+                '    }\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            op = _run_in_sandbox(odir, "rustc o.rs -o o && ./o")
+            self.assertEqual(op.returncode, 0, op.stderr)
+            expected = [ln.strip() for ln in op.stdout.splitlines() if ln.strip()]
+            self.assertEqual(len(expected), 6)
+            bdir = root / "b"
+            bdir.mkdir()
+            (bdir / "package.blood").write_text('Package {\n    name: "p"\n    version: "0.1.0"\n}\n', encoding="utf-8")
+            checks = "\n".join([
+                '    assert port_clean("") == ""',
+                '    assert port_clean("   \\t\\n ") == ""',
+                '    assert port_clean("\\u{00A0}hi\\u{3000}") == "hi"',
+                '    assert port_clean("\\u{0085}\\u{2003}") == ""',
+                '    assert port_clean("\\u{FEFF}hi\\u{200B}") == "\\u{FEFF}hi\\u{200B}"',
+                '    assert port_clean("a\\u{00A0}b") == "a\\u{00A0}b"',
+            ])
+            (bdir / "p.blood").write_text(
+                low["blood_code"] + '\ntest "trim_unicode" {\n' + checks + "\n}\n",
+                encoding="utf-8",
+            )
+            bp = _run_in_sandbox(bdir, "blood check && blood test")
+            self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

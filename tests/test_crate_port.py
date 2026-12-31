@@ -556,8 +556,11 @@ pub fn strip_both(s: &str) -> Option<String> {
 pub fn ascii_trim_and_bytes(s: &str) -> usize {
     s.trim_ascii().as_bytes().len()
 }
-pub fn bad_unicode_trim(s: &str) -> usize {
+pub fn unicode_trim_len(s: &str) -> usize {
     s.trim().len()
+}
+pub fn bad_to_lowercase(s: &str) -> usize {
+    s.to_lowercase().len()
 }
 """,
                 encoding="utf-8",
@@ -567,8 +570,9 @@ pub fn bad_unicode_trim(s: &str) -> usize {
             self.assertEqual(by_name["check_prefix_suffix"]["status"], "verified", by_name.get("check_prefix_suffix"))
             self.assertEqual(by_name["strip_both"]["status"], "verified", by_name.get("strip_both"))
             self.assertEqual(by_name["ascii_trim_and_bytes"]["status"], "verified", by_name.get("ascii_trim_and_bytes"))
-            self.assertEqual(by_name["bad_unicode_trim"]["status"], "blocked")
-            self.assertEqual(by_name["bad_unicode_trim"]["category"], "unsupported_feature")
+            self.assertEqual(by_name["unicode_trim_len"]["status"], "verified", by_name.get("unicode_trim_len"))
+            self.assertEqual(by_name["bad_to_lowercase"]["status"], "blocked")
+            self.assertEqual(by_name["bad_to_lowercase"]["category"], "unsupported_feature")
 
     @unittest.skipUnless(READY, "Docker sandbox image unavailable")
     def test_vec_slice_ops_and_ordered_map_block_verify(self):
