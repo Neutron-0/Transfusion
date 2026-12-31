@@ -63,6 +63,7 @@ fn classify_generics<'tcx>(
 ) -> Result<(Vec<(String, Vec<String>)>, bool), String> {
     let generics = tcx.generics_of(def_id);
     let mut type_params: Vec<(String, Vec<String>)> = Vec::new();
+    let mut param_idx_map: Vec<(u32, usize)> = Vec::new();
     let mut has_lifetime = false;
     let mut has_impl_trait = false;
     for param in &generics.own_params {
@@ -78,6 +79,7 @@ fn classify_generics<'tcx>(
                 if pname.starts_with("impl ") {
                     has_impl_trait = true;
                 }
+                param_idx_map.push((param.index, type_params.len()));
                 type_params.push((pname, Vec::new()));
             }
         }
@@ -131,8 +133,8 @@ fn classify_generics<'tcx>(
                     let target_s = ty_str(tcx, tp.trait_ref.args.type_at(1));
                     if target_s == "[u8]" || target_s == "&[u8]" {
                         if let ty::Param(p) = tp.trait_ref.self_ty().kind() {
-                            let pname = p.name.as_str();
-                            if let Some((_, bounds)) = type_params.iter_mut().find(|(n, _)| n == pname) {
+                            if let Some((_, ti)) = param_idx_map.iter().find(|(pi, _)| *pi == p.index) {
+                                let bounds = &mut type_params[*ti].1;
                                 if !bounds.iter().any(|b| b == "AsRef:[u8]") {
                                     bounds.push("AsRef:[u8]".to_string());
                                 }
@@ -148,8 +150,8 @@ fn classify_generics<'tcx>(
                     let target_s = ty_str(tcx, tp.trait_ref.args.type_at(1));
                     if target_s == "String" || target_s == "str" {
                         if let ty::Param(p) = tp.trait_ref.self_ty().kind() {
-                            let pname = p.name.as_str();
-                            if let Some((_, bounds)) = type_params.iter_mut().find(|(n, _)| n == pname) {
+                            if let Some((_, ti)) = param_idx_map.iter().find(|(pi, _)| *pi == p.index) {
+                                let bounds = &mut type_params[*ti].1;
                                 if !bounds.iter().any(|b| b == "Into:str") {
                                     bounds.push("Into:str".to_string());
                                 }
