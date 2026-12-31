@@ -205,6 +205,51 @@ class Round28BlockerFixTests(unittest.TestCase):
             bp = _run_in_sandbox(bdir, "blood check && blood test")
             self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
 
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
+    def test_char_is_control_str_find_and_vec_extend(self) -> None:
+        with TemporaryDirectory(prefix="tf-r28-f8-") as tmp:
+            root = Path(tmp)
+            src = root / "lib.rs"
+            src.write_text(
+                "pub fn has_ctl(s: &str) -> bool { s.chars().any(|c| c.is_control()) }\n"
+                "pub fn find_lt(s: &str) -> Option<usize> { s.find('<') }\n"
+                "pub fn find_str(s: &str, p: &str) -> Option<usize> { s.find(p) }\n"
+                "pub fn concat_vecs(mut a: Vec<u8>, b: Vec<u8>) -> Vec<u8> {\n"
+                "    a.extend(b);\n"
+                "    a\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            ir = extract_rust_ir(src)
+            low = lower_rust_ir_to_blood(ir, allow_enums=True)
+            for name in ("has_ctl", "find_lt", "find_str", "concat_vecs"):
+                self.assertIn(name, low["functions"], low)
+            bdir = root / "b"
+            bdir.mkdir()
+            (bdir / "package.blood").write_text('Package {\n    name: "p"\n    version: "0.1.0"\n}\n', encoding="utf-8")
+            (bdir / "p.blood").write_text(
+                low["blood_code"]
+                + '\ntest "f8" {\n'
+                + '    assert port_has_ctl("a\\nb")\n'
+                + '    assert port_has_ctl("\\u{007f}")\n'
+                + '    assert port_has_ctl("\\u{009f}")\n'
+                + '    assert !port_has_ctl("\\u{00a0}hello")\n'
+                + '    assert !port_has_ctl(" ~")\n'
+                + '    assert match port_find_lt("a < b") { .Some(i) => i == 2u64, .None => false, }\n'
+                + '    assert match port_find_lt("🦀") { .Some(_) => false, .None => true, }\n'
+                + '    assert match port_find_str("hi", "") { .Some(i) => i == 0u64, .None => false, }\n'
+                + '    assert match port_find_str("héllo", "é") { .Some(i) => i == 1u64, .None => false, }\n'
+                + '    assert match port_find_str("🦀x", "x") { .Some(i) => i == 4u64, .None => false, }\n'
+                + '    let v1 = Vec.new<u8>(); v1.push(1u8)\n'
+                + '    let v2 = Vec.new<u8>(); v2.push(2u8); v2.push(3u8)\n'
+                + '    let v3 = port_concat_vecs(move v1, move v2)\n'
+                + '    assert v3.len() == 3u64\n'
+                + '}\n',
+                encoding="utf-8",
+            )
+            bp = _run_in_sandbox(bdir, "blood check && blood test")
+            self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -774,7 +774,7 @@ def generate_inputs_with_meta(
     rng = random.Random(f"tf-ir:{seed}:{','.join(param_types)}")
 
     def _boundaries(ty: str, depth: int = 0) -> list[Any]:
-        if depth > 3:
+        if depth > 5:
             raise Problem(f"recursive type depth exceeded for case generation: {ty}")
         if ty == "bool":
             return [False, True]
@@ -994,7 +994,7 @@ def generate_inputs_with_meta(
         return rng.randint(1, cap)
 
     def _random_val(ty: str, depth: int = 0) -> Any:
-        if depth > 3:
+        if depth > 5:
             raise Problem(f"recursive type depth exceeded for case generation: {ty}")
         if ty == "()":
             return None

@@ -1633,6 +1633,8 @@ def _lower_expr(
                 return f"_str_eq_ignore_ascii_case({recv}, {args[0]})"
             if meth == "lines" and not args:
                 return f"_str_lines({recv})"
+            if meth == "find" and len(args) == 1 and pat0_s is not None:
+                return f"_str_find({recv}, {pat0_s})"
             if meth in ("replace", "trim_end_matches", "trim_start_matches"):
                 raw0 = node["args"][0] if node["args"] else None
                 pat_s: str | None = None
@@ -1658,6 +1660,8 @@ def _lower_expr(
         if recv_ty == "char" and not args:
             if meth == "is_whitespace":
                 return f"_char_is_whitespace({recv})"
+            if meth == "is_control":
+                return f"(({recv} <= 31u32) || ({recv} >= 127u32 && {recv} <= 159u32))"
             if meth == "is_ascii":
                 return f"({recv} <= 127u32)"
             if meth == "is_ascii_digit":
@@ -1837,6 +1841,20 @@ def _lower_expr(
         if meth == "saturating_sub" and len(args) == 1 and node["ty"] in ("u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "isize", "usize"):
             nty = "u64" if node["ty"] == "usize" else ("i64" if node["ty"] == "isize" else node["ty"])
             return f"_sat_sub_{nty}({recv}, {args[0]})"
+        if meth == "extend" and len(args) == 1 and is_vec:
+            arg0_ty = node["args"][0].get("ty", "")
+            if parse_vec_type(arg0_ty) is not None or parse_slice_type(arg0_ty) is not None:
+                return (
+                    "{\n"
+                    f"    let _src = {args[0]}\n"
+                    "    let _en = _src.len()\n"
+                    "    let _ei = 0u64\n"
+                    "    while _ei < _en {\n"
+                    f"        {recv}.push(move _src[_ei].clone())\n"
+                    "        _ei = _ei + 1u64\n"
+                    "    }\n"
+                    "}"
+                )
         if meth == "retain" and len(node["args"]) == 1 and is_vec and node["args"][0].get("kind") == "closure":
             vec_inner = parse_vec_type(recv_ty) or ""
             vec_bty = "str" if vec_inner in ("str", "String", "std::string::String", "alloc::string::String") else vec_inner
@@ -2340,6 +2358,28 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             "}\n\n"
         )
         blood_code = helper + blood_code
+    if "_str_find(" in blood_code:
+        blood_code = (
+            "priv fn _str_find(s: str, pat: str) -> Option<u64> {\n"
+            "    let n = s.len()\n"
+            "    let pl = pat.len()\n"
+            "    if pl == 0u64 { return .Some(0u64) }\n"
+            "    if pl > n { return .None }\n"
+            "    let lim = n - pl\n"
+            "    let i = 0u64\n"
+            "    while i <= lim {\n"
+            "        let k = 0u64\n"
+            "        let ok = true\n"
+            "        while k < pl {\n"
+            "            if s.byte(i + k) != pat.byte(k) { ok = false; break }\n"
+            "            k = k + 1u64\n"
+            "        }\n"
+            "        if ok { return .Some(i) }\n"
+            "        i = i + 1u64\n"
+            "    }\n"
+            "    .None\n"
+            "}\n\n"
+        ) + blood_code
     if "_str_lines(" in blood_code:
         blood_code = (
             "priv fn _str_lines(s: str) -> Vec<str> {\n"
