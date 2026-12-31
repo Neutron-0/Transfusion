@@ -1,11 +1,12 @@
 # Future Scope & Risk Assessment (`next.md`)
 
-**Status:** Stage 8 assessment only (no implementation).  
+**Status:** Stage 7 assessment only (no implementation).  
 **Evidence base:**
-- Primary set: [round27_primary.json](round27_primary.json) (`61` verified, `27` exhaustive, `0` limited, `0` lost across `5,348` production functions in `rewind`, `Spine`, `Rustrict`, `Dex` pinned clean `a337167`).
-- Second set: [round27_second_set.json](round27_second_set.json) (`11 / 195` verified: `fnv 4/4`, `adler2 5/16`, `strsim 2/39`, `hex 0/25`, `semver 0/111`).
-- Development set (former Round 25 held-out): [round27_dev_set.json](round27_dev_set.json) (`1 / 258` verified: `fastrand 2.3.0::Rng.with_seed`, `0` crashes).
-- Held-out set (Round 27 one-shot, unmodified converter): [round27_new_held_out.json](round27_new_held_out.json) (`3 / 506` verified: `seahash 4.1.0` `3/37`, `2` exhaustive, `0` crashes).
+- Primary set: [round28_primary.json](round28_primary.json) (`95` verified, `31` exhaustive, `0` limited, `0` lost across `5,348` production functions in `rewind` `19/274`, `Spine` `76/2301`, `Rustrict` `0/1330`, `Dex` `0/1443` pinned clean `a337167`).
+- Second set: [round28_second_set.json](round28_second_set.json) (`11 / 195` verified: `fnv 4/4`, `adler2 5/16`, `strsim 2/39`, `hex 0/25`, `semver 0/111`).
+- Development set (former Round 25 held-out): [round28_dev_set.json](round28_dev_set.json) (`2 / 258` verified: `fastrand 2.3.0::Rng.with_seed`, `siphasher 1.0.1::Hash128.as_u64`, `0` crashes).
+- Development set (former Round 27 held-out): [round27_new_held_out.json](round27_new_held_out.json) (`3 / 506` verified: `seahash 4.1.0` `3/37`, `2` exhaustive, `0` crashes).
+- Held-out set (Round 28 Stage 5 one-shot, unmodified converter): [round28_held_out.json](round28_held_out.json) (`6 / 87` verified: `utf8-width 0.1.9` `6/7`, all `6` exhaustive, `0` crashes).
 
 ---
 
@@ -44,3 +45,8 @@
 - **Design:** Compile the Rust crate as a `cdylib` exporting narrow C-ABI entry points (`extern "C"` with flat scalar/pointer+len structs), generate paired Blood extern bindings and ownership-safe wrapper functions, and run the existing differential harness across the boundary. (Same pattern as Transfusion's existing `runtime/addon.c` / `bindings.py` C/Python/Node bridges.)
 - **Risks:** Panic unwinding across FFI (UB unless caught with `catch_unwind`), memory ownership/allocator mismatches between Rust and Blood, ABI/endian/struct-padding drift, boundary call overhead (already measured in Transfusion's Python/Node boundary benchmarks where crossing frequently loses speed).
 - **Not realistic:** Zero-overhead automatic bridging of generic Rust APIs, trait objects (`dyn Trait`), complex nested lifetimes, or interior-mutable shared references across FFI.
+
+## Recommended Next Step
+1. **Keep the converter focused on pure-logic, no-`unsafe` Rust modules** where verification is deterministic and fast (`95/5348` primary, `6/7` exhaustive on `utf8-width`, `4/4` on `fnv`).
+2. **Prioritize C-ABI / FFI boundary generation** for real-world apps (`rewind`, `Spine`, `Dex`, `Rustrict`): port verified pure-logic cores to Blood, and wrap `unsafe`/crypto/SQLite/Win32/network crates behind generated `extern "C"` shims instead of trying to lower `tokio`, `rusqlite`, `serde`, or Win32 APIs directly.
+3. **Add `std::fs` effect-replay next** only for narrow, synchronous file helpers (comparing sandbox temp-directory snapshots), keeping `async`, network/TLS, and proc-macros explicitly out of scope until Blood matures beyond `0.0.25`.

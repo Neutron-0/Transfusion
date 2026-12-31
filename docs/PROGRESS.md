@@ -1,6 +1,20 @@
 # Rust-to-Blood Converter Progress
 
-## Round 28 (Stages 0–3: PR #2 Merge, Fuzzing, 76/76 Audit, +35 Verified & Speed)
+## Round 28 (Stages 0–7: Complete — PR #2 Merged, 76/76 Audit, +35 Verified, Speed, Usability, Held-Out 6/87, Docs & Assessment)
+- **Stage 5 (Held-Out — one-shot, ZERO converter changes):**
+  - Pinned 5 new pure-logic crates in `scripts/round28_held_out_coverage.py` ([round28_held_out.json](reports/round28_held_out.json)): **`6/87` verified (`6` exhaustive, `0` limited, `0` crashes)**: `utf8-width 0.1.9` **`6/7`** (all 6 exhaustive, 256/256 bytes each: `is_width_{0..4}`, `get_width`), `crc16 0.4.0` `0/9`, `base32 1.0.0` `0/23`, `wyhash 0.6.0` `0/47`, `levenshtein 1.0.5` `0/1`.
+- **Stage 6 (Docs & Release Prep):**
+  - Updated `scripts/update_readme_from_reports.py` and regenerated `README.md` directly from Round 28 JSON reports (primary, second, Round 25 dev, Round 27 dev, Round 28 held-out, Stage 1 audit, benchmarks).
+  - Updated `CHANGELOG.md`, verified `scripts/demo_60s.py`, preserved `blood-anything` by `nazeeh111` credits and `LICENSE`/`CREDITS.md`/`THIRD_PARTY.md` notices.
+  - Draft PR opened from `round28-correctness-blockers` to `main` (not merged, no release published).
+- **Stage 7 (Assessment only):** Updated [docs/reports/next.md](reports/next.md) with Round 28 evidence base and recommended next step (stay focused on pure-logic cores + generate C-ABI/FFI shims for `unsafe`/crypto/DB/Win32/network).
+- **Stage 4 (Usability):**
+  - Added early `_check_docker_preflight` in `src/transfusion/crate_port.py` (after path/`Cargo.toml` checks) giving clear guidance for missing Docker CLI, stopped Docker daemon (with Windows `Docker Desktop` hint), and missing sandbox image (with exact `docker build` command).
+  - Added `stderr` progress output (`[i/N] Analyzing <root>...` / `<v>/<t> verified (<elapsed>s)` / `(resumed)`) to `analyze`/`port` when not `--json`/`--agent`.
+  - Added `@unittest.skipUnless(_has_sandbox(), ...)` skip guards to 5 test files (`test_rust_private_types.py`, `test_rust_stage1_audit.py`, `test_rust_stage3_traits.py`, `test_rust_stage4_coverage.py`, `test_stage5_whole_package.py`) so hosted CI without Docker skips cleanly while `scripts/run_local_ci.py` continues to enforce `docker_skips=0`.
+  - Added `tests/test_stage4_usability.py` (4/4 pass).
+  - Clean-clone new-user test passed in `18s` (isolated venv, `transfusion 0.1.0`, bad paths fail cleanly, `analyze` prints stderr progress, `port` emits byte-for-byte deterministic `blood check: ok` package `2062ed4a76522a09` / 774 B, `--resume` prints `(resumed)`).
+  - Local CI: `376 tests`, `docker_skips=0`. Coverage: primary `95/5348`, second `11/195`, dev `2/258` (**0 lost**).
 - **Stage 3 (Speed):**
   - **Benchmarks (`scripts/rust_vs_blood_bench.py`, [benchmarks_rust_vs_blood.json](reports/benchmarks_rust_vs_blood.json)):**
     - `is_binary_content_4k`: `0.70×` (`28.38 ms` vs `40.60 ms`, Blood faster)
