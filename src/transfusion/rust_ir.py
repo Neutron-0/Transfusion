@@ -1786,6 +1786,18 @@ def _lower_expr(
                 for sh in shifts
             ]
             return "[" + ", ".join(parts) + "]"
+        if meth in ("to_le", "from_le") and not args and recv_ty in ("i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "isize", "usize"):
+            return recv
+        if meth in ("to_be", "from_be", "swap_bytes") and not args and recv_ty in ("i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "isize", "usize"):
+            if recv_ty in ("i8", "u8"):
+                return recv
+            return f"({recv}).swap_bytes()"
+        if meth in ("rotate_left", "rotate_right") and len(args) == 1 and recv_ty in ("i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "isize", "usize"):
+            recv_norm = "u64" if recv_ty == "usize" else ("i64" if recv_ty == "isize" else recv_ty)
+            arg0_raw = node["args"][0].get("ty", "u32")
+            arg0_norm = "u64" if arg0_raw == "usize" else ("i64" if arg0_raw == "isize" else arg0_raw)
+            sh_expr = args[0] if arg0_norm == recv_norm else f"({args[0]}).to_{recv_norm}()"
+            return f"({recv}).{meth}({sh_expr})"
         if meth == "into" and not args:
             res_ty = node.get("ty", "")
             if res_ty in ("str", "String", "std::string::String", "alloc::string::String") and (

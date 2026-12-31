@@ -132,6 +132,40 @@ class Round28BlockerFixTests(unittest.TestCase):
             bp = _run_in_sandbox(bdir, "blood check && blood test")
             self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
 
+    @unittest.skipUnless(READY, f"requires Docker {DEFAULT_SANDBOX_IMAGE}")
+    def test_int_endian_and_rotate_methods(self) -> None:
+        with TemporaryDirectory(prefix="tf-r28-bits-") as tmp:
+            root = Path(tmp)
+            src = root / "lib.rs"
+            src.write_text(
+                "pub fn le64(x: u64) -> u64 { x.to_le() }\n"
+                "pub fn be64(x: u64) -> u64 { x.to_be() }\n"
+                "pub fn sw32(x: u32) -> u32 { x.swap_bytes() }\n"
+                "pub fn rotl64(x: u64, n: u32) -> u64 { x.rotate_left(n) }\n"
+                "pub fn rotr8(x: u8, n: u32) -> u8 { x.rotate_right(n) }\n",
+                encoding="utf-8",
+            )
+            ir = extract_rust_ir(src)
+            low = lower_rust_ir_to_blood(ir, allow_enums=True)
+            for name in ("le64", "be64", "sw32", "rotl64", "rotr8"):
+                self.assertIn(name, low["functions"], low)
+            bdir = root / "b"
+            bdir.mkdir()
+            (bdir / "package.blood").write_text('Package {\n    name: "p"\n    version: "0.1.0"\n}\n', encoding="utf-8")
+            (bdir / "p.blood").write_text(
+                low["blood_code"]
+                + '\ntest "bits" {\n'
+                + '    assert port_le64(0x0102030405060708u64) == 0x0102030405060708u64\n'
+                + '    assert port_be64(0x0102030405060708u64) == 0x0807060504030201u64\n'
+                + '    assert port_sw32(0x11223344u32) == 0x44332211u32\n'
+                + '    assert port_rotl64(1u64, 68u32) == 16u64\n'
+                + '    assert port_rotr8(0x81u8, 9u32) == 0xc0u8\n'
+                + '}\n',
+                encoding="utf-8",
+            )
+            bp = _run_in_sandbox(bdir, "blood check && blood test")
+            self.assertEqual(bp.returncode, 0, bp.stdout + bp.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
