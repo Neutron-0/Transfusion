@@ -1203,6 +1203,8 @@ def _lower_fmt_format(
         pk = piece_kinds[idx]
         if pk == "arg" and ap.endswith("::new_display"):
             arg_modes.append("display")
+        elif pk == "arg" and ap.endswith("::new_debug"):
+            arg_modes.append("debug")
         elif pk == "arg_02" and ap.endswith("::new_lower_hex"):
             arg_modes.append("hex_lower_02")
         elif pk == "arg_02" and ap.endswith("::new_upper_hex"):
@@ -1226,6 +1228,15 @@ def _lower_fmt_format(
             bty = "u8"
             helper = "_tf_hex_u8_lower" if mode == "hex_lower_02" else "_tf_hex_u8_upper"
             fmt_e = f"{helper}(_fmt_arg_{idx})"
+        elif mode == "debug":
+            if inner_ty in _STR_LIKE_TYPES:
+                bty = "str"
+                fmt_e = f"_tf_debug_str(_fmt_arg_{idx})"
+            elif inner_ty == "char":
+                bty = "u32"
+                fmt_e = f"_tf_debug_char(_fmt_arg_{idx})"
+            else:
+                raise Problem(f"unsupported format! Debug argument type {inner.get('ty', '')}")
         elif inner_ty in _STR_LIKE_TYPES:
             bty = "str"
             fmt_e = f"_fmt_arg_{idx}"
@@ -1460,6 +1471,35 @@ def _lower_expr(
         else:
             raise Problem(f"unsupported for-loop pattern {pkind}")
         it = node["iter"]
+        if (
+            is_enum_tuple
+            and it.get("kind") == "method_call"
+            and it.get("method") == "zip"
+            and len(it.get("args") or []) == 1
+        ):
+            left_it = it["recv"]
+            right_it = it["args"][0]
+            if left_it.get("kind") == "method_call" and left_it.get("method") == "iter" and not left_it.get("args"):
+                left_it = left_it["recv"]
+            if right_it.get("kind") == "method_call" and right_it.get("method") == "iter" and not right_it.get("args"):
+                right_it = right_it["recv"]
+            left_s = _lower_expr(left_it, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            right_s = _lower_expr(right_it, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            b0 = f"let {idx_var} = _zleft[_zidx]\n        " if idx_var != "_" else ""
+            b1 = f"let {var_name} = _zright[_zidx]\n        " if var_name != "_" else ""
+            return (
+                "{\n"
+                f"    let _zleft = {left_s}\n"
+                f"    let _zright = {right_s}\n"
+                "    let _zlen = if _zleft.len() < _zright.len() { _zleft.len() } else { _zright.len() }\n"
+                "    let _zidx = 0u64\n"
+                "    while _zidx < _zlen {\n"
+                f"        {b0}{b1}_zidx = _zidx + 1u64\n"
+                f"        {body_s}\n"
+                "    }\n"
+                "}"
+            )
         if it.get("kind") == "method_call" and it.get("method") == "enumerate" and not it.get("args"):
             it = it["recv"]
         elif is_enum_tuple:
@@ -2513,7 +2553,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             )
             moved_fn_params[symbol] = moved_flags
             tp_str = _format_type_params(tps)
-            ret_sig = "[u8]" if ret == "&[u8]" else ret
+            ret_sig = ret.replace("&[u8]", "[u8]")
             fn_decls.append(f"pub fn {symbol}{tp_str}({sig_params}) -> {ret_sig} {body_src}")
             entry = {
                 "name": name,
@@ -2669,7 +2709,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             )
             moved_fn_params[full] = moved_flags
             tp_str = _format_type_params(tps)
-            ret_sig = "[u8]" if ret == "&[u8]" else ret
+            ret_sig = ret.replace("&[u8]", "[u8]")
             fn_decls.append(f"pub fn {full}{tp_str}({sig_params}) -> {ret_sig} {body_src}")
             emitted_methods[full] = {
                 "name": full,

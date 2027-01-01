@@ -288,7 +288,7 @@ def fix_ownership_patterns(blood_code: str) -> str:
         if m:
             vname = m.group(2)
             window = "\n".join(lines[i + 1:i + 8])
-            if re.search(rf"\.push\(\s*move\s+{re.escape(vname)}\s*\)", window):
+            if re.search(rf"(?:\bmove\s+{re.escape(vname)}\b|\.push\([^)]*\b{re.escape(vname)}\b)", window):
                 lines[i] = f"{m.group(1)}.clone()"
     blood_code = "\n".join(lines)
     blood_code = re.sub(

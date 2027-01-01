@@ -620,9 +620,9 @@ def convert_cli_crate(
         }
 
     blood_code_raw = lowered.get("blood_code", "")
-    for hex_h in ("_tf_hex_u8_lower", "_tf_hex_u8_upper"):
-        if f"{hex_h}(" in blood_code_raw:
-            used_helpers.add(hex_h)
+    for fmt_h in ("_tf_hex_u8_lower", "_tf_hex_u8_upper", "_tf_debug_str", "_tf_debug_char"):
+        if f"{fmt_h}(" in blood_code_raw:
+            used_helpers.add(fmt_h)
     blood_src = _assemble_blood_program(blood_code_raw, used_helpers)
     out_dir = out_dir.resolve()
     mkdir(out_dir)

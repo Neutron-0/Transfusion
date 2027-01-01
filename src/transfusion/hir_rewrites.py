@@ -469,9 +469,48 @@ def rewrite_never_and_const_statics(ir: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def rewrite_or_patterns(ir: dict[str, Any]) -> dict[str, Any]:
+    """Expand match arms with or-patterns (`A(x) | B(x) => body`) into separate arms."""
+    out = copy.deepcopy(ir)
+    changed = False
+
+    def _walk(node: Any) -> Any:
+        nonlocal changed
+        if isinstance(node, list):
+            return [_walk(x) for x in node]
+        if not isinstance(node, dict):
+            return node
+        res = {k: _walk(v) for k, v in node.items()}
+        if res.get("kind") == "match" and isinstance(res.get("arms"), list):
+            new_arms = []
+            for arm in res["arms"]:
+                pat = arm.get("pat") or {}
+                if pat.get("kind") == "or" and isinstance(pat.get("pats"), list) and len(pat["pats"]) >= 2:
+                    changed = True
+                    for sub_pat in pat["pats"]:
+                        new_arms.append({
+                            "pat": copy.deepcopy(sub_pat),
+                            "guard": copy.deepcopy(arm.get("guard")),
+                            "body": copy.deepcopy(arm.get("body")),
+                        })
+                else:
+                    new_arms.append(arm)
+            res["arms"] = new_arms
+        return res
+
+    for coll_key in ("functions", "methods"):
+        for item in out.get(coll_key) or []:
+            if not item.get("blocked_reason") and item.get("body"):
+                item["body"] = _walk(item["body"])
+    if changed:
+        out.setdefault("rewrites_applied", []).append("expand_or_patterns")
+    return out
+
+
 def apply_rewrites(ir: dict[str, Any]) -> dict[str, Any]:
     """Run all whole-program HIR rewrites in canonical order before Blood emission."""
     cur = ir
+    cur = rewrite_or_patterns(cur)
     cur = specialize_trait_methods_and_assoc_types(cur)
     cur = rewrite_dyn_to_enum(cur)
     cur = rewrite_stored_closures(cur)

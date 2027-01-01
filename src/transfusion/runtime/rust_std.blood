@@ -299,3 +299,72 @@ pub fn _tf_hex_u8_upper(b: u8) -> str {
     out.push(digits[lo..(lo + 1u64)]);
     out
 }
+
+pub fn _tf_debug_str(s: str) -> str {
+    let out = "\"";
+    let n = s.len();
+    let i: u64 = 0u64;
+    while i < n {
+        let b = s.byte(i);
+        if b == 34u8 {
+            out.push("\\\"");
+        } else if b == 92u8 {
+            out.push("\\\\");
+        } else if b == 10u8 {
+            out.push("\\n");
+        } else if b == 13u8 {
+            out.push("\\r");
+        } else if b == 9u8 {
+            out.push("\\t");
+        } else if b == 0u8 {
+            out.push("\\0");
+        } else {
+            let step = if b < 128u8 { 1u64 } else if b < 224u8 { 2u64 } else if b < 240u8 { 3u64 } else { 4u64 };
+            let end = if i + step <= n { i + step } else { n };
+            out.push(s[i..end]);
+            i = end;
+            continue;
+        }
+        i = i + 1u64;
+    }
+    out.push("\"");
+    out
+}
+
+pub fn _tf_debug_char(c: u32) -> str {
+    if c == 39u32 {
+        "'\\''"
+    } else if c == 92u32 {
+        "'\\\\'"
+    } else if c == 10u32 {
+        "'\\n'"
+    } else if c == 13u32 {
+        "'\\r'"
+    } else if c == 9u32 {
+        "'\\t'"
+    } else if c == 0u32 {
+        "'\\0'"
+    } else if c >= 32u32 && c < 127u32 {
+        let b = std.bytes.Bytes.new();
+        b.push_byte(39u8);
+        b.push_byte(c.to_u8());
+        b.push_byte(39u8);
+        try { b.to_str()? } catch { _ => "'?'" }
+    } else {
+        let out = "'\\u{";
+        let started = false;
+        let shift: u32 = 28u32;
+        let digits = "0123456789abcdef";
+        while true {
+            let nib = ((c >> shift) & 15u32).to_u64();
+            if nib != 0u64 || started || shift == 0u32 {
+                started = true;
+                out.push(digits[nib..(nib + 1u64)]);
+            }
+            if shift == 0u32 { break; }
+            shift = shift - 4u32;
+        }
+        out.push("}'");
+        out
+    }
+}
