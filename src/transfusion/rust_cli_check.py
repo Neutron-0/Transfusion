@@ -17,7 +17,7 @@ _BLOCKED_SOURCE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("unsafe_not_supported", re.compile(r"\bunsafe\s+(?:fn|impl|trait|extern|\{)")),
     ("threads_not_supported", re.compile(r"\b(?:std::thread|thread::spawn|std::sync::(?:Mutex|RwLock|Arc|Condvar|Barrier|mpsc))")),
     ("raw_pointer_not_supported", re.compile(r"\*(?:const|mut)\s+\w")),
-    ("extern_ffi_not_supported", re.compile(r'\bextern\s+"[^"]+"\s*(?:\{|fn\b)')),
+    ("extern_ffi_not_supported", re.compile(r"\bextern\s+(?:\"[^\"]+\"\s*)?(?:\{|fn\b)")),
 ]
 
 
@@ -49,7 +49,7 @@ def _strip_rust_comments_and_strings(text: str) -> str:
                     out.append("\n" if text[i] == "\n" else " ")
                     i += 1
         elif ch == '"':
-            out.append(" ")
+            out.append('"')
             i += 1
             while i < n and text[i] != '"':
                 if text[i] == "\\" and i + 1 < n:
@@ -59,7 +59,7 @@ def _strip_rust_comments_and_strings(text: str) -> str:
                     out.append("\n" if text[i] == "\n" else " ")
                     i += 1
             if i < n:
-                out.append(" ")
+                out.append('"')
                 i += 1
         else:
             out.append(ch)
