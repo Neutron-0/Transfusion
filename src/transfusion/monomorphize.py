@@ -280,7 +280,7 @@ def monomorphize_hir(ir: dict[str, Any]) -> dict[str, Any]:
             concrete_enums.append(en)
 
     for fn in out.get("functions") or []:
-        if fn.get("blocked_reason"):
+        if fn.get("blocked_reason") or fn.get("is_stub"):
             concrete_fns.append(fn)
             continue
         if _tp_names(fn):
@@ -335,13 +335,16 @@ def monomorphize_hir(ir: dict[str, Any]) -> dict[str, Any]:
         return _subst_ty_str(str(raw_assoc), tmap, resolve_assoc)
 
     def ensure_struct(ty: str) -> str:
-        clean = _strip_refs(ty)
+        raw_ty = (ty or "").strip()
+        if raw_ty in ("&[u8]", "str", "&str", "()", "bool", "char", "f32", "f64") or raw_ty.startswith("&["):
+            return raw_ty
+        clean = _strip_refs(raw_ty)
         base, args = split_generic_type(clean)
         bshort = base.rsplit("::", 1)[-1]
         if bshort in ("Option", "Result", "Vec"):
             return f"{bshort}<{', '.join(ensure_struct(a) for a in _strip_lifetimes(args))}>" if args else bshort
         if bshort not in generic_structs:
-            return clean
+            return raw_ty
         args = _strip_lifetimes(args)
         tmpl = generic_structs[bshort]
         tps = _tp_names(tmpl)

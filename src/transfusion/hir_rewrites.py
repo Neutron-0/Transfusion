@@ -588,9 +588,11 @@ def rewrite_last_mut(ir: dict[str, Any]) -> dict[str, Any]:
 
 def apply_rewrites(ir: dict[str, Any]) -> dict[str, Any]:
     """Run all whole-program HIR rewrites in canonical order before Blood emission."""
+    from .monomorphize import monomorphize_hir
     cur = ir
     cur = rewrite_or_patterns(cur)
     cur = rewrite_last_mut(cur)
+    cur = monomorphize_hir(cur)
     cur = specialize_trait_methods_and_assoc_types(cur)
     cur = rewrite_dyn_to_enum(cur)
     cur = rewrite_stored_closures(cur)
