@@ -35,6 +35,11 @@ DEV_APPS: list[tuple[str, str, str]] = [
 ]
 
 HELD_OUT_APPS: list[tuple[str, str, str]] = [
+    ("rkbys/rmerge-cli", "MIT", ""),
+    ("era-plokhay/field-splitter-rs", "MIT", ""),
+    ("clajax/hexdump-viewer", "MIT", ""),
+    ("zips/robotscheck", "MIT", ""),
+    ("zips/envcheck", "MIT", ""),
 ]
 
 

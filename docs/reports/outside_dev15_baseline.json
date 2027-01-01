@@ -1,0 +1,1129 @@
+{
+  "set": "dev",
+  "converted": 2,
+  "total": 15,
+  "top_blockers": [
+    {
+      "blocker": "fn: unsupported format! specifier (only plain {} Display placeholders supported)",
+      "count": 7
+    },
+    {
+      "blocker": "fn: unsupported Rust type std::collections::BTreeMap<std::string::String, std::string::String>",
+      "count": 7
+    },
+    {
+      "blocker": "fn: unsupported method call iter",
+      "count": 4
+    },
+    {
+      "blocker": "fn: unsupported path std::ops::RangeInclusive::<Idx>::new",
+      "count": 4
+    },
+    {
+      "blocker": "fn: unsupported method call cmp",
+      "count": 3
+    },
+    {
+      "blocker": "fn: unsupported Rust type u128",
+      "count": 2
+    },
+    {
+      "blocker": "fn: trait-bounded generic function unsupported (requires IntoIterator)",
+      "count": 2
+    },
+    {
+      "blocker": "fn: unsupported for-loop iterator std::slice::Chunks<'_, u8>",
+      "count": 2
+    },
+    {
+      "blocker": "fn: tuple pattern in for-loop requires .enumerate()",
+      "count": 2
+    },
+    {
+      "blocker": "fn: unsupported path core::num::<impl usize>::MAX",
+      "count": 2
+    },
+    {
+      "blocker": "fn: unsupported path std::fmt::Arguments::<'a>::from_str",
+      "count": 2
+    },
+    {
+      "blocker": "fn: unsupported method call replace",
+      "count": 2
+    },
+    {
+      "blocker": "fn: unsupported method call to_lowercase",
+      "count": 2
+    },
+    {
+      "blocker": "fn: unsupported Rust type std::borrow::Cow<'_, str>",
+      "count": 2
+    },
+    {
+      "blocker": "fn: unsupported format! Arguments::from_str call",
+      "count": 2
+    },
+    {
+      "blocker": "unsafe_not_supported: unsafe_not_supported: `unsafe extern`",
+      "count": 2
+    },
+    {
+      "blocker": "extern_ffi_not_supported: extern_ffi_not_supported: `extern \" \" {`",
+      "count": 2
+    },
+    {
+      "blocker": "unsafe_not_supported: unsafe_not_supported: `unsafe {`",
+      "count": 2
+    },
+    {
+      "blocker": "fn: unsupported Rust type Stdin",
+      "count": 1
+    },
+    {
+      "blocker": "fn: unsupported method call is_alphabetic",
+      "count": 1
+    },
+    {
+      "blocker": "fn: trait-bounded generic function unsupported (requires BufRead)",
+      "count": 1
+    },
+    {
+      "blocker": "fn: unsupported Rust type std::io::Error",
+      "count": 1
+    },
+    {
+      "blocker": "fn: unsupported path parse_args",
+      "count": 1
+    },
+    {
+      "blocker": "fn: unsupported local item statement",
+      "count": 1
+    },
+    {
+      "blocker": "fn: unsupported method call sort",
+      "count": 1
+    }
+  ],
+  "apps": [
+    {
+      "repo": "adimsaenko/eip55-checksum",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "sha": "bc9aec23a53b",
+      "status": "ok",
+      "build_ok": true,
+      "functions_total": 8,
+      "blocker_count": 0,
+      "blockers": []
+    },
+    {
+      "repo": "azman82/abidec-rs",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "sha": "55b8b819cf40",
+      "status": "ok",
+      "build_ok": true,
+      "functions_total": 12,
+      "blocker_count": 0,
+      "blockers": []
+    },
+    {
+      "repo": "pollic2/wei-fmt",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "sha": "28366bae662e",
+      "status": "blocked",
+      "build_ok": false,
+      "functions_total": 5,
+      "blocker_count": 2,
+      "blockers": [
+        {
+          "kind": "fn",
+          "name": "parse_wei",
+          "reason": "unsupported Rust type u128",
+          "file": "src/format.rs",
+          "line": 5,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "format_wei",
+          "reason": "unsupported Rust type u128",
+          "file": "src/format.rs",
+          "line": 28,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        }
+      ]
+    },
+    {
+      "repo": "0averj/anagram-grouper",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "sha": "462f85a3809f",
+      "status": "blocked",
+      "build_ok": false,
+      "functions_total": 8,
+      "blocker_count": 4,
+      "blockers": [
+        {
+          "kind": "fn",
+          "name": "run",
+          "reason": "unsupported Rust type Stdin",
+          "file": "src/main.rs",
+          "line": 15,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "signature",
+          "reason": "unsupported method call is_alphabetic",
+          "file": "src/lib.rs",
+          "line": 4,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "group_words",
+          "reason": "trait-bounded generic function unsupported (requires IntoIterator)",
+          "file": "src/lib.rs",
+          "line": 14,
+          "rewrite": "Replace trait objects or trait-bounded generics with concrete types and direct functions."
+        },
+        {
+          "kind": "fn",
+          "name": "read_words",
+          "reason": "trait-bounded generic function unsupported (requires BufRead)",
+          "file": "src/lib.rs",
+          "line": 52,
+          "rewrite": "Replace trait objects or trait-bounded generics with concrete types and direct functions."
+        }
+      ]
+    },
+    {
+      "repo": "sarev-p/crc-tool",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "sha": "34cbc8d68ea7",
+      "status": "blocked",
+      "build_ok": false,
+      "functions_total": 9,
+      "blocker_count": 5,
+      "blockers": [
+        {
+          "kind": "fn",
+          "name": "parse_args",
+          "reason": "trait-bounded generic function unsupported (requires IntoIterator)",
+          "file": "src/main.rs",
+          "line": 24,
+          "rewrite": "Replace trait objects or trait-bounded generics with concrete types and direct functions."
+        },
+        {
+          "kind": "fn",
+          "name": "checksum_file",
+          "reason": "unsupported Rust type std::io::Error",
+          "file": "src/main.rs",
+          "line": 70,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "main",
+          "reason": "unsupported path parse_args",
+          "file": "src/main.rs",
+          "line": 88,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "fn",
+          "name": "adler32_update",
+          "reason": "unsupported for-loop iterator std::slice::Chunks<'_, u8>",
+          "file": "src/adler.rs",
+          "line": 19,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "fn",
+          "name": "table",
+          "reason": "unsupported local item statement",
+          "file": "src/crc.rs",
+          "line": 8,
+          "rewrite": "Simplify this item to safe, synchronous, `std`-only Rust using plain structs, enums, loops, and `Option`/`Result`."
+        }
+      ]
+    },
+    {
+      "repo": "b6994/gmatch",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "sha": "635d5391a663",
+      "status": "blocked",
+      "build_ok": false,
+      "functions_total": 14,
+      "blocker_count": 6,
+      "blockers": [
+        {
+          "kind": "fn",
+          "name": "run",
+          "reason": "unsupported method call sort",
+          "file": "src/main.rs",
+          "line": 24,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "walk",
+          "reason": "unsupported Rust type ReadDir",
+          "file": "src/main.rs",
+          "line": 89,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "expand_chars",
+          "reason": "unsupported method call iter",
+          "file": "src/glob.rs",
+          "line": 34,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "fn",
+          "name": "find_close",
+          "reason": "tuple pattern in for-loop requires .enumerate()",
+          "file": "src/glob.rs",
+          "line": 55,
+          "rewrite": "Simplify pattern matching to literals, ranges, wildcards, bindings, tuples, or enum variants."
+        },
+        {
+          "kind": "method",
+          "name": "GlobError._tf_display",
+          "reason": "unsupported method call display",
+          "file": "src/main.rs",
+          "line": 0,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "method",
+          "name": "GlobSet.is_match",
+          "reason": "unsupported Rust type std::borrow::Cow<'_, str>",
+          "file": "src/glob.rs",
+          "line": 19,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        }
+      ]
+    },
+    {
+      "repo": "06-85/semcmp",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "sha": "08c27c73da01",
+      "status": "blocked",
+      "build_ok": false,
+      "functions_total": 6,
+      "blocker_count": 7,
+      "blockers": [
+        {
+          "kind": "fn",
+          "name": "main",
+          "reason": "unsupported method call cmp",
+          "file": "src/main.rs",
+          "line": 12,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "compare_prerelease",
+          "reason": "unsupported method call cmp",
+          "file": "src/lib.rs",
+          "line": 155,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "compare_identifier",
+          "reason": "unsupported method call cmp",
+          "file": "src/lib.rs",
+          "line": 171,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "method",
+          "name": "Version.parse",
+          "reason": "unsupported Rust type std::str::Split<'_, char>",
+          "file": "src/lib.rs",
+          "line": 46,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "method",
+          "name": "Version._tf_display",
+          "reason": "unsupported ? operator on type str",
+          "file": "src/main.rs",
+          "line": 0,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "method",
+          "name": "VersionIndex.insert",
+          "reason": "unsupported Rust type &Version",
+          "file": "src/lib.rs",
+          "line": 192,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "method",
+          "name": "VersionIndex.greater",
+          "reason": "unsupported method call cmp",
+          "file": "src/lib.rs",
+          "line": 205,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        }
+      ]
+    },
+    {
+      "repo": "ete325/keccak-selector",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "sha": "22de574fe8c9",
+      "status": "blocked",
+      "build_ok": false,
+      "functions_total": 9,
+      "blocker_count": 4,
+      "blockers": [
+        {
+          "kind": "fn",
+          "name": "absorb",
+          "reason": "unsupported for-loop iterator std::slice::Chunks<'_, u8>",
+          "file": "src/keccak.rs",
+          "line": 78,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "fn",
+          "name": "keccak256",
+          "reason": "unsupported for-loop iterator std::slice::ChunksMut<'_, u8>",
+          "file": "src/keccak.rs",
+          "line": 88,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "fn",
+          "name": "strip_spaces",
+          "reason": "unsupported method call filter",
+          "file": "src/selector.rs",
+          "line": 30,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "canonicalize",
+          "reason": "unsupported method call unwrap",
+          "file": "src/selector.rs",
+          "line": 36,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        }
+      ]
+    },
+    {
+      "repo": "owlsfiles-ai/bidi-name-guard",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "sha": "cfdcfa1eda7b",
+      "status": "blocked",
+      "build_ok": false,
+      "functions_total": 14,
+      "blocker_count": 10,
+      "blockers": [
+        {
+          "kind": "fn",
+          "name": "is_latin",
+          "reason": "unsupported path std::ops::RangeInclusive::<Idx>::new",
+          "file": "src/lib.rs",
+          "line": 49,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "fn",
+          "name": "is_cyrillic",
+          "reason": "unsupported path std::ops::RangeInclusive::<Idx>::new",
+          "file": "src/lib.rs",
+          "line": 52,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "fn",
+          "name": "is_greek",
+          "reason": "unsupported path std::ops::RangeInclusive::<Idx>::new",
+          "file": "src/lib.rs",
+          "line": 55,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "fn",
+          "name": "check_name",
+          "reason": "unsupported format! specifier (only plain {} Display placeholders supported)",
+          "file": "src/lib.rs",
+          "line": 74,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "collision_key",
+          "reason": "unsupported method call trim_end_matches",
+          "file": "src/lib.rs",
+          "line": 213,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "sanitize",
+          "reason": "unsupported format! specifier (only plain {} Display placeholders supported)",
+          "file": "src/lib.rs",
+          "line": 222,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "json_escape",
+          "reason": "unsupported format! specifier (only plain {} Display placeholders supported)",
+          "file": "src/lib.rs",
+          "line": 234,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "audit_component",
+          "reason": "unsupported Rust type OsStr",
+          "file": "src/lib.rs",
+          "line": 250,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "scan",
+          "reason": "unsupported Rust type std::path::PathBuf",
+          "file": "src/lib.rs",
+          "line": 287,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "render_text",
+          "reason": "unsupported format! specifier (only plain {} Display placeholders supported)",
+          "file": "src/lib.rs",
+          "line": 363,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        }
+      ]
+    },
+    {
+      "repo": "monteiro531/krab-shred",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "sha": "3e17934e7385",
+      "status": "blocked",
+      "build_ok": false,
+      "functions_total": 2,
+      "blocker_count": 1,
+      "blockers": [
+        {
+          "kind": "fn",
+          "name": "shred_file",
+          "reason": "unsupported Rust type Metadata",
+          "file": "src/main.rs",
+          "line": 6,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        }
+      ]
+    },
+    {
+      "repo": "italiy1912/eip55-sum",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "sha": "cf57b718ebd4",
+      "status": "blocked",
+      "build_ok": false,
+      "functions_total": 7,
+      "blocker_count": 4,
+      "blockers": [
+        {
+          "kind": "fn",
+          "name": "run",
+          "reason": "unsupported path std::string::String::as_str",
+          "file": "src/main.rs",
+          "line": 20,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "fn",
+          "name": "keccak256",
+          "reason": "unsupported method call last_mut",
+          "file": "src/keccak.rs",
+          "line": 74,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "normalize",
+          "reason": "unsupported method call push",
+          "file": "src/lib.rs",
+          "line": 36,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "checksum",
+          "reason": "unsupported method call to_ascii_uppercase",
+          "file": "src/lib.rs",
+          "line": 60,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        }
+      ]
+    },
+    {
+      "repo": "italiy1912/abidec-cli",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "sha": "6dee65a60152",
+      "status": "blocked",
+      "build_ok": false,
+      "functions_total": 8,
+      "blocker_count": 4,
+      "blockers": [
+        {
+          "kind": "fn",
+          "name": "parse_types",
+          "reason": "unsupported method call map",
+          "file": "src/abi.rs",
+          "line": 111,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "main",
+          "reason": "tuple pattern in for-loop requires .enumerate()",
+          "file": "src/main.rs",
+          "line": 21,
+          "rewrite": "Simplify pattern matching to literals, ranges, wildcards, bindings, tuples, or enum variants."
+        },
+        {
+          "kind": "fn",
+          "name": "run",
+          "reason": "unsupported method call iter",
+          "file": "src/main.rs",
+          "line": 49,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "method",
+          "name": "U256.to_decimal",
+          "reason": "unsupported for-loop iterator std::slice::IterMut<'_, u8>",
+          "file": "src/abi.rs",
+          "line": 72,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        }
+      ]
+    },
+    {
+      "repo": "frosthootstudio/tstats",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "sha": "d6f0ebf6d060",
+      "status": "blocked",
+      "build_ok": false,
+      "functions_total": 62,
+      "blocker_count": 53,
+      "blockers": [
+        {
+          "kind": "fn",
+          "name": "parse_text",
+          "reason": "unsupported Rust type std::collections::BTreeMap<std::string::String, std::string::String>",
+          "file": "src/csv.rs",
+          "line": 3,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "detect_delimiter",
+          "reason": "unsupported method call next",
+          "file": "src/csv.rs",
+          "line": 35,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "parse_records",
+          "reason": "unsupported Rust type std::iter::Peekable<std::str::Chars<'_>>",
+          "file": "src/csv.rs",
+          "line": 44,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "fn",
+          "name": "parse_object",
+          "reason": "unsupported Rust type std::collections::BTreeMap<std::string::String, std::string::String>",
+          "file": "src/json.rs",
+          "line": 4,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "load",
+          "reason": "unsupported method call to_str",
+          "file": "src/loader.rs",
+          "line": 16,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "load_jsonl",
+          "reason": "unsupported Rust type std::collections::BTreeMap<std::string::String, std::string::String>",
+          "file": "src/loader.rs",
+          "line": 50,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "default_path",
+          "reason": "unsupported Rust type PathBuf",
+          "file": "src/loader.rs",
+          "line": 67,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "render_text",
+          "reason": "unsupported path std::fmt::Arguments::<'a>::from_str_nonconst",
+          "file": "src/output.rs",
+          "line": 7,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "render_group_text",
+          "reason": "unsupported path core::num::<impl usize>::MAX",
+          "file": "src/output.rs",
+          "line": 121,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "fn",
+          "name": "render_markdown",
+          "reason": "unsupported path std::fmt::Arguments::<'a>::from_str",
+          "file": "src/output.rs",
+          "line": 151,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "render_group_markdown",
+          "reason": "unsupported path core::num::<impl usize>::MAX",
+          "file": "src/output.rs",
+          "line": 253,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "fn",
+          "name": "render_json",
+          "reason": "unsupported path std::fmt::Arguments::<'a>::from_str",
+          "file": "src/output.rs",
+          "line": 280,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "render_groups_json",
+          "reason": "unsupported Rust type &&str",
+          "file": "src/output.rs",
+          "line": 389,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "write_equity_csv",
+          "reason": "unsupported Rust type &usize",
+          "file": "src/output.rs",
+          "line": 411,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "format_idr",
+          "reason": "unsupported method call abs",
+          "file": "src/output.rs",
+          "line": 431,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "thousands",
+          "reason": "unsupported method call is_multiple_of",
+          "file": "src/output.rs",
+          "line": 446,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "format_pf",
+          "reason": "unsupported method call is_infinite",
+          "file": "src/output.rs",
+          "line": 458,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "format_r",
+          "reason": "unsupported format! specifier (only plain {} Display placeholders supported)",
+          "file": "src/output.rs",
+          "line": 466,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "truncate_label",
+          "reason": "unsupported method call take",
+          "file": "src/output.rs",
+          "line": 473,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "markdown_cell",
+          "reason": "unsupported method call replace",
+          "file": "src/output.rs",
+          "line": 483,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "json_float",
+          "reason": "unsupported format! specifier (only plain {} Display placeholders supported)",
+          "file": "src/output.rs",
+          "line": 503,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "escape",
+          "reason": "unsupported format! specifier (only plain {} Display placeholders supported)",
+          "file": "src/output.rs",
+          "line": 510,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "compute",
+          "reason": "unsupported path stats::group_by",
+          "file": "src/stats.rs",
+          "line": 67,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "fn",
+          "name": "summarize",
+          "reason": "unsupported method call iter",
+          "file": "src/stats.rs",
+          "line": 86,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "fn",
+          "name": "group_by",
+          "reason": "closure-bounded generic function unsupported (requires Fn)",
+          "file": "src/stats.rs",
+          "line": 222,
+          "rewrite": "Replace trait objects or trait-bounded generics with concrete types and direct functions."
+        },
+        {
+          "kind": "fn",
+          "name": "group_stats",
+          "reason": "unsupported path core::f64::<impl f64>::INFINITY",
+          "file": "src/stats.rs",
+          "line": 250,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "fn",
+          "name": "normalize_key",
+          "reason": "unsupported method call to_lowercase",
+          "file": "src/trade.rs",
+          "line": 99,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "lookup",
+          "reason": "unsupported Rust type std::collections::BTreeMap<std::string::String, std::string::String>",
+          "file": "src/trade.rs",
+          "line": 108,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "normalize_date",
+          "reason": "unsupported method call split",
+          "file": "src/trade.rs",
+          "line": 121,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "excel_serial_to_iso",
+          "reason": "unsupported method call floor",
+          "file": "src/trade.rs",
+          "line": 132,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "parse_number",
+          "reason": "unsupported method call replace",
+          "file": "src/trade.rs",
+          "line": 159,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "parse_file",
+          "reason": "unsupported Rust type std::collections::BTreeMap<std::string::String, std::string::String>",
+          "file": "src/xlsx.rs",
+          "line": 5,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "find_sheet",
+          "reason": "unsupported Rust type std::borrow::Cow<'_, str>",
+          "file": "src/xlsx.rs",
+          "line": 15,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "unzip_entry",
+          "reason": "unsupported Rust type std::borrow::Cow<'_, str>",
+          "file": "src/xlsx.rs",
+          "line": 42,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "parse_sheet_xml",
+          "reason": "unsupported Rust type std::collections::BTreeMap<std::string::String, std::string::String>",
+          "file": "src/xlsx.rs",
+          "line": 57,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "parse_cells",
+          "reason": "unsupported Rust type std::collections::BTreeMap<std::string::String, std::string::String>",
+          "file": "src/xlsx.rs",
+          "line": 106,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "column_letters",
+          "reason": "unsupported method call take_while",
+          "file": "src/xlsx.rs",
+          "line": 156,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "attribute",
+          "reason": "unsupported method call find",
+          "file": "src/xlsx.rs",
+          "line": 163,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "block_contents",
+          "reason": "unsupported path std::ops::RangeInclusive::<Idx>::new",
+          "file": "src/xlsx.rs",
+          "line": 175,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "fn",
+          "name": "all_tag_text",
+          "reason": "unsupported method call into_iter",
+          "file": "src/xlsx.rs",
+          "line": 204,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "fn",
+          "name": "unescape_xml",
+          "reason": "unsupported path core::num::<impl u32>::from_str_radix",
+          "file": "src/xlsx.rs",
+          "line": 227,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "fn",
+          "name": "run",
+          "reason": "unsupported method call unwrap_or_else",
+          "file": "src/main.rs",
+          "line": 47,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "parse_args",
+          "reason": "unsupported format! Arguments::from_str call",
+          "file": "src/main.rs",
+          "line": 127,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "parse_session",
+          "reason": "unsupported method call to_lowercase",
+          "file": "src/main.rs",
+          "line": 277,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "parse_date",
+          "reason": "unsupported method call iter",
+          "file": "src/main.rs",
+          "line": 313,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "fn",
+          "name": "print_help",
+          "reason": "unsupported format! Arguments::from_str call",
+          "file": "src/main.rs",
+          "line": 328,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "method",
+          "name": "Parser.parse_object",
+          "reason": "unsupported Rust type std::collections::BTreeMap<std::string::String, std::string::String>",
+          "file": "src/json.rs",
+          "line": 4,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "method",
+          "name": "Parser.parse_value",
+          "reason": "unsupported method call iter",
+          "file": "src/json.rs",
+          "line": 66,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "method",
+          "name": "Parser.parse_string",
+          "reason": "unsupported path std::ops::RangeInclusive::<Idx>::new",
+          "file": "src/json.rs",
+          "line": 102,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "method",
+          "name": "Parser.parse_hex4",
+          "reason": "unsupported method call to_digit",
+          "file": "src/json.rs",
+          "line": 154,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "method",
+          "name": "Parser.skip_ws",
+          "reason": "unsupported path std::char::methods::<impl char>::is_whitespace",
+          "file": "src/json.rs",
+          "line": 217,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "method",
+          "name": "Parser.expect",
+          "reason": "unsupported format! positional argument reordering unsupported",
+          "file": "src/json.rs",
+          "line": 223,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "method",
+          "name": "Trade.from_fields",
+          "reason": "unsupported Rust type std::collections::BTreeMap<str, str>",
+          "file": "src/trade.rs",
+          "line": 16,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        }
+      ]
+    },
+    {
+      "repo": "majidninja/rotcheck",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "sha": "7f46b7a943fe",
+      "status": "blocked",
+      "build_ok": false,
+      "functions_total": 0,
+      "blocker_count": 3,
+      "blockers": [
+        {
+          "file": "src/main.rs",
+          "line": 42,
+          "kind": "unsafe_not_supported",
+          "reason": "unsafe_not_supported: `unsafe extern`",
+          "rewrite": "Replace `unsafe`/raw pointers with safe Rust slices (`&[T]`/`&mut [T]`) or references."
+        },
+        {
+          "file": "src/main.rs",
+          "line": 42,
+          "kind": "extern_ffi_not_supported",
+          "reason": "extern_ffi_not_supported: `extern \" \" {`",
+          "rewrite": "Remove `extern` FFI declarations and implement the logic in pure safe Rust."
+        },
+        {
+          "file": "src/main.rs",
+          "line": 48,
+          "kind": "unsafe_not_supported",
+          "reason": "unsafe_not_supported: `unsafe {`",
+          "rewrite": "Replace `unsafe`/raw pointers with safe Rust slices (`&[T]`/`&mut [T]`) or references."
+        }
+      ]
+    },
+    {
+      "repo": "horizzon3507/scaffold",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "sha": "4b54897c8927",
+      "status": "blocked",
+      "build_ok": false,
+      "functions_total": 0,
+      "blocker_count": 3,
+      "blockers": [
+        {
+          "file": "src/sigpipe.rs",
+          "line": 11,
+          "kind": "unsafe_not_supported",
+          "reason": "unsafe_not_supported: `unsafe {`",
+          "rewrite": "Replace `unsafe`/raw pointers with safe Rust slices (`&[T]`/`&mut [T]`) or references."
+        },
+        {
+          "file": "src/sigpipe.rs",
+          "line": 12,
+          "kind": "unsafe_not_supported",
+          "reason": "unsafe_not_supported: `unsafe extern`",
+          "rewrite": "Replace `unsafe`/raw pointers with safe Rust slices (`&[T]`/`&mut [T]`) or references."
+        },
+        {
+          "file": "src/sigpipe.rs",
+          "line": 12,
+          "kind": "extern_ffi_not_supported",
+          "reason": "extern_ffi_not_supported: `extern \" \" {`",
+          "rewrite": "Remove `extern` FFI declarations and implement the logic in pure safe Rust."
+        }
+      ]
+    }
+  ]
+}

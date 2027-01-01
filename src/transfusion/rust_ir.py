@@ -1,6 +1,7 @@
 """Compiler-backed Rust IR extraction (rustc_driver) and Blood lowering."""
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
@@ -1527,10 +1528,15 @@ def _lower_expr(
                 "    }\n"
                 "}"
             )
+        is_vec_pair_tuple = False
         if it.get("kind") == "method_call" and it.get("method") == "enumerate" and not it.get("args"):
             it = it["recv"]
         elif is_enum_tuple:
-            raise Problem("tuple pattern in for-loop requires .enumerate()")
+            it_ty_chk = str(it.get("ty", ""))
+            if parse_vec_type(it_ty_chk) is not None or parse_slice_type(it_ty_chk) is not None or _is_fixed_array(it_ty_chk) is not None:
+                is_vec_pair_tuple = True
+            else:
+                raise Problem("tuple pattern in for-loop requires .enumerate()")
         is_chars_it = (
             it.get("kind") == "method_call"
             and it.get("method") == "chars"
@@ -1553,10 +1559,36 @@ def _lower_expr(
             and it.get("method") == "chunks_mut"
             and len(it.get("args") or []) == 1
         )
+        is_iter_mut = (
+            it.get("kind") == "method_call"
+            and it.get("method") == "iter_mut"
+            and not it.get("args")
+        )
         if it.get("kind") == "method_call" and it.get("method") == "iter" and not it.get("args"):
             it = it["recv"]
         body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        bind_idx = f"let {idx_var} = _idx\n        " if is_enum_tuple and idx_var != "_" else ""
+        bind_idx = f"let {idx_var} = _idx\n        " if is_enum_tuple and not is_vec_pair_tuple and idx_var != "_" else ""
+        if is_iter_mut:
+            recv_s = _lower_expr(it["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            def _subst_mut_elem(n: Any) -> Any:
+                if isinstance(n, list):
+                    return [_subst_mut_elem(x) for x in n]
+                if not isinstance(n, dict):
+                    return n
+                if n.get("kind") == "local" and n.get("name") == var_name:
+                    return {"kind": "index", "base": copy.deepcopy(it["recv"]), "idx": {"kind": "local", "name": "_idx", "ty": "u64"}, "ty": n.get("ty", "u8")}
+                return {k: _subst_mut_elem(v) for k, v in n.items()}
+            mut_body = _lower_expr(_subst_mut_elem(node["body"]), known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return (
+                "{\n"
+                f"    let _len = {recv_s}.len()\n"
+                "    let _idx = 0u64\n"
+                "    while _idx < _len {\n"
+                f"        {mut_body}\n"
+                "        _idx = _idx + 1u64\n"
+                "    }\n"
+                "}"
+            )
         if is_chunks_mut_it:
             recv_s = _lower_expr(it["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             sz_s = _lower_expr(it["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
@@ -1678,6 +1710,21 @@ def _lower_expr(
         it_ty = it.get("ty", "")
         if parse_vec_type(it_ty) is not None or parse_slice_type(it_ty) is not None or _is_fixed_array(it_ty) is not None:
             it_s = _lower_expr(it, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if is_vec_pair_tuple:
+                b0 = f"let {idx_var} = _pair.0\n        " if idx_var != "_" else ""
+                b1 = f"let {var_name} = _pair.1\n        " if var_name != "_" else ""
+                return (
+                    "{\n"
+                    f"    let _col = {it_s}\n"
+                    "    let _len = _col.len()\n"
+                    "    let _idx = 0u64\n"
+                    "    while _idx < _len {\n"
+                    "        let _pair = _col[_idx]\n"
+                    f"        {b0}{b1}_idx = _idx + 1u64\n"
+                    f"        {body_s}\n"
+                    "    }\n"
+                    "}"
+                )
             return (
                 "{\n"
                 f"    let _col = {it_s}\n"
