@@ -520,7 +520,7 @@ pub fn res_ok_err(a: Result<i32, i32>) -> i32 {
     a.ok().unwrap_or(0) + a.err().unwrap_or(0)
 }
 pub fn bad_opt_unwrap(a: Option<i32>) -> i32 {
-    a.unwrap()
+    a.unwrap_or_default()
 }
 """,
                 encoding="utf-8",
