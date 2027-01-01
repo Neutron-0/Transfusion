@@ -338,7 +338,19 @@ def dispatch(a):
                 lines.append("")
                 lines.append(f"Blocked ({cat}):")
                 for g in groups[:15]:
-                    lines.append(f"  {g['count']:4d}  {g['error']}")
+                    ex = ""
+                    if g.get("examples"):
+                        fn_ex = g["examples"][0].split("::")[-1]
+                        ex = f" (e.g. {fn_ex})"
+                    lines.append(f"  {g['count']:4d}  {g['error']}{ex}")
+                if len(groups) > 15:
+                    lines.append(f"   ...  and {len(groups) - 15} more reason(s) (pass --json for full list)")
+        if data["verified"] > 0:
+            lines.append("")
+            lines.append(f"Next     transfusion port {a.crate} --out ./ported-blood")
+        elif data["blocked"] > 0:
+            lines.append("")
+            lines.append("Note     0 functions verified; pass --json for all blocked items and examples.")
         return data, "\n".join(lines)
     if a.action == "port":
         if a.function is None and (a.source.is_dir() or a.source.name == "Cargo.toml"):
@@ -356,6 +368,8 @@ def dispatch(a):
                 f"Verified {data['verified']}/{data['total']} ({data['exhaustive']} exhaustive), {data['blocked']} blocked",
                 f"Report   {data['report_path']}",
             ]
+            if data["verified"] == 0 and data["blocked"] > 0:
+                lines.append(f"Note     0 functions verified; package has no ported functions. Run 'transfusion analyze {a.source}' for reasons.")
             if not data["blood_check_ok"] and data.get("blood_check_diag"):
                 lines.append(f"Check    {data['blood_check_diag']}")
             return data, "\n".join(lines)

@@ -1,5 +1,12 @@
 # Rust-to-Blood Converter Progress
 
+## Round 29 (PR #3 Merged, New-User Polish, Exact `format!` & `str::parse::<integer>()`)
+- **PR #3 Gate:** Local CI passed (`376 tests`, `docker_skips=0`) and coverage matched Round 28 (`95/5348`, `11/195`, `2/258`, 0 lost). Marked PR #3 ready, merged into `main` (`3f41fe9`), branched `round29-format-parse-polish` from `main`.
+- **New-user CLI test (3 crates: `utf8-width 0.1.9`, `fnv 1.0.7`, `semver 1.0.28`):** Reclassified `E0133` (`unsafe fn`) from `harness_blocker` to `unsupported_feature` in `src/transfusion/crate_port.py`; updated `src/transfusion/cli.py` to print example function names on blocked lines, note truncated reasons past 15, and emit clear `Next`/`Note` hints (including when `port` verifies `0` functions).
+- **`format!` and `str::parse::<integer>()`:** Added strict `std::fmt::format` lowering (`Arguments::from_str` and plain `{}` `new_display` templates for `str`/int/`bool`; flags/debug/positional/floats stay blocked) and exact-parity `_parse_{int}` helpers (`i8`/`i16`/`i32`/`i64`/`isize`/`u8`/`u16`/`u32`/`u64`/`usize`, returning overflow immediately left-to-right to match Rust on `"+99999999999999999999a"`). Verified `150/150` differential edge cases against `rustc` and added `tests/test_round29_format_parse.py` (positive + negative).
+- **Coverage delta (0 lost):** Primary `95/5348` (`31` exh, `0` gained, `0` lost), second `11/195` (`4` exh, `0` gained, `0` lost), dev `2/258` (`0` gained, `0` lost) — tracked crates calling `format!`/`parse` are co-blocked by other features (custom error types, format specifiers, I/O).
+- **Docs & Demo:** Updated `scripts/update_readme_from_reports.py`, regenerated `README.md` (preserving held-out `6/87`, limits, `nazeeh111` credits, license notices), updated `CHANGELOG.md`, verified `scripts/demo_60s.py` (`5.1s`).
+
 ## Round 28 (Stages 0–7: Complete — PR #2 Merged, 76/76 Audit, +35 Verified, Speed, Usability, Held-Out 6/87, Docs & Assessment)
 - **Stage 5 (Held-Out — one-shot, ZERO converter changes):**
   - Pinned 5 new pure-logic crates in `scripts/round28_held_out_coverage.py` ([round28_held_out.json](reports/round28_held_out.json)): **`6/87` verified (`6` exhaustive, `0` limited, `0` crashes)**: `utf8-width 0.1.9` **`6/7`** (all 6 exhaustive, 256/256 bytes each: `is_width_{0..4}`, `get_width`), `crc16 0.4.0` `0/9`, `base32 1.0.0` `0/23`, `wyhash 0.6.0` `0/47`, `levenshtein 1.0.5` `0/1`.

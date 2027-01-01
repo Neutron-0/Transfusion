@@ -2108,6 +2108,8 @@ def verify_mut_method_sequences(
 
 def _is_harness_blocker_reason(reason: str) -> bool:
     low = reason.lower()
+    if "error[e0133]" in low or "is unsafe and requires unsafe" in low:
+        return False
     return any(
         needle in low
         for needle in (
