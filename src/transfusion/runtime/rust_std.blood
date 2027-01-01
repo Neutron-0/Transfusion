@@ -225,3 +225,57 @@ pub fn _tf_u128_cmp(a: U128, b: U128) -> Ordering {
         _tf_cmp_u64(a.lo, b.lo)
     }
 }
+
+pub fn _tf_is_ascii_hexdigit_u8(b: u8) -> bool {
+    (b >= 48u8 && b <= 57u8)
+        || (b >= 65u8 && b <= 70u8)
+        || (b >= 97u8 && b <= 102u8)
+}
+
+pub fn _tf_is_ascii_alphabetic(ch: u32) -> bool {
+    (ch >= 65u32 && ch <= 90u32) || (ch >= 97u32 && ch <= 122u32)
+}
+
+pub fn _tf_is_ascii_alphabetic_u8(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+}
+
+pub fn _tf_u8_to_ascii_lowercase(b: u8) -> u8 {
+    if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+}
+
+pub fn _tf_u8_to_ascii_uppercase(b: u8) -> u8 {
+    if b >= 97u8 && b <= 122u8 { b - 32u8 } else { b }
+}
+
+pub fn _tf_str_to_ascii_uppercase(s: str) -> str {
+    let b = std.bytes.Bytes.new();
+    let n = s.len();
+    let i: u64 = 0u64;
+    while i < n {
+        let c = s.byte(i);
+        if c >= 97u8 && c <= 122u8 {
+            b.push_byte(c - 32u8);
+        } else {
+            b.push_byte(c);
+        }
+        i = i + 1u64;
+    }
+    try { b.to_str()? } catch { _ => "" }
+}
+
+pub fn _tf_path_join(base: str, child: str) -> str {
+    std.path.join(base, child)
+}
+
+pub fn _tf_path_is_file(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        let st = std.sys.Fs.stat(path)?;
+        match st.kind {
+            .File => true
+            _ => false
+        }
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}

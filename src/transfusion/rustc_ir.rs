@@ -28,6 +28,25 @@ fn esc(s: &str) -> String {
     out
 }
 
+fn def_id_key<'tcx>(tcx: TyCtxt<'tcx>, did: rustc_span::def_id::DefId) -> String {
+    let kname = tcx.crate_name(did.krate).to_string();
+    let dph = format!("{:?}", tcx.def_path_hash(did));
+    let clean: String = dph.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+    format!("{}:{}", kname, clean)
+}
+
+fn canonical_def_path<'tcx>(tcx: TyCtxt<'tcx>, did: rustc_span::def_id::DefId) -> String {
+    let kname = tcx.crate_name(did.krate).to_string();
+    let rel = tcx.def_path(did).to_string_no_crate_verbose();
+    if rel.is_empty() {
+        kname
+    } else if rel.starts_with("::") {
+        format!("{}{}", kname, rel)
+    } else {
+        format!("{}::{}", kname, rel)
+    }
+}
+
 fn orig_ty_str<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> String {
     match ty.kind() {
         ty::Int(ty::IntTy::Isize) => "isize".to_string(),
@@ -278,26 +297,26 @@ fn pat_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, pat: &hir::Pa
                 return "{\"kind\":\"unsupported\",\"reason\":\".. in tuple struct pattern\"}".to_string();
             }
             let res = typeck.qpath_res(&qpath, pat.hir_id);
-            let name = match res {
-                hir::def::Res::Def(_, did) => tcx.def_path_str(did),
-                _ => "unknown".to_string(),
+            let (name, did_s, dpath_s) = match res {
+                hir::def::Res::Def(_, did) => (tcx.def_path_str(did), def_id_key(tcx, did), canonical_def_path(tcx, did)),
+                _ => ("unknown".to_string(), String::new(), String::new()),
             };
             let items: Vec<String> = pats.iter().map(|p| pat_json(tcx, typeck, p)).collect();
-            format!("{{\"kind\":\"tuple_struct\",\"path\":{},\"pats\":[{}]}}", esc(&name), items.join(","))
+            format!("{{\"kind\":\"tuple_struct\",\"path\":{},\"def_id\":{},\"def_path\":{},\"pats\":[{}]}}", esc(&name), esc(&did_s), esc(&dpath_s), items.join(","))
         }
         hir::PatKind::Struct(qpath, fields, rest) => {
             if rest.is_some() {
                 return "{\"kind\":\"unsupported\",\"reason\":\".. in struct pattern\"}".to_string();
             }
             let res = typeck.qpath_res(&qpath, pat.hir_id);
-            let name = match res {
-                hir::def::Res::Def(_, did) => tcx.def_path_str(did),
-                _ => "unknown".to_string(),
+            let (name, did_s, dpath_s) = match res {
+                hir::def::Res::Def(_, did) => (tcx.def_path_str(did), def_id_key(tcx, did), canonical_def_path(tcx, did)),
+                _ => ("unknown".to_string(), String::new(), String::new()),
             };
             let fs: Vec<String> = fields.iter()
                 .map(|f| format!("{{\"name\":{},\"pat\":{}}}", esc(f.ident.name.as_str()), pat_json(tcx, typeck, f.pat)))
                 .collect();
-            format!("{{\"kind\":\"struct\",\"path\":{},\"fields\":[{}]}}", esc(&name), fs.join(","))
+            format!("{{\"kind\":\"struct\",\"path\":{},\"def_id\":{},\"def_path\":{},\"fields\":[{}]}}", esc(&name), esc(&did_s), esc(&dpath_s), fs.join(","))
         }
         hir::PatKind::Or(pats) => {
             let items: Vec<String> = pats.iter().map(|p| pat_json(tcx, typeck, p)).collect();
@@ -353,11 +372,11 @@ fn pat_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, pat: &hir::Pa
                 }
                 hir::PatExprKind::Path(qpath) => {
                     let res = typeck.qpath_res(&qpath, pat_expr.hir_id);
-                    let path = match res {
-                        hir::def::Res::Def(_, did) => tcx.def_path_str(did),
-                        _ => "unknown".to_string(),
+                    let (path, did_s, dpath_s) = match res {
+                        hir::def::Res::Def(_, did) => (tcx.def_path_str(did), def_id_key(tcx, did), canonical_def_path(tcx, did)),
+                        _ => ("unknown".to_string(), String::new(), String::new()),
                     };
-                    format!("{{\"kind\":\"path\",\"path\":{}}}", esc(&path))
+                    format!("{{\"kind\":\"path\",\"path\":{},\"def_id\":{},\"def_path\":{}}}", esc(&path), esc(&did_s), esc(&dpath_s))
                 }
             }
         }
@@ -394,7 +413,9 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
                 hir::def::Res::Def(hir::def::DefKind::Ctor(..), did) => {
                     let parent = tcx.parent(did);
                     let path = tcx.def_path_str(parent);
-                    format!("{{\"kind\":\"ctor\",\"path\":{},\"ty\":{}}}", esc(&path), esc(&ty))
+                    let did_s = def_id_key(tcx, parent);
+                    let dpath_s = canonical_def_path(tcx, parent);
+                    format!("{{\"kind\":\"ctor\",\"path\":{},\"def_id\":{},\"def_path\":{},\"ty\":{}}}", esc(&path), esc(&did_s), esc(&dpath_s), esc(&ty))
                 }
                 hir::def::Res::SelfCtor(impl_did) => {
                     let path = ty_str(tcx, tcx.type_of(impl_did).skip_binder());
@@ -402,6 +423,8 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
                 }
                 hir::def::Res::Def(hir::def::DefKind::Const | hir::def::DefKind::AssocConst, did) => {
                     let path = tcx.def_path_str(did);
+                    let did_s = def_id_key(tcx, did);
+                    let dpath_s = canonical_def_path(tcx, did);
                     if let Some(local_did) = did.as_local() {
                         let body_id_opt = match tcx.hir_node_by_def_id(local_did) {
                             hir::Node::Item(item) => match item.kind {
@@ -417,15 +440,17 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
                         if let Some(body_id) = body_id_opt {
                             let c_typeck = tcx.typeck(local_did);
                             let c_expr = expr_json(tcx, c_typeck, tcx.hir_body(body_id).value);
-                            return format!("{{\"kind\":\"const_ref\",\"path\":{},\"ty\":{},\"expr\":{}}}",
-                                           esc(&path), esc(&ty), c_expr);
+                            return format!("{{\"kind\":\"const_ref\",\"path\":{},\"def_id\":{},\"def_path\":{},\"ty\":{},\"expr\":{}}}",
+                                           esc(&path), esc(&did_s), esc(&dpath_s), esc(&ty), c_expr);
                         }
                     }
-                    format!("{{\"kind\":\"path\",\"path\":{},\"ty\":{}}}", esc(&path), esc(&ty))
+                    format!("{{\"kind\":\"path\",\"path\":{},\"def_id\":{},\"def_path\":{},\"ty\":{}}}", esc(&path), esc(&did_s), esc(&dpath_s), esc(&ty))
                 }
                 hir::def::Res::Def(_, did) => {
                     let path = tcx.def_path_str(did);
-                    format!("{{\"kind\":\"path\",\"path\":{},\"ty\":{}}}", esc(&path), esc(&ty))
+                    let did_s = def_id_key(tcx, did);
+                    let dpath_s = canonical_def_path(tcx, did);
+                    format!("{{\"kind\":\"path\",\"path\":{},\"def_id\":{},\"def_path\":{},\"ty\":{}}}", esc(&path), esc(&did_s), esc(&dpath_s), esc(&ty))
                 }
                 _ => format!("{{\"kind\":\"unsupported\",\"reason\":\"unresolved path\"}}"),
             }
@@ -534,15 +559,15 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
                 return "{\"kind\":\"unsupported\",\"reason\":\"struct update syntax ..base\"}".to_string();
             }
             let res = typeck.qpath_res(qpath, expr.hir_id);
-            let path = match res {
-                hir::def::Res::Def(_, did) => tcx.def_path_str(did),
-                _ => ty.clone(),
+            let (path, did_s, dpath_s) = match res {
+                hir::def::Res::Def(_, did) => (tcx.def_path_str(did), def_id_key(tcx, did), canonical_def_path(tcx, did)),
+                _ => (ty.clone(), String::new(), String::new()),
             };
             let fs: Vec<String> = fields.iter()
                 .map(|f| format!("{{\"name\":{},\"expr\":{}}}", esc(f.ident.name.as_str()), expr_json(tcx, typeck, f.expr)))
                 .collect();
-            format!("{{\"kind\":\"struct_lit\",\"path\":{},\"ty\":{},\"fields\":[{}]}}",
-                    esc(&path), esc(&ty), fs.join(","))
+            format!("{{\"kind\":\"struct_lit\",\"path\":{},\"def_id\":{},\"def_path\":{},\"ty\":{},\"fields\":[{}]}}",
+                    esc(&path), esc(&did_s), esc(&dpath_s), esc(&ty), fs.join(","))
         }
         hir::ExprKind::Field(base, ident) => {
             format!("{{\"kind\":\"field\",\"base\":{},\"field\":{},\"ty\":{}}}",
@@ -634,8 +659,12 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
         }
         hir::ExprKind::MethodCall(seg, recv, args, _) => {
             let a_json: Vec<String> = args.iter().map(|a| expr_json(tcx, typeck, a)).collect();
-            format!("{{\"kind\":\"method_call\",\"method\":{},\"ty\":{},\"recv\":{},\"args\":[{}]}}",
-                    esc(seg.ident.name.as_str()), esc(&ty), expr_json(tcx, typeck, recv), a_json.join(","))
+            let (did_s, dpath_s) = match typeck.type_dependent_def_id(expr.hir_id) {
+                Some(did) => (def_id_key(tcx, did), canonical_def_path(tcx, did)),
+                None => (String::new(), String::new()),
+            };
+            format!("{{\"kind\":\"method_call\",\"method\":{},\"def_id\":{},\"def_path\":{},\"ty\":{},\"recv\":{},\"args\":[{}]}}",
+                    esc(seg.ident.name.as_str()), esc(&did_s), esc(&dpath_s), esc(&ty), expr_json(tcx, typeck, recv), a_json.join(","))
         }
         hir::ExprKind::DropTemps(inner) => expr_json(tcx, typeck, inner),
         hir::ExprKind::Type(inner, _) => expr_json(tcx, typeck, inner),
@@ -724,6 +753,7 @@ impl rustc_driver::Callbacks for Extract {
         let mut enums = Vec::new();
         let mut functions = Vec::new();
         let mut methods = Vec::new();
+        let mut consts = Vec::new();
         let mut custom_default_types: Vec<String> = Vec::new();
 
         for id in tcx.hir_free_items() {
@@ -759,8 +789,10 @@ impl rustc_driver::Callbacks for Extract {
                         })
                         .collect();
                     let fpath = tcx.def_path_str(def_id.to_def_id());
-                    structs.push(format!("{{\"name\":{},\"path\":{},\"public\":{},\"is_tuple\":{},\"type_params\":{},\"fields\":[{}],\"blocked_reason\":null}}",
-                                         esc(&name), esc(&fpath), public, is_tuple, format_type_params_json(&type_params), fs.join(",")));
+                    let did_s = def_id_key(tcx, def_id.to_def_id());
+                    let dpath_s = canonical_def_path(tcx, def_id.to_def_id());
+                    structs.push(format!("{{\"name\":{},\"path\":{},\"def_id\":{},\"def_path\":{},\"public\":{},\"is_tuple\":{},\"type_params\":{},\"fields\":[{}],\"blocked_reason\":null}}",
+                                         esc(&name), esc(&fpath), esc(&did_s), esc(&dpath_s), public, is_tuple, format_type_params_json(&type_params), fs.join(",")));
                 }
                 hir::ItemKind::Enum(_, _, _) => {
                     let name = tcx.item_name(def_id.to_def_id()).to_string();
@@ -792,11 +824,15 @@ impl rustc_driver::Callbacks for Extract {
                                         esc(f.name.as_str()), esc(&ty_str(tcx, fty)), esc(&orig_ty_str(tcx, fty)))
                             })
                             .collect();
-                        format!("{{\"name\":{},\"kind\":{},\"fields\":[{}]}}", esc(v.name.as_str()), esc(kind), fs.join(","))
+                        let vdid_s = def_id_key(tcx, v.def_id);
+                        let vdpath_s = canonical_def_path(tcx, v.def_id);
+                        format!("{{\"name\":{},\"def_id\":{},\"def_path\":{},\"kind\":{},\"fields\":[{}]}}", esc(v.name.as_str()), esc(&vdid_s), esc(&vdpath_s), esc(kind), fs.join(","))
                     }).collect();
                     let fpath = tcx.def_path_str(def_id.to_def_id());
-                    enums.push(format!("{{\"name\":{},\"path\":{},\"public\":{},\"type_params\":{},\"variants\":[{}],\"blocked_reason\":null}}",
-                                       esc(&name), esc(&fpath), public, format_type_params_json(&type_params), vs.join(",")));
+                    let did_s = def_id_key(tcx, def_id.to_def_id());
+                    let dpath_s = canonical_def_path(tcx, def_id.to_def_id());
+                    enums.push(format!("{{\"name\":{},\"path\":{},\"def_id\":{},\"def_path\":{},\"public\":{},\"type_params\":{},\"variants\":[{}],\"blocked_reason\":null}}",
+                                       esc(&name), esc(&fpath), esc(&did_s), esc(&dpath_s), public, format_type_params_json(&type_params), vs.join(",")));
                 }
                 hir::ItemKind::Fn { sig: _, generics: _, body: body_id, .. } => {
                     let name = tcx.item_name(def_id.to_def_id()).to_string();
@@ -839,9 +875,11 @@ impl rustc_driver::Callbacks for Extract {
                     let ret_is_ref = is_non_str_ref(fn_sig.output());
                     let body_json = expr_json(tcx, typeck, body.value);
                     let fpath = tcx.def_path_str(def_id.to_def_id());
+                    let did_s = def_id_key(tcx, def_id.to_def_id());
+                    let dpath_s = canonical_def_path(tcx, def_id.to_def_id());
                     functions.push(format!(
-                        "{{\"name\":{},\"path\":{},\"public\":{},\"type_params\":{},\"params\":[{}],\"result\":{},\"result_is_ref\":{},\"body\":{},\"blocked_reason\":null}}",
-                        esc(&name), esc(&fpath), public, format_type_params_json(&type_params), params.join(","), esc(&ret), ret_is_ref, body_json
+                        "{{\"name\":{},\"path\":{},\"def_id\":{},\"def_path\":{},\"public\":{},\"type_params\":{},\"params\":[{}],\"result\":{},\"result_is_ref\":{},\"body\":{},\"blocked_reason\":null}}",
+                        esc(&name), esc(&fpath), esc(&did_s), esc(&dpath_s), public, format_type_params_json(&type_params), params.join(","), esc(&ret), ret_is_ref, body_json
                     ));
                 }
                 hir::ItemKind::Impl(imp) if imp.of_trait.is_none() => {
@@ -932,9 +970,11 @@ impl rustc_driver::Callbacks for Extract {
                         let ret_is_ref = is_non_str_ref(fn_sig.output());
                         let body_json = expr_json(tcx, typeck, body.value);
                         let mpath = tcx.def_path_str(m_def.to_def_id());
+                        let mdid_s = def_id_key(tcx, m_def.to_def_id());
+                        let mdpath_s = canonical_def_path(tcx, m_def.to_def_id());
                         methods.push(format!(
-                            "{{\"type\":{},\"self_ty\":{},\"name\":{},\"path\":{},\"public\":{},\"type_params\":{},\"params\":[{}],\"result\":{},\"result_is_ref\":{},\"body\":{},\"blocked_reason\":null}}",
-                            esc(&base_ty), esc(&self_ty), esc(&m_name), esc(&mpath), public, format_type_params_json(&combined_tp), params.join(","), esc(&ret), ret_is_ref, body_json
+                            "{{\"type\":{},\"self_ty\":{},\"name\":{},\"path\":{},\"def_id\":{},\"def_path\":{},\"public\":{},\"type_params\":{},\"params\":[{}],\"result\":{},\"result_is_ref\":{},\"body\":{},\"blocked_reason\":null}}",
+                            esc(&base_ty), esc(&self_ty), esc(&m_name), esc(&mpath), esc(&mdid_s), esc(&mdpath_s), public, format_type_params_json(&combined_tp), params.join(","), esc(&ret), ret_is_ref, body_json
                         ));
                     }
                 }
@@ -999,12 +1039,26 @@ impl rustc_driver::Callbacks for Extract {
                             let ret_is_ref = is_non_str_ref(fn_sig.output());
                             let body_json = expr_json(tcx, typeck, body.value);
                             let mpath = tcx.def_path_str(m_def.to_def_id());
+                            let mdid_s = def_id_key(tcx, m_def.to_def_id());
+                            let mdpath_s = canonical_def_path(tcx, m_def.to_def_id());
                             methods.push(format!(
-                                "{{\"type\":{},\"self_ty\":{},\"name\":{},\"path\":{},\"trait\":{},\"assoc_types\":{},\"public\":true,\"type_params\":[],\"params\":[{}],\"result\":{},\"result_is_ref\":{},\"body\":{},\"blocked_reason\":null}}",
-                                esc(&base_ty), esc(&self_ty), esc(&m_name), esc(&mpath), esc(&tpath), assoc_json, params.join(","), esc(&ret), ret_is_ref, body_json
+                                "{{\"type\":{},\"self_ty\":{},\"name\":{},\"path\":{},\"def_id\":{},\"def_path\":{},\"trait\":{},\"assoc_types\":{},\"public\":true,\"type_params\":[],\"params\":[{}],\"result\":{},\"result_is_ref\":{},\"body\":{},\"blocked_reason\":null}}",
+                                esc(&base_ty), esc(&self_ty), esc(&m_name), esc(&mpath), esc(&mdid_s), esc(&mdpath_s), esc(&tpath), assoc_json, params.join(","), esc(&ret), ret_is_ref, body_json
                             ));
                         }
                     }
+                }
+                hir::ItemKind::Const(_, _, _, hir::ConstItemRhs::Body(body_id)) => {
+                    let name = tcx.item_name(def_id.to_def_id()).to_string();
+                    let did_s = def_id_key(tcx, def_id.to_def_id());
+                    let dpath_s = canonical_def_path(tcx, def_id.to_def_id());
+                    let c_ty = ty_str(tcx, tcx.type_of(def_id).skip_binder());
+                    let c_typeck = tcx.typeck(def_id);
+                    let c_expr = expr_json(tcx, c_typeck, tcx.hir_body(body_id).value);
+                    consts.push(format!(
+                        "{{\"name\":{},\"def_id\":{},\"def_path\":{},\"ty\":{},\"expr\":{}}}",
+                        esc(&name), esc(&did_s), esc(&dpath_s), esc(&c_ty), c_expr
+                    ));
                 }
                 _ => {}
             }
@@ -1017,8 +1071,8 @@ impl rustc_driver::Callbacks for Extract {
             .map(|w| w[1].clone())
             .unwrap_or_else(|| "lib".to_string());
         let json_out = format!(
-            "{{\"crate\":{},\"crate_type\":{},\"structs\":[{}],\"enums\":[{}],\"functions\":[{}],\"methods\":[{}],\"custom_default_types\":[{}]}}",
-            esc(&crate_name), esc(&crate_type), structs.join(","), enums.join(","), functions.join(","), methods.join(","), custom_default_types.join(",")
+            "{{\"crate\":{},\"crate_type\":{},\"structs\":[{}],\"enums\":[{}],\"functions\":[{}],\"methods\":[{}],\"consts\":[{}],\"custom_default_types\":[{}]}}",
+            esc(&crate_name), esc(&crate_type), structs.join(","), enums.join(","), functions.join(","), methods.join(","), consts.join(","), custom_default_types.join(",")
         );
         if let Ok(out_dir) = env::var("TRANSFUSION_IR_OUT_DIR") {
             let out_path = std::path::Path::new(&out_dir).join(format!("{}_{}_{}.json", crate_name, crate_type, std::process::id()));

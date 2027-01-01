@@ -120,9 +120,19 @@ def extract_rust_ir(source_path: Path, *, image: str = DEFAULT_SANDBOX_IMAGE, ed
 
 def _is_fixed_array(ty: str) -> tuple[str, int] | None:
     import re
-    m = re.fullmatch(r"\[(i8|u8|i16|u16|i32|u32|i64|u64); (\d+)\]", ty)
+    m = re.fullmatch(r"\[(i8|u8|i16|u16|i32|u32|i64|u64|isize|usize|char|bool|f64); (\d+)\]", ty)
     if m:
         return m.group(1), int(m.group(2))
+    return None
+
+
+def parse_box_type(ty: str) -> str | None:
+    """Return inner type if ty is Box<T>, else None."""
+    for prefix in ("std::boxed::Box<", "alloc::boxed::Box<", "Box<"):
+        if ty.startswith(prefix) and ty.endswith(">"):
+            inner = ty[len(prefix):-1].strip()
+            if inner:
+                return inner
     return None
 
 
@@ -261,13 +271,20 @@ def _builtin_opt_res_ctor(path: str) -> str | None:
 
 
 def _normalize_inner_ty(ty: str) -> str:
-    if ty in ("&str", "String", "std::string::String", "alloc::string::String"):
+    t = ty.strip()
+    if t in ("&str", "&'static str", "String", "std::string::String", "alloc::string::String"):
         return "str"
-    if ty == "usize":
+    if t.startswith("&'") and t.endswith(" str"):
+        return "str"
+    if t == "usize":
         return "u64"
-    if ty == "isize":
+    if t == "isize":
         return "i64"
-    return ty
+    if t == "char":
+        return "u32"
+    if t in ("std::cmp::Ordering", "core::cmp::Ordering", "Ordering"):
+        return "Ordering"
+    return t
 
 
 def _parse_generic_app(ty: str) -> tuple[str, list[str]] | None:
@@ -513,22 +530,46 @@ def _check_ty(
     allow_string: bool = True,
     type_params: frozenset[str] | set[str] = frozenset(),
 ) -> str:
-    if ty in ("String", "std::string::String", "alloc::string::String") and allow_string:
+    t = ty.strip()
+    if t in ("String", "std::string::String", "alloc::string::String") and allow_string:
         return "str"
-    if ty == "char":
+    if t in ("&str", "&'static str") or (t.startswith("&'") and t.endswith(" str")):
+        return "str"
+    if t in ("std::cmp::Ordering", "core::cmp::Ordering", "Ordering"):
+        return "Ordering"
+    if t == "char":
         return "u32"
-    if ty == "usize":
+    if t == "usize":
         return "u64"
-    if ty == "isize":
+    if t == "isize":
         return "i64"
-    if ty in type_params:
-        return ty
-    if ty in _SCALARS or ty in known_types or ty == "()" or _is_fixed_array(ty) is not None:
-        return ty
-    if "::" in ty:
-        short = ty.split("::")[-1]
+    if t in type_params:
+        return t
+    if t in _SCALARS or t in known_types or t == "()":
+        return t
+    arr = _is_fixed_array(t)
+    if arr is not None:
+        elem_t, arr_n = arr
+        norm_e = _normalize_inner_ty(elem_t)
+        return f"[{norm_e}; {arr_n}]"
+    if "::" in t:
+        short = t.split("::")[-1]
         if short in known_types:
             return short
+    if t.startswith("&") and not t.startswith("&mut ") and not t.startswith("&["):
+        # Shared references borrow by default in Blood; strip lifetime if present.
+        rest = t[1:].strip()
+        if rest.startswith("'"):
+            sp = rest.find(" ")
+            if sp > 0:
+                rest = rest[sp + 1:].strip()
+        if rest and not rest.startswith("mut "):
+            return _check_ty(rest, known_types, allow_string=allow_string, type_params=type_params)
+    box_inner = parse_box_type(t)
+    if box_inner is not None:
+        inner_checked = _check_ty(_normalize_inner_ty(box_inner), known_types, allow_string=allow_string, type_params=type_params)
+        return f"Box<{inner_checked}>"
+    ty = t
     tup_elems = parse_tuple_type(ty)
     if tup_elems is not None:
         checked = [_check_ty(et, known_types, allow_string=allow_string, type_params=type_params) for et in tup_elems]
@@ -2207,108 +2248,161 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
     decls: list[str] = []
 
     non_copy_structs: set[str] = set()
-    pending_structs = []
+    non_copy_enums: set[str] = set()
+    pending_types: list[tuple[str, dict[str, Any]]] = []
     for st in ir.get("structs", []):
         if st.get("blocked_reason"):
             blocked_items.append({"kind": "struct", "name": st["name"], "reason": st["blocked_reason"]})
         else:
-            pending_structs.append(st)
-
-    while pending_structs:
-        next_pending = []
-        progressed = False
-        for st in pending_structs:
-            st_tps = st.get("type_params") or []
-            st_tp_names = frozenset(tp["name"] for tp in st_tps)
-            try:
-                fields_src = []
-                is_copy = not st_tps
-                has_collection = False
-                for f in st["fields"]:
-                    fty = _check_ty(f["ty"], known_structs, type_params=st_tp_names)
-                    is_col = (
-                        parse_vec_type(fty) is not None
-                        or parse_slice_type(fty) is not None
-                        or parse_map_type(fty) is not None
-                        or parse_set_type(fty) is not None
-                    )
-                    if fty == "str" or fty in non_copy_structs or is_col:
-                        is_copy = False
-                    if is_col:
-                        has_collection = True
-                    vis = "pub " if f.get("public") else ""
-                    fields_src.append(f"    {vis}{_blood_ident(f['name'])}: {fty}")
-                known_structs.add(st["name"])
-                if not is_copy:
-                    non_copy_structs.add(st["name"])
-                vis = "pub " if st.get("public") else ""
-                derive = "@derive(Copy, std.Eq, std.Show)" if is_copy else ("@derive(std.Eq)" if (st_tps or has_collection) else "@derive(std.Eq, std.Show)")
-                tp_str = _format_type_params(st_tps)
-                decls.append(f"{derive}\n{vis}struct {st['name']}{tp_str} {{\n" + "\n".join(fields_src) + "\n}")
-                progressed = True
-            except Problem:
-                next_pending.append(st)
-            except Exception as exc:
-                blocked_items.append({"kind": "struct", "name": st.get("name", "<unknown>"), "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
-                progressed = True
-        if not progressed:
-            for st in next_pending:
-                st_tps = st.get("type_params") or []
-                st_tp_names = frozenset(tp["name"] for tp in st_tps)
-                try:
-                    for f in st["fields"]:
-                        _check_ty(f["ty"], known_structs, type_params=st_tp_names)
-                except Problem as exc:
-                    blocked_items.append({"kind": "struct", "name": st["name"], "reason": str(exc)})
-                except Exception as exc:
-                    blocked_items.append({"kind": "struct", "name": st.get("name", "<unknown>"), "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
-            break
-        pending_structs = next_pending
-
+            pending_types.append(("struct", st))
     if allow_enums:
-        non_copy_enums: set[str] = set()
         for en in ir.get("enums", []):
             if en.get("blocked_reason"):
                 blocked_items.append({"kind": "enum", "name": en["name"], "reason": en["blocked_reason"]})
-                continue
-            en_tps = en.get("type_params") or []
-            en_tp_names = frozenset(tp["name"] for tp in en_tps)
-            try:
-                vars_src = []
-                is_copy = not en_tps
-                for v in en["variants"]:
-                    if v["kind"] == "unit":
-                        vars_src.append(f"    {v['name']}")
-                    elif v["kind"] == "tuple":
-                        ftys_list = []
-                        for f in v["fields"]:
-                            fty = _check_ty(f["ty"], known_structs, type_params=en_tp_names)
-                            if fty == "str" or fty in non_copy_structs or fty in non_copy_enums or parse_vec_type(fty) is not None or parse_slice_type(fty) is not None:
-                                is_copy = False
-                            ftys_list.append(fty)
-                        vars_src.append(f"    {v['name']}({', '.join(ftys_list)})")
-                    else:
-                        fs_list = []
-                        for f in v["fields"]:
-                            fty = _check_ty(f["ty"], known_structs, type_params=en_tp_names)
-                            if fty == "str" or fty in non_copy_structs or fty in non_copy_enums or parse_vec_type(fty) is not None or parse_slice_type(fty) is not None:
-                                is_copy = False
-                            fs_list.append(f"{f['name']}: {fty}")
-                        vars_src.append(f"    {v['name']} {{ {', '.join(fs_list)} }}")
-                known_enums[en["name"]] = en
-                if not is_copy:
-                    non_copy_enums.add(en["name"])
-                vis = "pub " if en.get("public") else ""
-                derive = "@derive(Copy, std.Eq)" if is_copy else "@derive(std.Eq)"
-                tp_str = _format_type_params(en_tps)
-                decls.append(f"{derive}\n{vis}enum {en['name']}{tp_str} {{\n" + "\n".join(vars_src) + "\n}")
-            except Problem as exc:
-                blocked_items.append({"kind": "enum", "name": en["name"], "reason": str(exc)})
-            except Exception as exc:
-                blocked_items.append({"kind": "enum", "name": en.get("name", "<unknown>"), "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
+            else:
+                pending_types.append(("enum", en))
     else:
         for en in ir.get("enums", []):
             blocked_items.append({"kind": "enum", "name": en["name"], "reason": "enums not enabled in this pass"})
+
+    def _is_non_copy_field(fty: str) -> bool:
+        return (
+            fty == "str"
+            or fty in non_copy_structs
+            or fty in non_copy_enums
+            or parse_vec_type(fty) is not None
+            or parse_slice_type(fty) is not None
+            or parse_map_type(fty) is not None
+            or parse_set_type(fty) is not None
+            or parse_box_type(fty) is not None
+        )
+
+    def _try_lower_type_item(kind: str, item: dict[str, Any], known_so_far: set[str]) -> str | None:
+        if kind == "struct":
+            st_tps = item.get("type_params") or []
+            st_tp_names = frozenset(tp["name"] for tp in st_tps)
+            fields_src = []
+            is_copy = not st_tps
+            has_collection = False
+            for f in item["fields"]:
+                fty = _check_ty(f["ty"], known_so_far, type_params=st_tp_names)
+                is_col = (
+                    parse_vec_type(fty) is not None
+                    or parse_slice_type(fty) is not None
+                    or parse_map_type(fty) is not None
+                    or parse_set_type(fty) is not None
+                )
+                if _is_non_copy_field(fty):
+                    is_copy = False
+                if is_col:
+                    has_collection = True
+                vis = "pub " if f.get("public") else ""
+                fields_src.append(f"    {vis}{_blood_ident(f['name'])}: {fty}")
+            known_structs.add(item["name"])
+            if not is_copy:
+                non_copy_structs.add(item["name"])
+            vis = "pub " if item.get("public") else ""
+            derive = "@derive(Copy, std.Eq, std.Show)" if is_copy else ("@derive(std.Eq)" if (st_tps or has_collection) else "@derive(std.Eq, std.Show)")
+            tp_str = _format_type_params(st_tps)
+            return f"{derive}\n{vis}struct {item['name']}{tp_str} {{\n" + "\n".join(fields_src) + "\n}"
+        else:
+            en_tps = item.get("type_params") or []
+            en_tp_names = frozenset(tp["name"] for tp in en_tps)
+            vars_src = []
+            is_copy = not en_tps
+            for v in item["variants"]:
+                if v["kind"] == "unit":
+                    vars_src.append(f"    {v['name']}")
+                elif v["kind"] == "tuple":
+                    ftys_list = []
+                    for f in v["fields"]:
+                        fty = _check_ty(f["ty"], known_so_far, type_params=en_tp_names)
+                        if _is_non_copy_field(fty):
+                            is_copy = False
+                        ftys_list.append(fty)
+                    vars_src.append(f"    {v['name']}({', '.join(ftys_list)})")
+                else:
+                    fs_list = []
+                    for f in v["fields"]:
+                        fty = _check_ty(f["ty"], known_so_far, type_params=en_tp_names)
+                        if _is_non_copy_field(fty):
+                            is_copy = False
+                        fs_list.append(f"{f['name']}: {fty}")
+                    vars_src.append(f"    {v['name']} {{ {', '.join(fs_list)} }}")
+            known_enums[item["name"]] = item
+            if not is_copy:
+                non_copy_enums.add(item["name"])
+            vis = "pub " if item.get("public") else ""
+            derive = "@derive(Copy, std.Eq)" if is_copy else "@derive(std.Eq)"
+            tp_str = _format_type_params(en_tps)
+            return f"{derive}\n{vis}enum {item['name']}{tp_str} {{\n" + "\n".join(vars_src) + "\n}"
+
+    while pending_types:
+        next_pending: list[tuple[str, dict[str, Any]]] = []
+        progressed = False
+        # Allow self-references through Box<T> by including pending names on recursive pass.
+        known_so_far = known_structs | set(known_enums.keys())
+        for kind, item in pending_types:
+            try:
+                decl = _try_lower_type_item(kind, item, known_so_far)
+                if decl:
+                    decls.append(decl)
+                progressed = True
+            except Problem:
+                next_pending.append((kind, item))
+            except Exception as exc:
+                blocked_items.append({"kind": kind, "name": item.get("name", "<unknown>"), "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
+                progressed = True
+        if not progressed:
+            # Second chance: allow Box<Self> / mutually recursive types that reference pending names.
+            pending_names = {it["name"] for _, it in next_pending if it.get("name")}
+            speculative_known = known_so_far | pending_names
+            # Verify every non-Box reference is actually valid before accepting recursive types.
+            for kind, item in next_pending:
+                tps = item.get("type_params") or []
+                tp_names = frozenset(tp["name"] for tp in tps)
+                all_ftys = (
+                    [f["ty"] for f in item.get("fields", [])]
+                    if kind == "struct"
+                    else [f["ty"] for v in item.get("variants", []) for f in v.get("fields", [])]
+                )
+                has_boxed_rec = any(parse_box_type(ft) is not None for ft in all_ftys)
+                if has_boxed_rec:
+                    try:
+                        decl = _try_lower_type_item(kind, item, speculative_known)
+                        if decl:
+                            decls.append(decl)
+                        progressed = True
+                        continue
+                    except Problem:
+                        pass
+                try:
+                    for ft in all_ftys:
+                        _check_ty(ft, known_so_far, type_params=tp_names)
+                except Problem as exc:
+                    reason = str(exc)
+                    rec_dep = ""
+                    if reason.startswith("unsupported Rust type "):
+                        dep = reason[len("unsupported Rust type "):].strip()
+                        if dep in pending_names:
+                            rec_dep = dep
+                    entry: dict[str, Any] = {"kind": kind, "name": item["name"], "reason": reason}
+                    if rec_dep:
+                        entry["blocked_by"] = rec_dep
+                    blocked_items.append(entry)
+                except Exception as exc:
+                    blocked_items.append({"kind": kind, "name": item.get("name", "<unknown>"), "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
+            if not progressed:
+                break
+            pending_types = [
+                (k, it) for k, it in next_pending
+                if it["name"] not in known_structs and it["name"] not in known_enums
+            ]
+            # Avoid looping infinitely if remaining items are still blocked.
+            if len(pending_types) == len(next_pending):
+                break
+            continue
+        pending_types = next_pending
 
     known_types = known_structs | set(known_enums.keys())
     struct_defs = {st["name"]: st for st in ir.get("structs", []) if st["name"] in known_structs}
