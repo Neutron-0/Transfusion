@@ -1129,6 +1129,15 @@ def _decode_fmt_template(bs: list[int]) -> list[tuple[str, Any]] | None:
             pieces.append(("arg", arg_idx))
             arg_idx += 1
             i += 1
+        elif (
+            b == 0xC3
+            and i + 7 < n
+            and bs[i + 1 : i + 7] == [0x20, 0x00, 0x00, 0x69, 0x02, 0x00]
+        ):
+            # Exact Rust core::fmt::rt encoding for zero-padded width-2 (`{:02x}` / `{:02X}`).
+            pieces.append(("arg_02", arg_idx))
+            arg_idx += 1
+            i += 7
         else:
             return None
     return pieces
@@ -1178,16 +1187,27 @@ def _lower_fmt_format(
     arr_elems = arr_init.get("elems") or []
     if len(tup_elems) != len(arr_elems):
         raise Problem("unsupported format! argument count mismatch")
-    n_placeholders = sum(1 for kind, _ in pieces if kind == "arg")
+    n_placeholders = sum(1 for kind, _ in pieces if kind in ("arg", "arg_02"))
     if n_placeholders != len(tup_elems):
         raise Problem("unsupported format! placeholder count mismatch")
-    # Every placeholder must use core::fmt::rt::Argument::new_display referencing args.i in order.
+    piece_kinds = [kind for kind, _ in pieces if kind in ("arg", "arg_02")]
+    # Every placeholder must use new_display (for {}) or new_lower_hex/new_upper_hex (for {:02x}/{:02X}) in order.
+    arg_modes: list[str] = []
     for idx, ae in enumerate(arr_elems):
         if ae.get("kind") != "call":
             raise Problem("unsupported format! argument formatter")
         ac = ae.get("callee", {})
         ap = ac.get("path", "") if ac.get("kind") == "path" else ""
-        if "fmt::rt::Argument" not in ap or not ap.endswith("::new_display") or len(ae.get("args", [])) != 1:
+        if "fmt::rt::Argument" not in ap or len(ae.get("args", [])) != 1:
+            raise Problem("unsupported format! specifier (only Display {} supported)")
+        pk = piece_kinds[idx]
+        if pk == "arg" and ap.endswith("::new_display"):
+            arg_modes.append("display")
+        elif pk == "arg_02" and ap.endswith("::new_lower_hex"):
+            arg_modes.append("hex_lower_02")
+        elif pk == "arg_02" and ap.endswith("::new_upper_hex"):
+            arg_modes.append("hex_upper_02")
+        else:
             raise Problem("unsupported format! specifier (only Display {} supported)")
         af = ae["args"][0]
         if af.get("kind") != "field" or str(af.get("field")) != str(idx):
@@ -1199,7 +1219,14 @@ def _lower_fmt_format(
         inner = te["expr"] if te.get("kind") == "addr_of" and not te.get("mut") else te
         inner_ty = _norm_int_ty(inner.get("ty", ""))
         lowered = _lower_expr(inner, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        if inner_ty in _STR_LIKE_TYPES:
+        mode = arg_modes[idx]
+        if mode in ("hex_lower_02", "hex_upper_02"):
+            if inner_ty != "u8":
+                raise Problem(f"unsupported format! hex specifier argument type {inner.get('ty', '')}")
+            bty = "u8"
+            helper = "_tf_hex_u8_lower" if mode == "hex_lower_02" else "_tf_hex_u8_upper"
+            fmt_e = f"{helper}(_fmt_arg_{idx})"
+        elif inner_ty in _STR_LIKE_TYPES:
             bty = "str"
             fmt_e = f"_fmt_arg_{idx}"
         elif inner_ty in _INT_TYPES:
@@ -2628,7 +2655,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             if any(is_ref and mv for (_, _, is_ref), mv in zip(params, moved_flags)):
                 raise Problem("generic borrowed parameter cannot be moved in Blood without changing semantics")
             mut_fn_params[full] = mut_ref_flags
-            if ret == "str":
+            if ret == "str" and m.get("name") != "_tf_display" and m.get("result_is_ref", True):
                 body_src = _lower_str_return(m["body"], known_types, known_enums, fn_map, allow_enums)
             else:
                 body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums, lower_tp_names, moved_fn_params, struct_defs, mut_fn_params)

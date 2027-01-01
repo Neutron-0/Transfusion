@@ -56,7 +56,7 @@ CLI_IO_HELPERS: dict[str, str] = {
 }
 
 STD_VALUE_HELPERS: dict[str, str] = {
-    "_tf_copy_from_slice_u8": """fn _tf_copy_from_slice_u8(mut dst: Vec<u8>, src: Vec<u8>) {
+    "_tf_copy_from_slice_u8": """fn _tf_copy_from_slice_u8(mut dst: [u8], src: [u8]) {
     let dn = dst.len();
     let sn = src.len();
     if dn != sn {
@@ -167,7 +167,7 @@ STD_VALUE_HELPERS: dict[str, str] = {
         std.NotFound { .. } => .None
     }
 }""",
-    "_tf_u64_from_le_bytes": """fn _tf_u64_from_le_bytes(b: Vec<u8>) -> u64 {
+    "_tf_u64_from_le_bytes": """fn _tf_u64_from_le_bytes(b: [u8]) -> u64 {
     b[0u64].to_u64()
         | (b[1u64].to_u64() << 8u64)
         | (b[2u64].to_u64() << 16u64)

@@ -181,7 +181,7 @@ pub fn _tf_str_chars(s: str) -> Vec<u32> {
     out
 }
 
-pub fn _tf_copy_from_slice_u8(mut dst: Vec<u8>, src: Vec<u8>) {
+pub fn _tf_copy_from_slice_u8(mut dst: [u8], src: [u8]) {
     let dn = dst.len();
     let sn = src.len();
     if dn != sn {
@@ -278,4 +278,24 @@ pub fn _tf_path_is_file(path: str) -> bool needs { std.sys.Fs } {
     } catch {
         std.sys.IoError { .. } => false
     }
+}
+
+pub fn _tf_hex_u8_lower(b: u8) -> str {
+    let digits = "0123456789abcdef";
+    let hi = ((b >> 4u8) & 15u8).to_u64();
+    let lo = (b & 15u8).to_u64();
+    let out = "";
+    out.push(digits[hi..(hi + 1u64)]);
+    out.push(digits[lo..(lo + 1u64)]);
+    out
+}
+
+pub fn _tf_hex_u8_upper(b: u8) -> str {
+    let digits = "0123456789ABCDEF";
+    let hi = ((b >> 4u8) & 15u8).to_u64();
+    let lo = (b & 15u8).to_u64();
+    let out = "";
+    out.push(digits[hi..(hi + 1u64)]);
+    out.push(digits[lo..(lo + 1u64)]);
+    out
 }

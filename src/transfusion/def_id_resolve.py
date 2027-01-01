@@ -109,7 +109,7 @@ def build_def_id_tables(ir: dict[str, Any]) -> tuple[dict[str, str], dict[str, d
             is_main = allow_main and nm == "main" and counts.get("main", 0) >= 1 and "main" not in used_names
             if is_main:
                 preferred = "main"
-            elif nm and counts.get(nm, 0) == 1 and "::" not in dpath:
+            elif nm and counts.get(nm, 0) == 1:
                 preferred = nm
             else:
                 preferred = _preferred_from_def_path(dpath, nm, is_main=False)
@@ -132,7 +132,8 @@ def build_def_id_tables(ir: dict[str, Any]) -> tuple[dict[str, str], dict[str, d
         if mdid and mdid not in did_to_name:
             mtype = str(m.get("type") or "")
             mname = str(m.get("name") or "")
-            did_to_name[mdid] = _unique_blood_name(f"{mtype}__{mname}", used_names, mdid)
+            # Inherent/trait methods use Blood's `Type.method` notation in `rust_ir.py`.
+            did_to_name[mdid] = f"{mtype}.{mname}"
 
     for c in ir.get("consts") or []:
         cdid = str(c.get("def_id") or "")

@@ -36,14 +36,16 @@ fn def_id_key<'tcx>(tcx: TyCtxt<'tcx>, did: rustc_span::def_id::DefId) -> String
 }
 
 fn canonical_def_path<'tcx>(tcx: TyCtxt<'tcx>, did: rustc_span::def_id::DefId) -> String {
-    let kname = tcx.crate_name(did.krate).to_string();
-    let rel = tcx.def_path(did).to_string_no_crate_verbose();
-    if rel.is_empty() {
-        kname
-    } else if rel.starts_with("::") {
-        format!("{}{}", kname, rel)
+    let s = tcx.def_path_str(did);
+    if did.is_local() {
+        let kname = tcx.crate_name(did.krate).to_string();
+        if s.starts_with(&format!("{}::", kname)) || s == kname {
+            s
+        } else {
+            format!("{}::{}", kname, s)
+        }
     } else {
-        format!("{}::{}", kname, rel)
+        s
     }
 }
 
@@ -986,13 +988,14 @@ impl rustc_driver::Callbacks for Extract {
                     let is_auto = tcx.is_automatically_derived(def_id.to_def_id());
                     let is_default_trait = matches!(tpath.as_str(), "core::default::Default" | "std::default::Default");
                     let is_hasher_trait = matches!(tpath.as_str(), "core::hash::Hasher" | "std::hash::Hasher");
+                    let is_display_trait = matches!(tpath.as_str(), "core::fmt::Display" | "std::fmt::Display");
                     let is_local_trait = tref.def_id.is_local();
                     if is_default_trait && !is_auto {
                         if let Some(name) = adt_base_name(tcx, raw_self_ty) {
                             custom_default_types.push(esc(&name));
                         }
                     }
-                    if (is_default_trait && !is_auto) || is_hasher_trait || is_local_trait {
+                    if (is_default_trait && !is_auto) || is_hasher_trait || is_display_trait || is_local_trait {
                         let base_ty = adt_base_name(tcx, raw_self_ty).unwrap_or_else(|| self_ty.clone());
                         let (impl_tp, impl_lt) = match classify_generics(tcx, def_id.to_def_id(), false, "impl", true) {
                             Ok(res) => res,
