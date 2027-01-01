@@ -223,6 +223,35 @@ def _rewrite_node(
         method = node.get("method", "")
         rec = _rewrite_node(node.get("recv"), fn_rename, used_helpers, is_main=is_main)
         args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main) for a in (node.get("args") or [])]
+        if method == "as_deref" and len(args) == 0:
+            return rec
+        if method == "copy_from_slice" and len(args) == 1:
+            used_helpers.add("_tf_copy_from_slice_u8")
+            return {"kind": "call", "callee": {"kind": "path", "path": "_tf_copy_from_slice_u8"}, "args": [rec, args[0]], "ty": "()"}
+        if method == "split_once" and len(args) == 1:
+            used_helpers.add("_tf_str_split_once")
+            return {"kind": "call", "callee": {"kind": "path", "path": "_tf_str_split_once"}, "args": [rec, args[0]], "ty": "std::option::Option<(&str, &str)>"}
+        if method == "join" and len(args) == 1:
+            used_helpers.add("_tf_vec_str_join")
+            return {"kind": "call", "callee": {"kind": "path", "path": "_tf_vec_str_join"}, "args": [rec, args[0]], "ty": "str"}
+        if method == "to_ascii_lowercase" and len(args) == 0:
+            used_helpers.add("_tf_str_to_ascii_lowercase")
+            return {"kind": "call", "callee": {"kind": "path", "path": "_tf_str_to_ascii_lowercase"}, "args": [rec], "ty": "str"}
+        if method == "is_ascii_hexdigit" and len(args) == 0:
+            used_helpers.add("_tf_is_ascii_hexdigit")
+            return {"kind": "call", "callee": {"kind": "path", "path": "_tf_is_ascii_hexdigit"}, "args": [rec], "ty": "bool"}
+        if method == "chars" and len(args) == 0:
+            used_helpers.add("_tf_str_chars")
+            return {"kind": "call", "callee": {"kind": "path", "path": "_tf_str_chars"}, "args": [rec], "ty": "std::vec::Vec<char>"}
+        if method == "exists" and len(args) == 0:
+            used_helpers.add("_tf_path_exists")
+            return {"kind": "call", "callee": {"kind": "path", "path": "_tf_path_exists"}, "args": [rec], "ty": "bool"}
+        if method == "extension" and len(args) == 0:
+            used_helpers.add("_tf_path_extension")
+            return {"kind": "call", "callee": {"kind": "path", "path": "_tf_path_extension"}, "args": [rec], "ty": "std::option::Option<str>"}
+        if method == "bytes" and len(args) == 0 and isinstance(rec, dict) and ("str" in str(rec.get("ty", "")) or "String" in str(rec.get("ty", ""))):
+            used_helpers.add("_tf_str_bytes")
+            return {"kind": "call", "callee": {"kind": "path", "path": "_tf_str_bytes"}, "args": [rec], "ty": "std::vec::Vec<u8>"}
         if method in _CHECKED_INT_OPS and len(args) in (0, 1):
             helper = _CHECKED_INT_OPS[method]
             used_helpers.add(helper)
@@ -275,10 +304,22 @@ def _rewrite_node(
                 return {"kind": "return", "expr": {"kind": "call", "callee": {"kind": "path", "path": "_tf_exit_u8"}, "args": args, "ty": "u8"}, "ty": "!"}
             if p in ("std::process::ExitCode::from", "ExitCode::from", "std::path::PathBuf::from", "PathBuf::from", "std::path::Path::new", "Path::new") and len(raw_args) == 1:
                 return _rewrite_node(raw_args[0], fn_rename, used_helpers, is_main=is_main)
-            if p in fn_rename:
+            if p == "std::env::args" and len(raw_args) == 0:
+                used_helpers.add("std.os.args")
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_env_args"}, "args": [], "ty": "std::vec::Vec<std::string::String>"}
+            if p in ("core::num::<impl u64>::from_le_bytes", "std::num::<impl u64>::from_le_bytes", "u64::from_le_bytes") and len(raw_args) == 1:
+                used_helpers.add("_tf_u64_from_le_bytes")
+                args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main) for a in raw_args]
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_u64_from_le_bytes"}, "args": args, "ty": "u64"}
+            resolved_p = fn_rename.get(p)
+            if not resolved_p:
+                matches = [m for k_orig, m in fn_rename.items() if k_orig.endswith(f"::{p}")]
+                if len(matches) == 1:
+                    resolved_p = matches[0]
+            if resolved_p:
                 out = dict(node)
                 key = "callee" if "callee" in node else "fn"
-                out[key] = dict(callee, path=fn_rename[p])
+                out[key] = dict(callee, path=resolved_p)
                 out["args"] = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main) for a in raw_args]
                 return out
 
@@ -320,6 +361,26 @@ def _build_synthetic_ir(raw_ir: dict[str, Any]) -> tuple[dict[str, Any], dict[st
             fn["name"] = mangled
             fn["path"] = mangled
 
+    for st in ir.get("structs", []):
+        for f in st.get("fields") or []:
+            if isinstance(f.get("ty"), str):
+                f["ty"] = normalize_std_cli_type(f["ty"])
+            if isinstance(f.get("orig_ty"), str):
+                f["orig_ty"] = normalize_std_cli_type(f["orig_ty"])
+    for en in ir.get("enums", []):
+        for v in en.get("variants") or []:
+            for f in v.get("fields") or []:
+                if isinstance(f.get("ty"), str):
+                    f["ty"] = normalize_std_cli_type(f["ty"])
+                if isinstance(f.get("orig_ty"), str):
+                    f["orig_ty"] = normalize_std_cli_type(f["orig_ty"])
+
+    for m in ir.get("methods", []):
+        m["body"] = _rewrite_node(m.get("body"), fn_rename, used_helpers, is_main=False)
+        for p in m.get("params") or []:
+            if isinstance(p.get("ty"), str):
+                p["ty"] = normalize_std_cli_type(p["ty"])
+
     for fn in ir.get("functions", []):
         is_main = (fn.get("name") == "main")
         fn["body"] = _rewrite_node(fn.get("body"), fn_rename, used_helpers, is_main=is_main)
@@ -350,6 +411,16 @@ def _build_synthetic_ir(raw_ir: dict[str, Any]) -> tuple[dict[str, Any], dict[st
         {"name": "_tf_checked_div_i64", "params": [{"name": "a", "ty": "i64"}, {"name": "b", "ty": "i64"}], "ret": "std::option::Option<i64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_checked_rem_i64", "params": [{"name": "a", "ty": "i64"}, {"name": "b", "ty": "i64"}], "ret": "std::option::Option<i64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_checked_neg_i64", "params": [{"name": "a", "ty": "i64"}], "ret": "std::option::Option<i64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_copy_from_slice_u8", "params": [{"name": "dst", "ty": "&mut std::vec::Vec<u8>"}, {"name": "src", "ty": "std::vec::Vec<u8>"}], "ret": "()", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_str_split_once", "params": [{"name": "s", "ty": "&str"}, {"name": "pat", "ty": "&str"}], "ret": "std::option::Option<(&str, &str)>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_vec_str_join", "params": [{"name": "parts", "ty": "std::vec::Vec<std::string::String>"}, {"name": "sep", "ty": "&str"}], "ret": "std::string::String", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_str_to_ascii_lowercase", "params": [{"name": "s", "ty": "&str"}], "ret": "std::string::String", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_is_ascii_hexdigit", "params": [{"name": "ch", "ty": "char"}], "ret": "bool", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_str_chars", "params": [{"name": "s", "ty": "&str"}], "ret": "std::vec::Vec<char>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_path_exists", "params": [{"name": "path", "ty": "&str"}], "ret": "bool", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_path_extension", "params": [{"name": "path", "ty": "&str"}], "ret": "std::option::Option<std::string::String>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_u64_from_le_bytes", "params": [{"name": "b", "ty": "std::vec::Vec<u8>"}], "ret": "u64", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_str_bytes", "params": [{"name": "s", "ty": "&str"}], "ret": "std::vec::Vec<u8>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
     ]
 
     for fn in ir.get("functions", []):
