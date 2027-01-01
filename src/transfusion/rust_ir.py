@@ -1108,47 +1108,47 @@ def _lower_fmt_format(
             lit = node["args"][0]
             if lit.get("kind") == "lit" and lit.get("ty") == "str":
                 return json.dumps(lit["value"], ensure_ascii=False)
-        raise _Unsupported("unsupported format! Arguments::from_str call")
+        raise Problem("unsupported format! Arguments::from_str call")
     if node.get("kind") != "block":
-        raise _Unsupported("unsupported format! expansion")
+        raise Problem("unsupported format! expansion")
     stmts = node.get("stmts") or []
     tail = _unwrap_empty_blocks(node.get("tail") or {})
     if tail.get("kind") != "call":
-        raise _Unsupported("unsupported format! Arguments::new call")
+        raise Problem("unsupported format! Arguments::new call")
     tcallee = tail.get("callee", {})
     tpath = tcallee.get("path", "") if tcallee.get("kind") == "path" else ""
     if "fmt::Arguments" not in tpath or not tpath.endswith("::new") or len(tail.get("args", [])) != 2:
-        raise _Unsupported("unsupported format! Arguments constructor")
+        raise Problem("unsupported format! Arguments constructor")
     tpl_arg = tail["args"][0]
     if tpl_arg.get("kind") != "lit" or tpl_arg.get("ty") != "&[u8]":
-        raise _Unsupported("unsupported format! template")
+        raise Problem("unsupported format! template")
     pieces = _decode_fmt_template(tpl_arg.get("value"))
     if pieces is None:
-        raise _Unsupported("unsupported format! specifier (only plain {} Display placeholders supported)")
+        raise Problem("unsupported format! specifier (only plain {} Display placeholders supported)")
     if len(stmts) != 2 or stmts[0].get("kind") != "let" or stmts[1].get("kind") != "let":
-        raise _Unsupported("unsupported format! argument bindings")
+        raise Problem("unsupported format! argument bindings")
     tup_init = stmts[0].get("init") or {}
     arr_init = stmts[1].get("init") or {}
     if tup_init.get("kind") != "tuple" or arr_init.get("kind") != "array":
-        raise _Unsupported("unsupported format! argument tuple/array")
+        raise Problem("unsupported format! argument tuple/array")
     tup_elems = tup_init.get("elems") or []
     arr_elems = arr_init.get("elems") or []
     if len(tup_elems) != len(arr_elems):
-        raise _Unsupported("unsupported format! argument count mismatch")
+        raise Problem("unsupported format! argument count mismatch")
     n_placeholders = sum(1 for kind, _ in pieces if kind == "arg")
     if n_placeholders != len(tup_elems):
-        raise _Unsupported("unsupported format! placeholder count mismatch")
+        raise Problem("unsupported format! placeholder count mismatch")
     # Every placeholder must use core::fmt::rt::Argument::new_display referencing args.i in order.
     for idx, ae in enumerate(arr_elems):
         if ae.get("kind") != "call":
-            raise _Unsupported("unsupported format! argument formatter")
+            raise Problem("unsupported format! argument formatter")
         ac = ae.get("callee", {})
         ap = ac.get("path", "") if ac.get("kind") == "path" else ""
         if "fmt::rt::Argument" not in ap or not ap.endswith("::new_display") or len(ae.get("args", [])) != 1:
-            raise _Unsupported("unsupported format! specifier (only Display {} supported)")
+            raise Problem("unsupported format! specifier (only Display {} supported)")
         af = ae["args"][0]
         if af.get("kind") != "field" or str(af.get("field")) != str(idx):
-            raise _Unsupported("unsupported format! positional argument reordering unsupported")
+            raise Problem("unsupported format! positional argument reordering unsupported")
     # Lower every argument once in left-to-right order.
     arg_lets: list[str] = []
     arg_exprs: list[str] = []
@@ -1166,7 +1166,7 @@ def _lower_fmt_format(
             bty = "bool"
             fmt_e = f"std.text.show(_fmt_arg_{idx})"
         else:
-            raise _Unsupported(f"unsupported format! Display argument type {inner.get('ty', '')}")
+            raise Problem(f"unsupported format! Display argument type {inner.get('ty', '')}")
         arg_lets.append(f"    let _fmt_arg_{idx}: {bty} = {lowered}")
         arg_exprs.append(fmt_e)
     lines = ["{"] + arg_lets + ['    let _fmt_out: str = ""']
