@@ -1,61 +1,30 @@
-PROJECT
-C:\vault\Blood Anything\base, a deterministic Rust-to-Blood converter with
-no AI inside. Branch rust-converter at 0b5cdca. Last measured: primary
-61/5348, second 11/195, dev 1/258, held-out 3/506.
-Replace docs/ROADMAP.md with this prompt.
+# Roadmap: All-Blood CLI Converter (`transfusion convert`)
 
-PERMANENT RULES
-- No retyped source, hardcoded answers, special cases, weakened tests or
-  changed definitions. Verified = automatic Rust vs Blood match, exhaustive
-  or at least 64 valid cases. Panics and traps must match.
-- Probe Blood before lowering. Add positive and negative tests.
-- Untrusted code runs only in Docker with no network.
-- Don't delete untracked files, rewrite history, post issues, publish a
-  release or install on my host.
-- Commit each working feature. After each stage: CI, coverage, lost-function
-  check, update PROGRESS.md, push.
-- After 2 failed approaches, record the blocker and move on.
-- Push feature branches and open draft PRs. Merge nothing except PR #2.
+> Note: Draft PR #5 contains a hand-written `main.blood` inside `build_hybrid_port.py`. Do not merge it as a converter feature.
 
-STAGE 0: MERGE GATE
-Confirm docker info works. Run run_local_ci.py with no Docker skips and full
-coverage. If both pass with nothing lost, mark PR #2 ready and merge it.
-Otherwise stop and report. Update the remote URL to Neutron-0/Transfusion.
-Then work on a new branch from main.
+GOAL: `transfusion convert <crate> --out DIR` turns a supported Rust CLI app
+into a runnable, all-Blood project. No Rust, bridge or AI in the output.
 
-STAGE 1: CORRECTNESS
-Extend the fuzzer to structs, enums, traits, strings, collections and &mut.
-Run many seeds, keep failures as tests, and run mutation checks on every
-verified function.
+SCOPE: std-only apps without async, unsafe, threads or external crates.
+Anything else must fail with a list of exact blockers.
 
-STAGE 2: BLOCKERS
-The round 27 held-out crates are now development crates. Fix the String
-harness literal, then repeatedly: rank ALL blockers per function, pick the
-generic fix unlocking the most, implement, measure. Candidates: traits and
-impls, associated types, generics with bounds, iterators, const generics,
-integer and byte methods, chars, slices and patterns, lifetimes where a copy
-can't change behavior. Stop when three fixes in a row unlock nothing.
+RULES: the converter contains no app or function names and no hand-written
+Blood for a particular program. No weakened tests. Untrusted code runs only
+in Docker without network. Never change behavior silently.
 
-STAGE 3: SPEED
-Profile slow benchmarks and slow coverage. Fix only our lowering and tool.
-Never remove overflow checks to look faster.
-
-STAGE 4: USABILITY
-analyze and port: clear reasons, progress output, resume, deterministic
-single package, helpful errors on Windows, Docker missing or bad projects.
-Test as a new user from a clean clone.
-
-STAGE 5: HELD-OUT
-Pick 5 new pure-logic crates, pin them, run once with no changes. Report it.
-
-STAGE 6: DOCS AND RELEASE PREP
-README numbers generated from reports, limits, how-it-works, credits to
-blood-anything by nazeeh111, license notices, 60-second demo script,
-changelog. Draft PR, don't merge or release.
-
-STAGE 7: ASSESS ONLY
-Windows-only crates, async, files, network, external crates, FFI: what's
-feasible, what isn't, and the recommended next step.
-
-FINAL REPLY, under 30 lines: merge result, stages done, scores for every set
-before and after, bugs found, failures, decisions for me.
+1. Create 3 test apps of different kinds with several modules (file tool,
+   calculator, record manager). Keep them fixed once written.
+2. Compare HIR lowering with MIR lowering on them. Choose one with evidence.
+3. Translate whole programs: modules, types, traits in use, main.
+4. Lower args, stdin, stdout, stderr, files and exit codes to Blood, probing
+   each behavior, including errors.
+5. Get one app fully converted and matching on many inputs, then all three.
+   Rename functions and files and confirm conversion still works.
+6. Only then, write 2 new apps and run once with no converter changes.
+7. Split rust_ir.py and crate_port.py into small modules as you touch them.
+8. Keep old coverage from regressing. Run CI, commit per step, push, open a
+   draft PR, don't merge.
+Continue without asking between steps. After 2 failed approaches, record
+the blocker and move on.
+Reply in under 25 lines: apps fully converted out of 3, held-out out of 2,
+and exact blockers.
