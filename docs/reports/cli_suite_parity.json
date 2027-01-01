@@ -1,0 +1,20 @@
+[
+  {
+    "app": "text_grep",
+    "matched": 13,
+    "total": 13,
+    "mismatches": []
+  },
+  {
+    "app": "expr_calc",
+    "matched": 17,
+    "total": 17,
+    "mismatches": []
+  },
+  {
+    "app": "rec_store",
+    "matched": 13,
+    "total": 13,
+    "mismatches": []
+  }
+]
