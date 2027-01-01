@@ -272,6 +272,7 @@ fn pat_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, pat: &hir::Pa
         }
         hir::PatKind::Wild => "{\"kind\":\"wild\"}".to_string(),
         hir::PatKind::Ref(inner, _, _) => pat_json(tcx, typeck, inner),
+        hir::PatKind::Deref(inner) => pat_json(tcx, typeck, inner),
         hir::PatKind::TupleStruct(qpath, pats, dd) => {
             if dd.as_opt_usize().is_some() {
                 return "{\"kind\":\"unsupported\",\"reason\":\".. in tuple struct pattern\"}".to_string();
@@ -637,6 +638,12 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
                     esc(seg.ident.name.as_str()), esc(&ty), expr_json(tcx, typeck, recv), a_json.join(","))
         }
         hir::ExprKind::DropTemps(inner) => expr_json(tcx, typeck, inner),
+        hir::ExprKind::Type(inner, _) => expr_json(tcx, typeck, inner),
+        hir::ExprKind::ConstBlock(cb) => {
+            let body = tcx.hir_body(cb.body);
+            let cb_typeck = tcx.typeck(cb.def_id);
+            expr_json(tcx, cb_typeck, body.value)
+        }
         hir::ExprKind::Closure(cl) => {
             let body = tcx.hir_body(cl.body);
             let mut params_json = Vec::new();
@@ -700,9 +707,6 @@ fn expr_json<'tcx>(tcx: TyCtxt<'tcx>, typeck: &TypeckResults<'tcx>, expr: &hir::
         hir::ExprKind::AssignOp(op, lhs, rhs) => {
             format!("{{\"kind\":\"assign_op\",\"op\":{},\"ty\":\"()\",\"lhs\":{},\"rhs\":{}}}",
                     esc(op.node.as_str()), expr_json(tcx, typeck, lhs), expr_json(tcx, typeck, rhs))
-        }
-        hir::ExprKind::Closure { .. } => {
-            "{\"kind\":\"unsupported\",\"reason\":\"closure expression unsupported\"}".to_string()
         }
         _ => format!("{{\"kind\":\"unsupported\",\"reason\":{}}}", esc(&format!("unsupported expr {:?}", expr.kind))),
     }
@@ -942,12 +946,13 @@ impl rustc_driver::Callbacks for Extract {
                     let is_auto = tcx.is_automatically_derived(def_id.to_def_id());
                     let is_default_trait = matches!(tpath.as_str(), "core::default::Default" | "std::default::Default");
                     let is_hasher_trait = matches!(tpath.as_str(), "core::hash::Hasher" | "std::hash::Hasher");
+                    let is_local_trait = tref.def_id.is_local();
                     if is_default_trait && !is_auto {
                         if let Some(name) = adt_base_name(tcx, raw_self_ty) {
                             custom_default_types.push(esc(&name));
                         }
                     }
-                    if (is_default_trait && !is_auto) || is_hasher_trait {
+                    if (is_default_trait && !is_auto) || is_hasher_trait || is_local_trait {
                         let base_ty = adt_base_name(tcx, raw_self_ty).unwrap_or_else(|| self_ty.clone());
                         let (impl_tp, impl_lt) = match classify_generics(tcx, def_id.to_def_id(), false, "impl", true) {
                             Ok(res) => res,
@@ -956,6 +961,16 @@ impl rustc_driver::Callbacks for Extract {
                         if impl_lt || !impl_tp.is_empty() {
                             continue;
                         }
+                        let mut assoc_entries: Vec<String> = Vec::new();
+                        for item_ref in imp.items {
+                            let a_def = item_ref.owner_id.def_id;
+                            if matches!(tcx.def_kind(a_def), hir::def::DefKind::AssocTy) {
+                                let a_name = tcx.item_name(a_def.to_def_id()).to_string();
+                                let a_ty = ty_str(tcx, tcx.type_of(a_def).skip_binder());
+                                assoc_entries.push(format!("{}:{}", esc(&a_name), esc(&a_ty)));
+                            }
+                        }
+                        let assoc_json = format!("{{{}}}", assoc_entries.join(","));
                         for item_ref in imp.items {
                             let m_def = item_ref.owner_id.def_id;
                             if !matches!(tcx.def_kind(m_def), hir::def::DefKind::AssocFn) {
@@ -985,8 +1000,8 @@ impl rustc_driver::Callbacks for Extract {
                             let body_json = expr_json(tcx, typeck, body.value);
                             let mpath = tcx.def_path_str(m_def.to_def_id());
                             methods.push(format!(
-                                "{{\"type\":{},\"self_ty\":{},\"name\":{},\"path\":{},\"trait\":{},\"public\":true,\"type_params\":[],\"params\":[{}],\"result\":{},\"result_is_ref\":{},\"body\":{},\"blocked_reason\":null}}",
-                                esc(&base_ty), esc(&self_ty), esc(&m_name), esc(&mpath), esc(&tpath), params.join(","), esc(&ret), ret_is_ref, body_json
+                                "{{\"type\":{},\"self_ty\":{},\"name\":{},\"path\":{},\"trait\":{},\"assoc_types\":{},\"public\":true,\"type_params\":[],\"params\":[{}],\"result\":{},\"result_is_ref\":{},\"body\":{},\"blocked_reason\":null}}",
+                                esc(&base_ty), esc(&self_ty), esc(&m_name), esc(&mpath), esc(&tpath), assoc_json, params.join(","), esc(&ret), ret_is_ref, body_json
                             ));
                         }
                     }

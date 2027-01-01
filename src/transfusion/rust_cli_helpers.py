@@ -44,9 +44,149 @@ CLI_IO_HELPERS: dict[str, str] = {
     let wrapped = code & 255i32;
     wrapped.to_u8()
 }""",
+    "_tf_path_exists": """fn _tf_path_exists(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        let _ = std.sys.Fs.read_text(path)?;
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+        std.Malformed { .. } => true
+    }
+}""",
 }
 
 STD_VALUE_HELPERS: dict[str, str] = {
+    "_tf_copy_from_slice_u8": """fn _tf_copy_from_slice_u8(mut dst: Vec<u8>, src: Vec<u8>) {
+    let dn = dst.len();
+    let sn = src.len();
+    if dn != sn {
+        assert(false);
+    }
+    let i: u64 = 0u64;
+    while i < dn {
+        dst[i] = src[i];
+        i = i + 1u64;
+    }
+}""",
+    "_tf_str_split_once": """fn _tf_str_split_once(s: str, pat: str) -> Option<(str, str)> {
+    let sn = s.len();
+    let pn = pat.len();
+    if pn == 0u64 {
+        return .Some { value: ("", s.clone()) };
+    }
+    if pn > sn {
+        return .None;
+    }
+    let limit = sn - pn;
+    let i: u64 = 0u64;
+    while i <= limit {
+        if s[i..(i + pn)] == pat {
+            return .Some { value: (s[0u64..i].clone(), s[(i + pn)..sn].clone()) };
+        }
+        i = i + 1u64;
+    }
+    .None
+}""",
+    "_tf_vec_str_join": """fn _tf_vec_str_join(parts: Vec<str>, sep: str) -> str {
+    let out = "";
+    let n = parts.len();
+    let i: u64 = 0u64;
+    while i < n {
+        if i > 0u64 {
+            out.push(sep);
+        }
+        out.push(parts[i]);
+        i = i + 1u64;
+    }
+    out
+}""",
+    "_tf_str_to_ascii_lowercase": """fn _tf_str_to_ascii_lowercase(s: str) -> str {
+    let b = std.bytes.Bytes.new();
+    let n = s.len();
+    let i: u64 = 0u64;
+    while i < n {
+        let c = s.byte(i);
+        if c >= 65u8 && c <= 90u8 {
+            b.push_byte(c + 32u8);
+        } else {
+            b.push_byte(c);
+        }
+        i = i + 1u64;
+    }
+    try { b.to_str()? } catch { _ => "" }
+}""",
+    "_tf_is_ascii_hexdigit": """fn _tf_is_ascii_hexdigit(ch: u32) -> bool {
+    (ch >= 48u32 && ch <= 57u32)
+        || (ch >= 65u32 && ch <= 70u32)
+        || (ch >= 97u32 && ch <= 102u32)
+}""",
+    "_tf_str_chars": """fn _tf_str_chars(s: str) -> Vec<u32> {
+    let out: Vec<u32> = Vec.new();
+    let n = s.len();
+    let i: u64 = 0u64;
+    while i < n {
+        let b0 = s.byte(i);
+        if b0 < 128u8 {
+            out.push(b0.to_u32());
+            i = i + 1u64;
+        } else if (b0 & 224u8) == 192u8 && i + 1u64 < n {
+            let b1 = s.byte(i + 1u64);
+            let cp = ((b0 & 31u8).to_u32() << 6u32) | (b1 & 63u8).to_u32();
+            out.push(cp);
+            i = i + 2u64;
+        } else if (b0 & 240u8) == 224u8 && i + 2u64 < n {
+            let b1 = s.byte(i + 1u64);
+            let b2 = s.byte(i + 2u64);
+            let cp = ((b0 & 15u8).to_u32() << 12u32)
+                | ((b1 & 63u8).to_u32() << 6u32)
+                | (b2 & 63u8).to_u32();
+            out.push(cp);
+            i = i + 3u64;
+        } else if (b0 & 248u8) == 240u8 && i + 3u64 < n {
+            let b1 = s.byte(i + 1u64);
+            let b2 = s.byte(i + 2u64);
+            let b3 = s.byte(i + 3u64);
+            let cp = ((b0 & 7u8).to_u32() << 18u32)
+                | ((b1 & 63u8).to_u32() << 12u32)
+                | ((b2 & 63u8).to_u32() << 6u32)
+                | (b3 & 63u8).to_u32();
+            out.push(cp);
+            i = i + 4u64;
+        } else {
+            out.push(65533u32);
+            i = i + 1u64;
+        }
+    }
+    out
+}""",
+    "_tf_path_extension": """fn _tf_path_extension(p: str) -> Option<str> {
+    try {
+        let ext = std.path.extension(p)?;
+        .Some { value: ext }
+    } catch {
+        std.NotFound { .. } => .None
+    }
+}""",
+    "_tf_u64_from_le_bytes": """fn _tf_u64_from_le_bytes(b: Vec<u8>) -> u64 {
+    b[0u64].to_u64()
+        | (b[1u64].to_u64() << 8u64)
+        | (b[2u64].to_u64() << 16u64)
+        | (b[3u64].to_u64() << 24u64)
+        | (b[4u64].to_u64() << 32u64)
+        | (b[5u64].to_u64() << 40u64)
+        | (b[6u64].to_u64() << 48u64)
+        | (b[7u64].to_u64() << 56u64)
+}""",
+    "_tf_str_bytes": """fn _tf_str_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new();
+    let n = s.len();
+    let i: u64 = 0u64;
+    while i < n {
+        out.push(s.byte(i));
+        i = i + 1u64;
+    }
+    out
+}""",
     "_tf_push_char": """fn _tf_push_char(mut s: str, ch: u32) {
     let b = std.bytes.Bytes.new();
     if ch <= 127u32 {

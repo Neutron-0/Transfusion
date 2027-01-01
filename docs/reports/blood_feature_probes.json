@@ -1,0 +1,223 @@
+{
+  "blood": "blood 0.0.25 (store vintage #e480e909)",
+  "image": "tf-sandbox-clean:latest",
+  "counts": {
+    "direct": 14,
+    "rewrite": 5,
+    "support_library": 5,
+    "impossible": 6
+  },
+  "total": 30,
+  "features": [
+    {
+      "feature": "generics_struct",
+      "probe_ok": true,
+      "classification": "direct",
+      "error": "",
+      "notes": "Generic structs compile and run natively in Blood."
+    },
+    {
+      "feature": "generics_fn",
+      "probe_ok": true,
+      "classification": "direct",
+      "error": "",
+      "notes": "Generic functions compile and run natively in Blood (with `move` on owned generic returns)."
+    },
+    {
+      "feature": "enum_payloads",
+      "probe_ok": true,
+      "classification": "direct",
+      "error": "",
+      "notes": "Algebraic data types (unit, tuple, struct variants) work directly."
+    },
+    {
+      "feature": "recursive_enum_box",
+      "probe_ok": true,
+      "classification": "direct",
+      "error": "",
+      "notes": "Recursive enums with Box<T> compile and run natively."
+    },
+    {
+      "feature": "user_trait_impl",
+      "probe_ok": true,
+      "classification": "direct",
+      "error": "",
+      "notes": "Inherent methods use Blood syntax `fn T.m(x: T)` (no `self` keyword)."
+    },
+    {
+      "feature": "trait_associated_type",
+      "probe_ok": false,
+      "classification": "rewrite",
+      "error": "[load] rejected syntax_error: expected `fn`, found `type` (main.blood) at main.blood:1:18 | --> main.blood:1:18 | |",
+      "notes": "Trait associated types: specialize/monomorphize if not directly supported."
+    },
+    {
+      "feature": "trait_generic_method",
+      "probe_ok": true,
+      "classification": "direct",
+      "error": "",
+      "notes": "Generic methods on concrete types compile; trait-dispatched generic methods need specialization."
+    },
+    {
+      "feature": "dyn_trait_object",
+      "probe_ok": false,
+      "classification": "rewrite",
+      "error": "[load] rejected syntax_error: `self` is not a name here: a method names its receiver like any parameter, `fn P.get(p: P) -> u64 { p.x }` (main.blood) at main.blood:1:27 | --> main.blood:1:27 | |",
+      "notes": "No dyn Trait in Blood; rewrite closed set of implementors to tagged enum + match."
+    },
+    {
+      "feature": "closure_value_local",
+      "probe_ok": true,
+      "classification": "direct",
+      "error": "",
+      "notes": "Non-capturing closures work as `fn(T) -> R`; capturing closures require data+fn rewrite."
+    },
+    {
+      "feature": "closure_in_struct",
+      "probe_ok": false,
+      "classification": "rewrite",
+      "error": "[load] rejected not_built_yet: construct: malformed (main.blood) at main.blood:2:67 | --> main.blood:2:67 | |",
+      "notes": "Stored closures rewritten to captured-data struct + tagged enum + dispatch fn."
+    },
+    {
+      "feature": "fn_ptr",
+      "probe_ok": true,
+      "classification": "direct",
+      "error": "",
+      "notes": "First-class function pointers."
+    },
+    {
+      "feature": "fixed_array_type",
+      "probe_ok": true,
+      "classification": "direct",
+      "error": "",
+      "notes": "Fixed-size arrays [T; N] lowered directly or via Vec<T>."
+    },
+    {
+      "feature": "never_type",
+      "probe_ok": false,
+      "classification": "rewrite",
+      "error": "[load] rejected syntax_error: expected an unescaped identifier (1 to 128 bytes) (main.blood) at main.blood:1:14 | --> main.blood:1:14 | |",
+      "notes": "Never type `!` in diverging functions."
+    },
+    {
+      "feature": "u128_int",
+      "probe_ok": false,
+      "classification": "support_library",
+      "error": "[load] rejected syntax_error: expected decimal integer with optional integer suffix (main.blood) at main.blood:1:37 | --> main.blood:1:37 | |",
+      "notes": "If native u128/i128 is absent, emulate via (hi: u64, lo: u64) struct in support library."
+    },
+    {
+      "feature": "global_static",
+      "probe_ok": false,
+      "classification": "rewrite",
+      "error": "[load] rejected syntax_error: a top-level value is a `const`: `const NAME: u64 = 1` (main.blood) at main.blood:1:1 | --> main.blood:1:1 | |",
+      "notes": "Immutable statics can be inlined or rewritten; mutable statics remain blocked."
+    },
+    {
+      "feature": "raw_pointers_unsafe",
+      "probe_ok": false,
+      "classification": "impossible",
+      "error": "[load] rejected syntax_error: expected an unescaped identifier (1 to 128 bytes) (main.blood) at main.blood:1:49 | --> main.blood:1:49 | |",
+      "notes": "Arbitrary unsafe raw pointer aliasing/arithmetic cannot be lowered safely to Blood."
+    },
+    {
+      "feature": "inline_asm_ffi",
+      "probe_ok": false,
+      "classification": "impossible",
+      "error": "[load] rejected syntax_error: expected service after extern (main.blood) at main.blood:1:8 | --> main.blood:1:8 | |",
+      "notes": "Foreign extern ABI calls and inline assembly require native ABI outside Blood."
+    },
+    {
+      "feature": "untagged_union",
+      "probe_ok": false,
+      "classification": "impossible",
+      "error": "[load] rejected syntax_error: unsupported item (main.blood) at main.blood:1:5 | --> main.blood:1:5 | |",
+      "notes": "Unsafe untagged unions permit arbitrary type punning."
+    },
+    {
+      "feature": "async_await",
+      "probe_ok": false,
+      "classification": "impossible",
+      "error": "[load] rejected syntax_error: unsupported item (main.blood) at main.blood:1:1 | --> main.blood:1:1 | |",
+      "notes": "Rust async/Future executors and Pin/Waker semantics have no direct Blood equivalent."
+    },
+    {
+      "feature": "threads_shared_mut",
+      "probe_ok": false,
+      "classification": "impossible",
+      "error": "[load] rejected unbound_name: std.thread.spawn (main.blood) at main.blood:1:31 | --> main.blood:1:31 | |",
+      "notes": "OS threads with shared mutable memory (Mutex/Arc/Atomic) are outside Blood single-threaded effect model."
+    },
+    {
+      "feature": "drop_order_dtor",
+      "probe_ok": false,
+      "classification": "impossible",
+      "error": "[load] rejected syntax_error: `self` is not a name here: a method names its receiver like any parameter, `fn P.get(p: P) -> u64 { p.x }` (main.blood) at main.blood:2:31 | --> main.blood:2:31 | |",
+      "notes": "Deterministic reverse-declaration Drop trait side effects on arbitrary scopes are not supported."
+    },
+    {
+      "feature": "float_math",
+      "probe_ok": true,
+      "classification": "direct",
+      "error": "",
+      "notes": "f64 abs/floor/is_infinite/is_nan: support library fallback if method absent."
+    },
+    {
+      "feature": "format_specifiers",
+      "probe_ok": true,
+      "classification": "direct",
+      "error": "",
+      "notes": "Width/hex/precision format! specifiers ({:02x}, {:.2}) via support library."
+    },
+    {
+      "feature": "ord_btreemap",
+      "probe_ok": true,
+      "classification": "direct",
+      "error": "",
+      "notes": "Blood has `std.BTreeMap` natively!"
+    },
+    {
+      "feature": "vec_deque",
+      "probe_ok": true,
+      "classification": "direct",
+      "error": "",
+      "notes": "Blood has `std.VecDeque` natively!"
+    },
+    {
+      "feature": "ordering_cmp",
+      "probe_ok": true,
+      "classification": "direct",
+      "error": "",
+      "notes": "std::cmp::Ordering mapped to enum Ordering { Less, Equal, Greater } in support library."
+    },
+    {
+      "feature": "str_split_once",
+      "probe_ok": false,
+      "classification": "support_library",
+      "error": "[check] rejected unhandled_failure: `std.text.split_once` raises `std.NotFound`, which is not handled here \u2014 write `try ...`, or handle them with `catch` (main) at main.blood:1:46 (expr 3) | --> main.blood:1:46 | |",
+      "notes": "str::split_once implemented in support library if absent."
+    },
+    {
+      "feature": "slice_copy_from_slice",
+      "probe_ok": false,
+      "classification": "support_library",
+      "error": "[load] rejected old_syntax: `let mut` was removed; write `let` instead (locals are mutable until borrowed) (main.blood) at main.blood:1:27 | --> main.blood:1:27 | |",
+      "notes": "slice::copy_from_slice implemented as length-checked loop in support library."
+    },
+    {
+      "feature": "char_unicode_case",
+      "probe_ok": false,
+      "classification": "support_library",
+      "error": "[check] rejected dot_call: no method `.to_ascii_lowercase` on `str` (main) at main.blood:1:46 (expr 3) | --> main.blood:1:46 | |",
+      "notes": "str::chars / to_ascii_lowercase / to_lowercase / is_ascii_hexdigit in support library."
+    },
+    {
+      "feature": "path_ops",
+      "probe_ok": false,
+      "classification": "support_library",
+      "error": "[check] rejected unhandled_failure: `std.path.extension` raises `std.NotFound`, which is not handled here \u2014 write `try ...`, or handle them with `catch` (main) at main.blood:1:51 (expr 3) | --> main.blood:1:51 | |",
+      "notes": "Path/PathBuf extension, join, file_name in support library; exists via std.sys.Fs."
+    }
+  ]
+}

@@ -1,0 +1,503 @@
+{
+  "rustc": "rustc 1.103.0-nightly (1e69bab43 2026-12-19)",
+  "toolchain": "nightly-2026-12-20",
+  "totals": {
+    "total": 91,
+    "handled": 60,
+    "blocked": 31,
+    "missing": 0
+  },
+  "missing": [],
+  "categories": {
+    "ItemKind": {
+      "total": 17,
+      "handled": 9,
+      "blocked": 8,
+      "variants": [
+        {
+          "variant": "ExternCrate",
+          "status": "blocked",
+          "blocker": "external crate linkage not lowered directly; std-only crates resolved by rustc"
+        },
+        {
+          "variant": "Use",
+          "status": "handled",
+          "handler": "rustc_ir.rs:StmtKind::Item (resolved in HIR; skipped at runtime)"
+        },
+        {
+          "variant": "Static",
+          "status": "blocked",
+          "blocker": "static items (global mutable/const storage) unsupported"
+        },
+        {
+          "variant": "Const",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Path (const_ref inline lowering)"
+        },
+        {
+          "variant": "Fn",
+          "status": "handled",
+          "handler": "rustc_ir.rs:Extract::after_analysis ItemKind::Fn"
+        },
+        {
+          "variant": "Macro",
+          "status": "handled",
+          "handler": "rustc_ir.rs:already expanded before HIR after_analysis"
+        },
+        {
+          "variant": "Mod",
+          "status": "handled",
+          "handler": "rustc_ir.rs:tcx.hir_free_items flattens modules; rust_cli_convert.py mangles paths"
+        },
+        {
+          "variant": "ForeignMod",
+          "status": "blocked",
+          "blocker": "extern FFI blocks unsupported (unsafe/ABI boundary)"
+        },
+        {
+          "variant": "GlobalAsm",
+          "status": "blocked",
+          "blocker": "global_asm! unsupported (unsafe target-specific assembly)"
+        },
+        {
+          "variant": "TyAlias",
+          "status": "handled",
+          "handler": "rustc_ir.rs:tcx typeck resolves aliases transparently in ty_str"
+        },
+        {
+          "variant": "Enum",
+          "status": "handled",
+          "handler": "rustc_ir.rs:Extract::after_analysis ItemKind::Enum"
+        },
+        {
+          "variant": "Struct",
+          "status": "handled",
+          "handler": "rustc_ir.rs:Extract::after_analysis ItemKind::Struct"
+        },
+        {
+          "variant": "Union",
+          "status": "blocked",
+          "blocker": "unsafe untagged unions unsupported"
+        },
+        {
+          "variant": "Trait",
+          "status": "blocked",
+          "blocker": "arbitrary user trait definitions not yet lowered (only Default/Hasher impls)"
+        },
+        {
+          "variant": "TraitAlias",
+          "status": "blocked",
+          "blocker": "unstable trait_alias feature unsupported"
+        },
+        {
+          "variant": "Impl",
+          "status": "handled",
+          "handler": "rustc_ir.rs:Extract::after_analysis ItemKind::Impl (inherent + Default/Hasher + local trait impls w/ assoc_types)"
+        },
+        {
+          "variant": "TestBinderConstraints",
+          "status": "blocked",
+          "blocker": "rustc internal binder constraint item unsupported"
+        }
+      ]
+    },
+    "ExprKind": {
+      "total": 37,
+      "handled": 28,
+      "blocked": 9,
+      "variants": [
+        {
+          "variant": "ConstBlock",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::ConstBlock (inline const body lowering)"
+        },
+        {
+          "variant": "Array",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Array"
+        },
+        {
+          "variant": "Call",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Call"
+        },
+        {
+          "variant": "MethodCall",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::MethodCall"
+        },
+        {
+          "variant": "Use",
+          "status": "blocked",
+          "blocker": "ergonomic_clones .use expression unsupported"
+        },
+        {
+          "variant": "Tup",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Tup"
+        },
+        {
+          "variant": "Binary",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Binary"
+        },
+        {
+          "variant": "Unary",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Unary"
+        },
+        {
+          "variant": "Lit",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Lit"
+        },
+        {
+          "variant": "Cast",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Cast"
+        },
+        {
+          "variant": "Type",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Type (unwrap type ascription)"
+        },
+        {
+          "variant": "DropTemps",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::DropTemps"
+        },
+        {
+          "variant": "Let",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::If (if_let desugar)"
+        },
+        {
+          "variant": "If",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::If"
+        },
+        {
+          "variant": "Loop",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Loop"
+        },
+        {
+          "variant": "Match",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Match (incl. TryDesugar & ForLoopDesugar)"
+        },
+        {
+          "variant": "Closure",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Closure (iterator callbacks; stored closures blocked)"
+        },
+        {
+          "variant": "Block",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Block"
+        },
+        {
+          "variant": "Assign",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Assign"
+        },
+        {
+          "variant": "AssignOp",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::AssignOp"
+        },
+        {
+          "variant": "Field",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Field"
+        },
+        {
+          "variant": "Index",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Index"
+        },
+        {
+          "variant": "Path",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Path"
+        },
+        {
+          "variant": "AddrOf",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::AddrOf"
+        },
+        {
+          "variant": "Break",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Break (labeled breaks blocked in rust_ir.py)"
+        },
+        {
+          "variant": "Continue",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Continue (labeled continues blocked in rust_ir.py)"
+        },
+        {
+          "variant": "Ret",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Ret"
+        },
+        {
+          "variant": "Become",
+          "status": "blocked",
+          "blocker": "unstable explicit tail-call become expression unsupported"
+        },
+        {
+          "variant": "InlineAsm",
+          "status": "blocked",
+          "blocker": "inline asm! unsupported (unsafe target-specific assembly)"
+        },
+        {
+          "variant": "OffsetOf",
+          "status": "blocked",
+          "blocker": "offset_of! layout expression unsupported"
+        },
+        {
+          "variant": "RawHandle",
+          "status": "blocked",
+          "blocker": "rustc internal raw handle expression unsupported"
+        },
+        {
+          "variant": "Struct",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Struct (struct update ..base blocked)"
+        },
+        {
+          "variant": "Repeat",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Repeat"
+        },
+        {
+          "variant": "Yield",
+          "status": "blocked",
+          "blocker": "coroutines/generators (yield) unsupported"
+        },
+        {
+          "variant": "UnsafeBinderCast",
+          "status": "blocked",
+          "blocker": "unstable unsafe binder cast unsupported"
+        },
+        {
+          "variant": "ViewProjection",
+          "status": "blocked",
+          "blocker": "rustc internal view projection expression unsupported"
+        },
+        {
+          "variant": "Err",
+          "status": "blocked",
+          "blocker": "compile-error recovery node unsupported"
+        }
+      ]
+    },
+    "PatKind": {
+      "total": 15,
+      "handled": 11,
+      "blocked": 4,
+      "variants": [
+        {
+          "variant": "Missing",
+          "status": "blocked",
+          "blocker": "missing parameter pattern recovery node unsupported"
+        },
+        {
+          "variant": "Wild",
+          "status": "handled",
+          "handler": "rustc_ir.rs:PatKind::Wild"
+        },
+        {
+          "variant": "Binding",
+          "status": "handled",
+          "handler": "rustc_ir.rs:PatKind::Binding"
+        },
+        {
+          "variant": "Struct",
+          "status": "handled",
+          "handler": "rustc_ir.rs:PatKind::Struct (.. rest blocked)"
+        },
+        {
+          "variant": "TupleStruct",
+          "status": "handled",
+          "handler": "rustc_ir.rs:PatKind::TupleStruct (.. rest blocked)"
+        },
+        {
+          "variant": "Or",
+          "status": "handled",
+          "handler": "rustc_ir.rs:PatKind::Or"
+        },
+        {
+          "variant": "Never",
+          "status": "blocked",
+          "blocker": "never pattern (!) unsupported"
+        },
+        {
+          "variant": "Tuple",
+          "status": "handled",
+          "handler": "rustc_ir.rs:PatKind::Tuple (.. rest blocked)"
+        },
+        {
+          "variant": "Deref",
+          "status": "handled",
+          "handler": "rustc_ir.rs:PatKind::Deref (unwrap deref pattern)"
+        },
+        {
+          "variant": "Ref",
+          "status": "handled",
+          "handler": "rustc_ir.rs:PatKind::Ref"
+        },
+        {
+          "variant": "Expr",
+          "status": "handled",
+          "handler": "rustc_ir.rs:PatKind::Expr (lit + path)"
+        },
+        {
+          "variant": "Guard",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Match arm.guard (inline PatKind::Guard blocked)"
+        },
+        {
+          "variant": "Range",
+          "status": "handled",
+          "handler": "rustc_ir.rs:PatKind::Range"
+        },
+        {
+          "variant": "Slice",
+          "status": "blocked",
+          "blocker": "slice destructuring pattern [a, .., b] unsupported"
+        },
+        {
+          "variant": "Err",
+          "status": "blocked",
+          "blocker": "compile-error recovery pattern unsupported"
+        }
+      ]
+    },
+    "StmtKind": {
+      "total": 4,
+      "handled": 4,
+      "blocked": 0,
+      "variants": [
+        {
+          "variant": "Let",
+          "status": "handled",
+          "handler": "rustc_ir.rs:StmtKind::Let (incl. let_else & let_pat)"
+        },
+        {
+          "variant": "Item",
+          "status": "handled",
+          "handler": "rustc_ir.rs:StmtKind::Item (Const/Use allowed; others blocked)"
+        },
+        {
+          "variant": "Expr",
+          "status": "handled",
+          "handler": "rustc_ir.rs:StmtKind::Expr"
+        },
+        {
+          "variant": "Semi",
+          "status": "handled",
+          "handler": "rustc_ir.rs:StmtKind::Semi"
+        }
+      ]
+    },
+    "TyKind": {
+      "total": 18,
+      "handled": 8,
+      "blocked": 10,
+      "variants": [
+        {
+          "variant": "InferDelegation",
+          "status": "blocked",
+          "blocker": "unstable fn delegation inferred type unsupported"
+        },
+        {
+          "variant": "Slice",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ty_str ty::Slice (&[u8] / Vec<T>)"
+        },
+        {
+          "variant": "Array",
+          "status": "blocked",
+          "blocker": "fixed-size array type [T; N] not yet lowered generally"
+        },
+        {
+          "variant": "Ptr",
+          "status": "blocked",
+          "blocker": "raw pointer types (*const T / *mut T) unsupported (unsafe)"
+        },
+        {
+          "variant": "Ref",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ty_str ty::Ref (&str, &[u8], &T, &mut T)"
+        },
+        {
+          "variant": "FnPtr",
+          "status": "blocked",
+          "blocker": "function pointer types fn(...) -> ... unsupported"
+        },
+        {
+          "variant": "UnsafeBinder",
+          "status": "blocked",
+          "blocker": "unstable unsafe<'a> binder type unsupported"
+        },
+        {
+          "variant": "Never",
+          "status": "handled",
+          "handler": "hir_rewrites.py:rewrite_never_and_const_statics (! -> () diverging)"
+        },
+        {
+          "variant": "Tup",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ty_str ty::Tuple"
+        },
+        {
+          "variant": "Path",
+          "status": "handled",
+          "handler": "rustc_ir.rs:ty_str ty::Adt / ty::Param / primitives"
+        },
+        {
+          "variant": "OpaqueDef",
+          "status": "handled",
+          "handler": "rustc_ir.rs:classify_generics (impl Into<String> / impl AsRef<[u8]> params; returns blocked)"
+        },
+        {
+          "variant": "TraitAscription",
+          "status": "blocked",
+          "blocker": "rustc internal trait ascription type unsupported"
+        },
+        {
+          "variant": "TraitObject",
+          "status": "handled",
+          "handler": "hir_rewrites.py:rewrite_dyn_to_enum (closed-world dyn Trait -> tagged enum)"
+        },
+        {
+          "variant": "Err",
+          "status": "blocked",
+          "blocker": "compile-error recovery type unsupported"
+        },
+        {
+          "variant": "Pat",
+          "status": "blocked",
+          "blocker": "unstable pattern types unsupported"
+        },
+        {
+          "variant": "FieldOf",
+          "status": "blocked",
+          "blocker": "rustc internal field_of type unsupported"
+        },
+        {
+          "variant": "View",
+          "status": "blocked",
+          "blocker": "rustc internal view type unsupported"
+        },
+        {
+          "variant": "Infer",
+          "status": "handled",
+          "handler": "rustc_ir.rs:tcx typeck resolves inferred types before ty_str"
+        }
+      ]
+    }
+  }
+}
