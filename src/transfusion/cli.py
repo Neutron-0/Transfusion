@@ -169,6 +169,9 @@ def parser(machine=None):
     a.add_argument("--seed", type=int, default=42, help="PRNG seed for generated inputs (single-file mode)")
     a.add_argument("--min", type=int, default=-1000, help="inclusive lower bound (single-file mode)")
     a.add_argument("--max", type=int, default=1000, help="inclusive upper bound (single-file mode)")
+    a = command("convert", "convert a std-only Rust CLI crate into a runnable all-Blood project")
+    a.add_argument("crate", type=Path, help="Cargo crate directory or Cargo.toml")
+    a.add_argument("--out", type=Path, required=True, help="output directory for the all-Blood project")
     command("doctor", "check runtime and compiler availability")
     return p
 
@@ -387,6 +390,22 @@ def dispatch(a):
         if not a.source.exists():
             raise Problem(f"source path not found: {a.source}")
         raise Problem(f"porting a crate directory does not take --function; omit -f to port {a.source}")
+    if a.action == "convert":
+        from .rust_cli_convert import convert_cli_crate
+        data = convert_cli_crate(a.crate, a.out)
+        if data["status"] == "ok":
+            msg = (
+                f"Converted {data['package']} ({data['functions_total']} functions) -> {data['out_dir']}\n"
+                f"Build     ok (all-Blood, no Rust/bridge)"
+            )
+            return data, msg
+        lines = [f"Blocked · {a.crate}"]
+        for b in data.get("blockers") or []:
+            loc = f"{b.get('file', b.get('name', '?'))}"
+            if b.get("line"):
+                loc += f":{b['line']}"
+            lines.append(f"  - [{b.get('kind', 'blocker')}] {loc}: {b.get('reason', '')}")
+        return data, "\n".join(lines)
     if a.action == "doctor":
         data = {exe: shutil.which(exe) for exe in ["blood", "clang", "wasm-ld", "node", "go", "rustc"]}
         import os
