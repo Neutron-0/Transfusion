@@ -594,6 +594,8 @@ def _lower_pat(pat: dict[str, Any], known_enums: dict[str, dict[str, Any]], know
         val = pat["value"]
         if ty in _INT_TYPES:
             return f"{val}{ty}"
+        if ty == "char":
+            return f"{int(val)}u32"
         if ty == "bool":
             return val
         if ty == "str":
@@ -1240,6 +1242,12 @@ def _blood_parse_int_helper(blood_ty: str) -> str:
     )
 
 
+from .rust_ir_shared import (
+    clone_if_borrowed_view as _clone_if_borrowed_view,
+    is_non_copy_borrowed_view as _is_non_copy_borrowed_view,
+)
+
+
 def _lower_expr(
     node: dict[str, Any],
     known_types: set[str],
@@ -1524,18 +1532,24 @@ def _lower_expr(
         else:
             path = raw_path
         fs = ", ".join(
-            f"{_blood_ident(f['name'])}: {_lower_expr(f['expr'], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)}"
+            f"{_blood_ident(f['name'])}: {_clone_if_borrowed_view(f['expr'], _lower_expr(f['expr'], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params))}"
             for f in node["fields"]
         )
         return f"{path} {{ {fs} }}"
     if kind == "tuple":
-        elems = [_lower_expr(e, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params) for e in node.get("elems", [])]
+        elems = [
+            _clone_if_borrowed_view(e, _lower_expr(e, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params))
+            for e in node.get("elems", [])
+        ]
         if not elems:
             return "()"
         return f"({elems[0]},)" if len(elems) == 1 else f"({', '.join(elems)})"
     if kind == "array":
         _check_ty(node["ty"], known_types, type_params=type_params)
-        elems = [_lower_expr(e, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params) for e in node.get("elems", [])]
+        elems = [
+            _clone_if_borrowed_view(e, _lower_expr(e, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params))
+            for e in node.get("elems", [])
+        ]
         return "[" + ", ".join(elems) + "]"
     if kind == "repeat":
         _check_ty(node["ty"], known_types, type_params=type_params)
@@ -1748,7 +1762,7 @@ def _lower_expr(
     if kind == "return":
         if node["expr"] is None:
             return "return"
-        return "return " + _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        return "return " + _clone_if_borrowed_view(node["expr"], _lower_expr(node["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params))
     if kind == "assign":
         lhs = _lower_expr(node["lhs"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         rhs = _lower_expr(node["rhs"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
@@ -1777,6 +1791,15 @@ def _lower_expr(
         if idx_node["kind"] == "struct_lit" and idx_node["path"].endswith("RangeTo"):
             end = _lower_expr(idx_node["fields"][0]["expr"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             return f"{base}[0u64..{end}]"
+        if idx_node["kind"] == "struct_lit" and idx_node["path"].endswith("Range"):
+            fields = {f["name"]: f["expr"] for f in idx_node.get("fields", [])}
+            start = _lower_expr(fields["start"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            end = _lower_expr(fields["end"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return f"{base}[{start}..{end}]"
+        if idx_node["kind"] == "struct_lit" and idx_node["path"].endswith("RangeFrom"):
+            fields = {f["name"]: f["expr"] for f in idx_node.get("fields", [])}
+            start = _lower_expr(fields["start"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return f"{base}[{start}..({base}).len()]"
         idx = _lower_expr(idx_node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         return f"{base}[{idx}]"
     if kind == "try_op":
