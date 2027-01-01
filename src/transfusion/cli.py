@@ -405,6 +405,8 @@ def dispatch(a):
             if b.get("line"):
                 loc += f":{b['line']}"
             lines.append(f"  - [{b.get('kind', 'blocker')}] {loc}: {b.get('reason', '')}")
+            if b.get("rewrite"):
+                lines.append(f"    rewrite: {b['rewrite']}")
         return data, "\n".join(lines)
     if a.action == "doctor":
         data = {exe: shutil.which(exe) for exe in ["blood", "clang", "wasm-ld", "node", "go", "rustc"]}

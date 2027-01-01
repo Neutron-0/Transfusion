@@ -12,19 +12,24 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from .core import atomic, mkdir, require
-from .rust_cli_check import check_cli_crate_scope
-from .rust_cli_helpers import CLI_IO_HELPERS, STD_VALUE_HELPERS
+from .rust_cli_check import check_cli_crate_scope, enrich_blocker
+from .rust_cli_effects import (
+    EFFECT_MAP as _EFFECT_MAP,
+    annotate_mut_call_sites as _annotate_mut_call_sites,
+    assemble_blood_program as _assemble_blood_program,
+    compute_effects as _compute_effects,
+    fix_ownership_patterns as _fix_ownership_patterns,
+    fix_port_prefixes as _fix_port_prefixes,
+    inject_effects_and_host as _inject_effects_and_host,
+    relax_borrowed_str_moves as _relax_borrowed_str_moves,
+    strip_stub_defs as _strip_stub_defs,
+)
 from .rust_ir import (
     DEFAULT_SANDBOX_IMAGE,
     RUSTC_IR_RS,
-    _blood_ident,
-    _check_ty,
-    _lower_expr,
-    _THREAD_CTX,
     lower_rust_ir_to_blood,
-    parse_result_type,
-    parse_vec_type,
 )
+from .rust_ir_shared import normalize_std_cli_type
 
 PINNED_TOOLCHAIN = os.environ.get("TRANSFUSION_RUSTC_TOOLCHAIN") or "nightly-2026-12-20"
 
@@ -37,14 +42,12 @@ _CHECKED_INT_OPS = {
     "checked_neg": "_tf_checked_neg_i64",
 }
 
-_EFFECT_MAP: dict[str, set[str]] = {
-    "_tf_print": {"std.sys.Stdio"},
-    "_tf_eprint": {"std.sys.Stdio"},
-    "_tf_stdin_read_to_string": {"std.sys.Stdio"},
-    "_tf_fs_read_to_string": {"std.sys.Fs"},
-    "_tf_fs_write": {"std.sys.Fs"},
-    "std.os.args": {"std.sys.Env"},
-}
+_NORMALIZED_PARAM_TYPES = frozenset({
+    "&std::string::String", "std::string::String",
+    "Path", "&Path", "PathBuf", "&PathBuf",
+    "std::path::Path", "&std::path::Path",
+    "std::path::PathBuf", "&std::path::PathBuf",
+})
 
 
 def _mangle_path(path: str) -> str:
@@ -110,14 +113,35 @@ def _extract_crate_hir(crate_dir: Path, *, image: str = DEFAULT_SANDBOX_IMAGE) -
         if not ir_files:
             errors.append("rustc_ir produced no HIR JSON output")
             return {}, errors
-        # Prefer bin target for CLI conversion
         loaded = [json.loads(f.read_text(encoding="utf-8")) for f in ir_files]
         loaded.sort(key=lambda d: (0 if d.get("crate_type") == "bin" else 1, d.get("crate", "")))
-        return loaded[0], errors
+        merged = copy.deepcopy(loaded[0])
+        for extra in loaded[1:]:
+            cname = str(extra.get("crate") or "").strip()
+            for key in ("structs", "enums", "custom_default_types"):
+                existing = list(merged.get(key) or [])
+                seen = {json.dumps(x, sort_keys=True) for x in existing}
+                for item in extra.get(key) or []:
+                    sig = json.dumps(item, sort_keys=True)
+                    if sig not in seen:
+                        existing.append(item)
+                        seen.add(sig)
+                merged[key] = existing
+            for key in ("functions", "methods"):
+                existing = list(merged.get(key) or [])
+                for item in extra.get(key) or []:
+                    ic = copy.deepcopy(item)
+                    p = str(ic.get("path") or ic.get("name") or "")
+                    if cname and not p.startswith(f"{cname}::"):
+                        p = f"{cname}::{p}"
+                    ic["path"] = p
+                    existing.append(ic)
+                merged[key] = existing
+        return merged, errors
 
 
 def _rewrite_fmt_arg_values(node: Any, fn_rename: dict[str, str], used_helpers: set[str], *, is_main: bool) -> Any:
-    """Rewrite only user argument expressions inside a std::fmt::Arguments block, preserving its shape for _lower_fmt_format."""
+    """Rewrite only user argument expressions inside a std::fmt::Arguments block."""
     if not isinstance(node, dict) or node.get("kind") != "block":
         return node
     stmts = list(node.get("stmts") or [])
@@ -127,34 +151,27 @@ def _rewrite_fmt_arg_values(node: Any, fn_rename: dict[str, str], used_helpers: 
     return dict(node, stmts=stmts)
 
 
-def _fix_port_prefixes(blood_code: str) -> str:
-    """Remove rust_ir's `port_` prefix from our generic `_tf_*` helper and `std.os.args` references."""
-    code = re.sub(r"\bport__tf_([a-zA-Z0-9_]+)\b", r"_tf_\1", blood_code)
-    code = code.replace("port_std.os.args()", "std.os.args()")
-    # Pass `mut` at call sites for generic helpers whose first parameter is `mut`
-    for h in ("_tf_stdin_read_to_string", "_tf_push_char", "_tf_vec_remove"):
-        code = re.sub(rf"\b{h}\((?!mut\s)", f"{h}(mut ", code)
-    return code
-
-
-def _is_env_args_skip1_collect(node: dict[str, Any]) -> bool:
-    """Match std::env::args().skip(1).collect()."""
-    if node.get("kind") != "method_call" or node.get("method") != "collect":
+def _is_env_args_skip1(node: dict[str, Any]) -> bool:
+    """Match std::env::args().skip(1)."""
+    if node.get("kind") != "method_call" or node.get("method") != "skip":
         return False
-    rec = node.get("recv") or {}
-    if rec.get("kind") != "method_call" or rec.get("method") != "skip":
+    skip_args = node.get("args") or []
+    if len(skip_args) != 1 or skip_args[0].get("kind") != "lit" or str(skip_args[0].get("value")) != "1":
         return False
-    skip_args = rec.get("args") or []
-    if len(skip_args) != 1:
-        return False
-    lit = skip_args[0]
-    if lit.get("kind") != "lit" or str(lit.get("value")) != "1":
-        return False
-    inner = rec.get("recv") or {}
+    inner = node.get("recv") or {}
     if inner.get("kind") != "call":
         return False
     callee = inner.get("callee") or inner.get("fn") or {}
     return callee.get("kind") == "path" and callee.get("path") == "std::env::args"
+
+
+def _is_env_args_skip1_collect(node: dict[str, Any]) -> bool:
+    """Match std::env::args().skip(1).collect()."""
+    return (
+        node.get("kind") == "method_call"
+        and node.get("method") == "collect"
+        and _is_env_args_skip1(node.get("recv") or {})
+    )
 
 
 def _is_stdin_read_to_string(node: dict[str, Any]) -> bool:
@@ -183,38 +200,24 @@ def _rewrite_node(
 
     k = node.get("kind")
 
-    # std::env::args().skip(1).collect() -> __tf_args__()
-    if _is_env_args_skip1_collect(node):
+    if _is_env_args_skip1_collect(node) or _is_env_args_skip1(node):
         used_helpers.add("std.os.args")
         return {"kind": "call", "callee": {"kind": "path", "path": "_tf_env_args"}, "args": [], "ty": "std::vec::Vec<std::string::String>"}
 
-    # std::io::stdin().read_to_string(&mut buf) -> _tf_stdin_read_to_string(buf)
     if _is_stdin_read_to_string(node):
         used_helpers.add("_tf_stdin_read_to_string")
         args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main) for a in (node.get("args") or [])]
         return {"kind": "call", "callee": {"kind": "path", "path": "_tf_stdin_read_to_string"}, "args": args, "ty": "std::result::Result<usize, std::string::String>"}
 
-    # Unwrap &mut local borrows passed to helper/crate calls (Blood `mut` params borrow directly)
     if k == "addr_of" and node.get("mut") and isinstance(node.get("expr"), dict):
         return _rewrite_node(node["expr"], fn_rename, used_helpers, is_main=is_main)
 
-    # Normalize std::string::String and std::io::Error inside compound/tuple types (e.g. format! args)
     raw_ty = node.get("ty")
-    if isinstance(raw_ty, str) and ("std::string::String" in raw_ty or "std::io::Error" in raw_ty or raw_ty in ("Error", "&Error")):
-        norm_ty = (
-            raw_ty
-            .replace("&&std::string::String", "str")
-            .replace("&std::string::String", "str")
-            .replace("std::string::String", "str")
-            .replace("&&std::io::Error", "str")
-            .replace("&std::io::Error", "str")
-            .replace("std::io::Error", "str")
-        )
-        if norm_ty in ("Error", "&Error"):
-            norm_ty = "str"
-        node = dict(node, ty=norm_ty)
+    if isinstance(raw_ty, str):
+        norm_ty = normalize_std_cli_type(raw_ty)
+        if norm_ty != raw_ty:
+            node = dict(node, ty=norm_ty)
 
-    # Check method calls we lower to generic helpers
     if k == "method_call":
         method = node.get("method", "")
         rec = _rewrite_node(node.get("recv"), fn_rename, used_helpers, is_main=is_main)
@@ -230,6 +233,10 @@ def _rewrite_node(
         if method == "split" and len(args) == 1 and str(args[0].get("ty", "")) == "char":
             used_helpers.add("_tf_split_char")
             return {"kind": "call", "callee": {"kind": "path", "path": "_tf_split_char"}, "args": [rec, args[0]], "ty": "std::vec::Vec<&str>"}
+        if method == "next" and len(args) == 0 and isinstance(rec, dict) and "Vec<" in str(rec.get("ty", "")):
+            used_helpers.add("_tf_vec_remove")
+            used_helpers.add("_tf_vec_pop_front")
+            return {"kind": "call", "callee": {"kind": "path", "path": "_tf_vec_pop_front"}, "args": [rec], "ty": node.get("ty", "std::option::Option<std::string::String>")}
         if method == "remove" and len(args) == 1 and isinstance(rec, dict) and "Vec<" in str(rec.get("ty", "")):
             used_helpers.add("_tf_vec_remove")
             return {"kind": "call", "callee": {"kind": "path", "path": "_tf_vec_remove"}, "args": [rec, args[0]], "ty": node.get("ty", "()")}
@@ -238,7 +245,6 @@ def _rewrite_node(
         out["args"] = args
         return out
 
-    # Also fix any format! calls in _rewrite_node: rewrite user args inside std::fmt::format blocks
     if k == "call":
         callee = node.get("callee") or node.get("fn") or {}
         if callee.get("kind") == "path":
@@ -266,6 +272,8 @@ def _rewrite_node(
                 used_helpers.add("_tf_exit_u8")
                 args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main) for a in raw_args]
                 return {"kind": "return", "expr": {"kind": "call", "callee": {"kind": "path", "path": "_tf_exit_u8"}, "args": args, "ty": "u8"}, "ty": "!"}
+            if p in ("std::process::ExitCode::from", "ExitCode::from", "std::path::PathBuf::from", "PathBuf::from", "std::path::Path::new", "Path::new") and len(raw_args) == 1:
+                return _rewrite_node(raw_args[0], fn_rename, used_helpers, is_main=is_main)
             if p in fn_rename:
                 out = dict(node)
                 key = "callee" if "callee" in node else "fn"
@@ -273,14 +281,16 @@ def _rewrite_node(
                 out["args"] = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main) for a in raw_args]
                 return out
 
-    # Rewrite path references to renamed crate functions
     if k == "path":
         p = node.get("path", "")
+        if p in ("std::process::ExitCode::SUCCESS", "ExitCode::SUCCESS"):
+            return {"kind": "lit", "ty": "u8", "value": "0"}
+        if p in ("std::process::ExitCode::FAILURE", "ExitCode::FAILURE"):
+            return {"kind": "lit", "ty": "u8", "value": "1"}
         if p in fn_rename:
             return dict(node, path=fn_rename[p])
         return dict(node)
 
-    # Rewrite for-loop over str::split(char)
     if k == "for_loop":
         it = node.get("iter") or {}
         if it.get("kind") == "method_call" and it.get("method") == "split" and len(it.get("args") or []) == 1:
@@ -309,15 +319,18 @@ def _build_synthetic_ir(raw_ir: dict[str, Any]) -> tuple[dict[str, Any], dict[st
             fn["name"] = mangled
             fn["path"] = mangled
 
-    # Rewrite all function bodies
     for fn in ir.get("functions", []):
         is_main = (fn.get("name") == "main")
         fn["body"] = _rewrite_node(fn.get("body"), fn_rename, used_helpers, is_main=is_main)
+        if isinstance(fn.get("result"), str) and "ExitCode" in fn["result"]:
+            fn["result"] = normalize_std_cli_type(fn["result"])
+        if isinstance(fn.get("ret"), str) and "ExitCode" in fn["ret"]:
+            fn["ret"] = normalize_std_cli_type(fn["ret"])
         for p in fn.get("params") or []:
-            if isinstance(p.get("ty"), str) and p["ty"] in ("&std::string::String", "std::string::String"):
-                p["ty"] = "str"
+            pty = p.get("ty")
+            if isinstance(pty, str) and (pty in _NORMALIZED_PARAM_TYPES or "ExitCode" in pty):
+                p["ty"] = normalize_std_cli_type(pty)
 
-    # Declare stub signatures for our generic helpers so rust_ir.lower_rust_ir_to_blood accepts calls to them!
     helper_stubs = [
         {"name": "_tf_env_args", "params": [], "ret": "std::vec::Vec<std::string::String>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_print", "params": [{"name": "s", "ty": "&str"}], "ret": "()", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
@@ -329,6 +342,7 @@ def _build_synthetic_ir(raw_ir: dict[str, Any]) -> tuple[dict[str, Any], dict[st
         {"name": "_tf_push_char", "params": [{"name": "s", "ty": "&mut std::string::String"}, {"name": "ch", "ty": "char"}], "ret": "()", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_split_char", "params": [{"name": "s", "ty": "&str"}, {"name": "sep", "ty": "char"}], "ret": "std::vec::Vec<&str>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_vec_remove", "params": [{"name": "v", "ty": "&mut std::vec::Vec<T>"}, {"name": "idx", "ty": "usize"}], "ret": "T", "type_params": [{"name": "T", "bounds": []}], "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_vec_pop_front", "params": [{"name": "v", "ty": "&mut std::vec::Vec<T>"}], "ret": "std::option::Option<T>", "type_params": [{"name": "T", "bounds": []}], "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_checked_add_i64", "params": [{"name": "a", "ty": "i64"}, {"name": "b", "ty": "i64"}], "ret": "std::option::Option<i64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_checked_sub_i64", "params": [{"name": "a", "ty": "i64"}, {"name": "b", "ty": "i64"}], "ret": "std::option::Option<i64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_checked_mul_i64", "params": [{"name": "a", "ty": "i64"}, {"name": "b", "ty": "i64"}], "ret": "std::option::Option<i64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
@@ -337,367 +351,13 @@ def _build_synthetic_ir(raw_ir: dict[str, Any]) -> tuple[dict[str, Any], dict[st
         {"name": "_tf_checked_neg_i64", "params": [{"name": "a", "ty": "i64"}], "ret": "std::option::Option<i64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
     ]
 
-    # Mark main return type as u8 if it exits via _tf_exit_u8
     for fn in ir.get("functions", []):
         if fn.get("name") == "main" and "_tf_exit_u8" in used_helpers:
+            fn["result"] = "u8"
             fn["ret"] = "u8"
 
-    # Keep only structs/enums/fns plus our stub signatures for lowering
     ir["functions"] = list(ir.get("functions", [])) + helper_stubs
     return ir, fn_rename, used_helpers
-
-
-def _strip_stub_defs(blood_code: str) -> str:
-    """Remove generated empty stub bodies for _tf_* helpers before appending real implementations."""
-    lines = blood_code.splitlines()
-    out: list[str] = []
-    skip = False
-    depth = 0
-    for line in lines:
-        if not skip and re.match(r"^(?:pub\s+)?fn\s+(?:port_)?_tf_[a-zA-Z0-9_]+\s*[<(]", line):
-            skip = True
-            depth = line.count("{") - line.count("}")
-            if depth <= 0 and "{" in line:
-                skip = False
-            continue
-        if skip:
-            depth += line.count("{") - line.count("}")
-            if depth <= 0:
-                skip = False
-            continue
-        out.append(line)
-    return "\n".join(out)
-
-
-def _compute_effects(blood_code: str) -> dict[str, set[str]]:
-    """Compute transitive Blood effect sets for every function in generated code."""
-    fn_bodies: dict[str, str] = {}
-    lines = blood_code.splitlines()
-    cur_name: str | None = None
-    cur_lines: list[str] = []
-    depth = 0
-    for line in lines:
-        if cur_name is None:
-            m = re.match(r"^(?:pub\s+)?fn\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*[<(]", line)
-            if m:
-                cur_name = m.group(1)
-                cur_lines = [line]
-                depth = line.count("{") - line.count("}")
-                if depth <= 0 and "{" in line:
-                    fn_bodies[cur_name] = "\n".join(cur_lines)
-                    cur_name = None
-        else:
-            cur_lines.append(line)
-            depth += line.count("{") - line.count("}")
-            if depth <= 0:
-                fn_bodies[cur_name] = "\n".join(cur_lines)
-                cur_name = None
-
-    effects: dict[str, set[str]] = {n: set() for n in fn_bodies}
-    for name, body in fn_bodies.items():
-        for callee, effs in _EFFECT_MAP.items():
-            if callee in body:
-                effects[name].update(effs)
-
-    # Fixed-point propagation
-    changed = True
-    while changed:
-        changed = False
-        for name, body in fn_bodies.items():
-            for other, o_effs in effects.items():
-                if other != name and o_effs and re.search(rf"\b{re.escape(other)}\s*\(", body):
-                    before = len(effects[name])
-                    effects[name].update(o_effs)
-                    if len(effects[name]) > before:
-                        changed = True
-    return effects
-
-
-def _inject_effects_and_host(blood_code: str, effects: dict[str, set[str]]) -> str:
-    """Annotate functions with `needs { ... }` and wrap main() body in `provide { std.sys.Host }`."""
-    out_lines: list[str] = []
-    in_main = False
-    main_depth = 0
-    main_opened = False
-    for line in blood_code.splitlines():
-        m = re.match(r"^((?:pub\s+)?fn\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*[<(].*?)(\s*\{)\s*$", line)
-        if m and not in_main:
-            head, name, brace = m.group(1), m.group(2), m.group(3)
-            effs = sorted(effects.get(name) or set())
-            if name in ("main", "port_main"):
-                in_main = True
-                main_depth = 1
-                main_opened = True
-                # main provides std.sys.Host rather than leaking needs
-                out_lines.append("pub fn main() -> u8 {")
-                out_lines.append("    provide { std.sys.Host } {")
-                continue
-            if effs and "needs {" not in head:
-                line = f"{head} needs {{ {', '.join(effs)} }}{brace}"
-        if in_main and main_opened:
-            main_depth += line.count("{") - line.count("}")
-            if main_depth <= 0:
-                out_lines.append("    }")
-                out_lines.append("}")
-                in_main = False
-                main_opened = False
-                continue
-            out_lines.append("    " + line)
-            continue
-        out_lines.append(line)
-    return "\n".join(out_lines)
-
-
-def _annotate_mut_call_sites(blood_code: str) -> str:
-    """Generically insert `mut ` at call sites for any function parameter declared `mut`."""
-    mut_params: dict[str, set[int]] = {}
-    for m in re.finditer(r"(?m)^(?:pub\s+)?fn\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*(?:<[^>]*>)?\s*\(([^)]*)\)", blood_code):
-        fname, params_str = m.group(1), m.group(2)
-        if not params_str.strip():
-            continue
-        idxs: set[int] = set()
-        depth = 0
-        parts: list[str] = []
-        cur: list[str] = []
-        for ch in params_str:
-            if ch in "<([":
-                depth += 1
-            elif ch in ">)]":
-                depth -= 1
-            if ch == "," and depth == 0:
-                parts.append("".join(cur).strip())
-                cur = []
-            else:
-                cur.append(ch)
-        if cur:
-            parts.append("".join(cur).strip())
-        for i, p in enumerate(parts):
-            if p.startswith("mut "):
-                idxs.add(i)
-        if idxs:
-            mut_params[fname] = idxs
-
-    if not mut_params:
-        return blood_code
-
-    def _split_call_args(s: str) -> list[str]:
-        parts: list[str] = []
-        cur: list[str] = []
-        depth = 0
-        in_str = False
-        esc = False
-        for ch in s:
-            if in_str:
-                cur.append(ch)
-                if esc:
-                    esc = False
-                elif ch == "\\":
-                    esc = True
-                elif ch == '"':
-                    in_str = False
-                continue
-            if ch == '"':
-                in_str = True
-                cur.append(ch)
-            elif ch in "([{<":
-                depth += 1
-                cur.append(ch)
-            elif ch in ")]}>":
-                depth -= 1
-                cur.append(ch)
-            elif ch == "," and depth == 0:
-                parts.append("".join(cur))
-                cur = []
-            else:
-                cur.append(ch)
-        if cur:
-            parts.append("".join(cur))
-        return parts
-
-    out_lines: list[str] = []
-    for line in blood_code.splitlines():
-        if re.match(r"^(?:pub\s+)?fn\s+", line):
-            out_lines.append(line)
-            continue
-        for fname, idxs in mut_params.items():
-            pos = 0
-            while True:
-                m = re.search(rf"\b{re.escape(fname)}\(", line[pos:])
-                if not m:
-                    break
-                start = pos + m.end()
-                depth = 1
-                i = start
-                while i < len(line) and depth > 0:
-                    if line[i] == "(":
-                        depth += 1
-                    elif line[i] == ")":
-                        depth -= 1
-                    i += 1
-                if depth != 0:
-                    break
-                arg_str = line[start:i - 1]
-                args = _split_call_args(arg_str)
-                changed = False
-                for idx in idxs:
-                    if idx < len(args):
-                        stripped = args[idx].lstrip()
-                        if stripped and not stripped.startswith("mut ") and not stripped.startswith("move "):
-                            lead = args[idx][:len(args[idx]) - len(stripped)]
-                            args[idx] = f"{lead}mut {stripped}"
-                            changed = True
-                if changed:
-                    new_args = ",".join(args)
-                    line = line[:start] + new_args + line[i - 1:]
-                    pos = start + len(new_args) + 1
-                else:
-                    pos = i
-        out_lines.append(line)
-    return "\n".join(out_lines)
-
-
-def _relax_borrowed_str_moves(blood_code: str) -> str:
-    """For Rust `&str` params lowered as `move p: str`, relax to borrowed `p: str` at signature and call sites."""
-    move_str_params: dict[str, set[int]] = {}
-    new_lines: list[str] = []
-    for line in blood_code.splitlines():
-        m = re.match(r"^((?:pub\s+)?fn\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*(?:<[^>]*>)?\s*\()([^)]*)(\).*)$", line)
-        if m:
-            prefix, fname, params_str, suffix = m.group(1), m.group(2), m.group(3), m.group(4)
-            parts = [p.strip() for p in params_str.split(",")] if params_str.strip() else []
-            idxs: set[int] = set()
-            for i, p in enumerate(parts):
-                if re.match(r"^move\s+[a-zA-Z_][a-zA-Z0-9_]*\s*:\s*str\s*$", p):
-                    parts[i] = p[len("move "):]
-                    idxs.add(i)
-            if idxs:
-                move_str_params[fname] = idxs
-                line = f"{prefix}{', '.join(parts)}{suffix}"
-        new_lines.append(line)
-
-    if not move_str_params:
-        return "\n".join(new_lines)
-
-    out_lines: list[str] = []
-    for line in new_lines:
-        if re.match(r"^(?:pub\s+)?fn\s+", line):
-            out_lines.append(line)
-            continue
-        for fname, idxs in move_str_params.items():
-            pos = 0
-            while True:
-                m = re.search(rf"\b{re.escape(fname)}\(", line[pos:])
-                if not m:
-                    break
-                start = pos + m.end()
-                depth = 1
-                i = start
-                while i < len(line) and depth > 0:
-                    if line[i] == "(":
-                        depth += 1
-                    elif line[i] == ")":
-                        depth -= 1
-                    i += 1
-                if depth != 0:
-                    break
-                arg_str = line[start:i - 1]
-                # Simple top-level comma split
-                args: list[str] = []
-                cur: list[str] = []
-                d = 0
-                in_s = False
-                esc = False
-                for ch in arg_str:
-                    if in_s:
-                        cur.append(ch)
-                        if esc:
-                            esc = False
-                        elif ch == "\\":
-                            esc = True
-                        elif ch == '"':
-                            in_s = False
-                    elif ch == '"':
-                        in_s = True
-                        cur.append(ch)
-                    elif ch in "([{<":
-                        d += 1
-                        cur.append(ch)
-                    elif ch in ")]}>":
-                        d -= 1
-                        cur.append(ch)
-                    elif ch == "," and d == 0:
-                        args.append("".join(cur))
-                        cur = []
-                    else:
-                        cur.append(ch)
-                if cur:
-                    args.append("".join(cur))
-                changed = False
-                for idx in idxs:
-                    if idx < len(args):
-                        stripped = args[idx].lstrip()
-                        if stripped.startswith("move "):
-                            lead = args[idx][:len(args[idx]) - len(stripped)]
-                            args[idx] = f"{lead}{stripped[len('move '):]}"
-                            changed = True
-                if changed:
-                    new_args = ",".join(args)
-                    line = line[:start] + new_args + line[i - 1:]
-                    pos = start + len(new_args) + 1
-                else:
-                    pos = i
-        out_lines.append(line)
-    return "\n".join(out_lines)
-
-
-def _fix_ownership_patterns(blood_code: str) -> str:
-    """Fix generic Blood ownership patterns when lowering Rust &str / Vec indexing."""
-    lines = blood_code.splitlines()
-    for i, ln in enumerate(lines):
-        m = re.match(r"^(\s*let\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*_col\[_idx\])\s*$", ln)
-        if m:
-            vname = m.group(2)
-            window = "\n".join(lines[i + 1:i + 8])
-            if re.search(rf"\.push\(\s*move\s+{re.escape(vname)}\s*\)", window):
-                lines[i] = f"{m.group(1)}.clone()"
-    blood_code = "\n".join(lines)
-    blood_code = re.sub(
-        r"(\b[a-zA-Z_][a-zA-Z0-9_]*\s*:\s*[a-zA-Z_][a-zA-Z0-9_]*\[\d+u64\])(?!\.clone\()",
-        r"\1.clone()",
-        blood_code,
-    )
-    blood_code = re.sub(
-        r"(\.push\(\s*)move\s+([a-zA-Z_][a-zA-Z0-9_]*)(\s*\))",
-        r"\1\2.clone()\3",
-        blood_code,
-    )
-    # 4. Indexed assignment `vec[idx] = param` where param is a read borrow: clone it so ownership is clean.
-    blood_code = re.sub(
-        r"^(\s*[a-zA-Z_][a-zA-Z0-9_]*\[[^\]]+\]\s*=\s*)([a-zA-Z_][a-zA-Z0-9_]*)(\s*)$",
-        r"\1\2.clone()\3",
-        blood_code,
-        flags=re.MULTILINE,
-    )
-    return blood_code
-
-
-def _assemble_blood_program(lowered_code: str, used_helpers: set[str]) -> str:
-    """Combine lowered user code, needed generic helpers, and Blood Host effect wiring."""
-    body = _strip_stub_defs(lowered_code)
-    body = body.replace("_tf_env_args()", "std.os.args()")
-    body = _fix_port_prefixes(body)
-    helper_blocks: list[str] = []
-    for name in sorted(used_helpers):
-        if name in CLI_IO_HELPERS:
-            helper_blocks.append(CLI_IO_HELPERS[name])
-        elif name in STD_VALUE_HELPERS:
-            helper_blocks.append(STD_VALUE_HELPERS[name])
-    combined = "\n\n".join(helper_blocks + [body]).strip() + "\n"
-    combined = _relax_borrowed_str_moves(combined)
-    combined = _annotate_mut_call_sites(combined)
-    combined = _fix_ownership_patterns(combined)
-    effects = _compute_effects(combined)
-    return _inject_effects_and_host(combined, effects) + "\n"
 
 
 def convert_cli_crate(
@@ -712,48 +372,39 @@ def convert_cli_crate(
         crate_dir = crate_dir.parent
     require(crate_dir.is_dir(), f"crate directory not found: {crate_dir}")
 
-    # Step 1: strict scope check
     scope_blockers = check_cli_crate_scope(crate_dir)
     if scope_blockers:
-        return {
-            "status": "blocked",
-            "crate": str(crate_dir),
-            "blockers": scope_blockers,
-        }
+        return {"status": "blocked", "crate": str(crate_dir), "blockers": scope_blockers}
 
-    # Step 2: extract HIR via rustc_ir in --network=none Docker
     raw_ir, ir_errors = _extract_crate_hir(crate_dir, image=image)
     if not raw_ir:
         return {
             "status": "blocked",
             "crate": str(crate_dir),
-            "blockers": [{"file": "src/main.rs", "line": 0, "kind": "ir_extraction", "reason": e} for e in ir_errors],
+            "blockers": [
+                enrich_blocker(crate_dir, {"file": "src/main.rs", "line": 0, "kind": "ir_extraction", "reason": e})
+                for e in ir_errors
+            ],
         }
 
-    # Step 3: rewrite cross-module names and CLI/std calls generically
-    synth_ir, fn_rename, used_helpers = _build_synthetic_ir(raw_ir)
-
-    # Step 4: lower to Blood using existing HIR lowering engine
+    synth_ir, _fn_rename, used_helpers = _build_synthetic_ir(raw_ir)
     lowered = lower_rust_ir_to_blood(synth_ir)
     blocked_items = [b for b in (lowered.get("blocked") or []) if not str(b.get("name", "")).startswith("_tf_")]
     if blocked_items:
         return {
             "status": "blocked",
             "crate": str(crate_dir),
-            "blockers": blocked_items,
+            "blockers": [enrich_blocker(crate_dir, b) for b in blocked_items],
             "fn_count": len(raw_ir.get("functions", [])),
         }
 
     blood_src = _assemble_blood_program(lowered.get("blood_code", ""), used_helpers)
-
-    # Step 5: write all-Blood project (no Rust, no bridge, no AI)
     out_dir = out_dir.resolve()
     mkdir(out_dir)
     pkg_name = re.sub(r"[^a-zA-Z0-9_]", "_", crate_dir.name) or "app"
     atomic(out_dir / "package.blood", f'Package {{\n    name: "{pkg_name}"\n    version: "0.1.0"\n}}\n'.encode("utf-8"))
     atomic(out_dir / "main.blood", blood_src.encode("utf-8"))
 
-    # Step 6: build in --network=none Docker to confirm it compiles cleanly
     build_proc = subprocess.run(
         [
             "docker", "run", "--rm", "--network=none",
@@ -776,6 +427,13 @@ def convert_cli_crate(
         "build_ok": build_ok,
     }
     if not build_ok:
-        report["blockers"] = [{"file": "main.blood", "line": 0, "kind": "blood_build", "reason": build_log[-1500:]}]
+        line_m = re.search(r"main\.blood:(\d+)(?::\d+)?", build_log)
+        err_line = int(line_m.group(1)) if line_m else 0
+        report["blockers"] = [enrich_blocker(crate_dir, {
+            "file": "main.blood",
+            "line": err_line,
+            "kind": "blood_build",
+            "reason": build_log[-1500:],
+        })]
     atomic(out_dir / "convert_report.json", (json.dumps(report, indent=2) + "\n").encode("utf-8"))
     return report

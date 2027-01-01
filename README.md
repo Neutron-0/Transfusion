@@ -35,6 +35,10 @@ For Rust Cargo crates, it pairs deterministic `rustc_driver` HIR/typeck extracti
   ```sh
   python scripts/demo_60s.py
   ```
+- **All-Blood CLI converter demo** (converts `text_wc` end-to-end and prints a structured blocker with `file:line`, reason, and suggested Rust rewrite):
+  ```sh
+  python scripts/demo_convert.py
+  ```
 - **Offline Pixelmatch replay**: run `transfusion demo` or open [`src/transfusion/demo.html`](src/transfusion/demo.html) to compare JavaScript against broken and fixed Blood Wasm builds (768 bytes matched, [26 upstream tests](evidence/upstream.tap), [scope](examples/pixelmatch/SCOPE.md)).
 - **Videos** (remote GitHub assets): [Transfusion introduction](https://github.com/user-attachments/assets/f17c84d0-4df0-4e56-808c-46f45574318b) · [Official Blood introduction](https://github.com/user-attachments/assets/57507bdd-90f0-4909-9957-9301376fa681) (hosted by Anomaly Blood).
 
@@ -56,6 +60,13 @@ From a local checkout: `./bin/transfusion doctor` (POSIX) or `.\bin\transfusion.
 ---
 
 ## Quick start
+
+**Whole-program std-only Rust CLI to all-Blood** (no Rust, bridge, or AI in output; runs in `--network=none` Docker):
+
+```sh
+transfusion convert path/to/cli-crate --out ./blood-app
+# Blocked items print file:line, exact reason, and a suggested Rust rewrite.
+```
 
 **Rust Cargo crate** (read-only on source, verified in `--network=none` Docker):
 
@@ -167,6 +178,7 @@ Full table and raw data: [docs/benchmarks-draft.md](docs/benchmarks-draft.md) ·
 
 ## Limits
 
+- **Whole-program CLI converter (`convert`)**: converts `std`-only synchronous Rust CLI crates using `env::args().skip(1)`, `io::stdin().read_to_string`, `fs::read_to_string`, `fs::write`, `println!`/`eprintln!` (plain `{}`), and `process::exit` / `ExitCode` into standalone Blood packages (`5/5` internal apps, `100/100` whole-program differential fuzz cases matched: [cli_fuzz_report.json](docs/reports/cli_fuzz_report.json)). Real-world outside crates: `0/10` dev ([outside_dev_after.json](docs/reports/outside_dev_after.json)) and `0/5` held-out ([outside_held_out.json](docs/reports/outside_held_out.json)) currently convert end-to-end; top blockers are `u128`, `std::io::Stdin`/`BufRead`, custom `Display`/`format!` specifiers, `BTreeMap`, `std::path::PathBuf` in structs, `copy_from_slice`/`split_once`/`exists`, trait-bounded generics, and `unsafe`/`extern "C"` (blocked upfront with `file:line`, reason, and suggested Rust rewrite).
 - **Rust-to-Blood (`analyze`/`port`)**: works on fixed-width scalars, tuples, structs, enums, exhaustive `match`, inherent `impl`s, loops/closures/iterators, `Option`/`Result`/`?`, Unicode-identical `str` ops (including exact `str::trim()`), `Vec`/slices, `HashMap`/`HashSet` order-independent ops, and `impl Into<String>` / `From` widening. Blocked with reason: `BTreeMap`/`BTreeSet`, `&mut` returns, interior mutability, pointer comparisons, labeled `break`/`continue`, `async`/`unsafe`/`extern`, unsupported trait bounds (`AsRef`, `Display`, `Iterator`), Windows-only Win32 crates, and OS/fs/net/DB/FFI calls. See [scope](docs/reports/scope.md) and [future scope](docs/reports/next.md).
 - **Single-file 7-language mode**: static typed subsets only (no classes/exceptions in Python, no closures/async/DOM in JS/TS, no goroutines/interfaces/maps in Go, no pointer aliasing/templates in C/C++, loopback `GET`/`HEAD` only for `http-compare`).
 - **Verification scope**: passing checks cover only sampled/exhaustive inputs, saved regressions, and declared effects; commands execute with your user permissions ([SECURITY.md](SECURITY.md)).

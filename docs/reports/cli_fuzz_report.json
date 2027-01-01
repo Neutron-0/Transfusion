@@ -1,0 +1,37 @@
+{
+  "seed": 2027,
+  "matched": 100,
+  "total": 100,
+  "apps": [
+    {
+      "app": "text_grep",
+      "matched": 20,
+      "total": 20,
+      "mismatches": []
+    },
+    {
+      "app": "expr_calc",
+      "matched": 20,
+      "total": 20,
+      "mismatches": []
+    },
+    {
+      "app": "rec_store",
+      "matched": 20,
+      "total": 20,
+      "mismatches": []
+    },
+    {
+      "app": "csv_summary",
+      "matched": 20,
+      "total": 20,
+      "mismatches": []
+    },
+    {
+      "app": "text_wc",
+      "matched": 20,
+      "total": 20,
+      "mismatches": []
+    }
+  ]
+}

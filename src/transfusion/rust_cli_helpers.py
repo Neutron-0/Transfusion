@@ -101,6 +101,12 @@ STD_VALUE_HELPERS: dict[str, str] = {
     }
     removed
 }""",
+    "_tf_vec_pop_front": """fn _tf_vec_pop_front<T: std.Clone>(mut v: Vec<T>) -> Option<T> {
+    if v.len() == 0u64 {
+        return .None;
+    }
+    .Some { value: _tf_vec_remove(mut v, 0u64) }
+}""",
     "_tf_checked_add_i64": """fn _tf_checked_add_i64(a: i64, b: i64) -> Option<i64> {
     let max_i: i64 = 9223372036854775807i64;
     let min_i: i64 = -9223372036854775807i64 - 1i64;
