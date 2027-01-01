@@ -280,16 +280,31 @@ def _rewrite_node(
             if std_m.mode == "identity" and len(args) == 0:
                 return rec
             if std_m.mode == "helper":
-                used_helpers.add(std_m.helper)
+                helper_name = std_m.helper
+                if helper_name == "_tf_copy_from_slice_u8" and isinstance(rec, dict) and "u64" in str(rec.get("ty", "")):
+                    helper_name = "_tf_copy_from_slice_u64"
+                used_helpers.add(helper_name)
                 return {
                     "kind": "call",
-                    "callee": {"kind": "path", "path": std_m.helper},
+                    "callee": {"kind": "path", "path": helper_name},
                     "args": [rec, *args],
                     "ty": std_m.ret_ty if std_m.ret_ty and std_m.ret_ty != "()" else (node.get("ty") or "()"),
                 }
         if method == "as_deref" and len(args) == 0:
             return rec
+        if method == "map" and len(args) == 1 and isinstance(args[0], dict):
+            ap = str(args[0].get("path") or "")
+            if args[0].get("kind") == "path" and ap in (
+                "String::as_str", "std::string::String::as_str", "core::string::String::as_str", "alloc::string::String::as_str",
+            ):
+                return rec
+        if method == "contains" and len(args) == 1 and isinstance(rec, dict) and "RangeInclusive" in str(rec.get("ty", "")):
+            used_helpers.add("_tf_range_inclusive_contains")
+            return {"kind": "call", "callee": {"kind": "path", "path": "_tf_range_inclusive_contains"}, "args": [rec, args[0]], "ty": "bool"}
         if method == "copy_from_slice" and len(args) == 1:
+            if isinstance(rec, dict) and "u64" in str(rec.get("ty", "")):
+                used_helpers.add("_tf_copy_from_slice_u64")
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_copy_from_slice_u64"}, "args": [rec, args[0]], "ty": "()"}
             used_helpers.add("_tf_copy_from_slice_u8")
             return {"kind": "call", "callee": {"kind": "path", "path": "_tf_copy_from_slice_u8"}, "args": [rec, args[0]], "ty": "()"}
         if method == "split_once" and len(args) == 1:
@@ -299,8 +314,25 @@ def _rewrite_node(
             used_helpers.add("_tf_vec_str_join")
             return {"kind": "call", "callee": {"kind": "path", "path": "_tf_vec_str_join"}, "args": [rec, args[0]], "ty": "str"}
         if method == "to_ascii_lowercase" and len(args) == 0:
+            rty = str(rec.get("ty", "")) if isinstance(rec, dict) else ""
+            if rty == "char" or rty == "u32":
+                used_helpers.add("_tf_char_to_ascii_lowercase")
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_char_to_ascii_lowercase"}, "args": [rec], "ty": "char"}
+            if rty == "u8":
+                used_helpers.add("_tf_u8_to_ascii_lowercase")
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_u8_to_ascii_lowercase"}, "args": [rec], "ty": "u8"}
             used_helpers.add("_tf_str_to_ascii_lowercase")
             return {"kind": "call", "callee": {"kind": "path", "path": "_tf_str_to_ascii_lowercase"}, "args": [rec], "ty": "str"}
+        if method == "to_ascii_uppercase" and len(args) == 0:
+            rty = str(rec.get("ty", "")) if isinstance(rec, dict) else ""
+            if rty == "char" or rty == "u32":
+                used_helpers.add("_tf_char_to_ascii_uppercase")
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_char_to_ascii_uppercase"}, "args": [rec], "ty": "char"}
+            if rty == "u8":
+                used_helpers.add("_tf_u8_to_ascii_uppercase")
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_u8_to_ascii_uppercase"}, "args": [rec], "ty": "u8"}
+            used_helpers.add("_tf_str_to_ascii_uppercase")
+            return {"kind": "call", "callee": {"kind": "path", "path": "_tf_str_to_ascii_uppercase"}, "args": [rec], "ty": "str"}
         if method == "is_ascii_hexdigit" and len(args) == 0:
             used_helpers.add("_tf_is_ascii_hexdigit")
             return {"kind": "call", "callee": {"kind": "path", "path": "_tf_is_ascii_hexdigit"}, "args": [rec], "ty": "bool"}
@@ -320,7 +352,22 @@ def _rewrite_node(
             helper = _CHECKED_INT_OPS[method]
             used_helpers.add(helper)
             return {"kind": "call", "callee": {"kind": "path", "path": helper}, "args": [rec, *args], "ty": node.get("ty", "std::option::Option<i64>")}
-        if method == "push" and len(args) == 1 and isinstance(rec, dict) and ("String" in str(rec.get("ty", "")) or rec.get("ty") == "str"):
+        if method == "cmp" and len(args) == 1 and isinstance(rec, dict):
+            rty = str(rec.get("ty", "")).lstrip("&").strip()
+            if rty in ("str", "String", "std::string::String", "alloc::string::String"):
+                used_helpers.add("_tf_cmp_str")
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_cmp_str"}, "args": [rec, args[0]], "ty": "Ordering"}
+            if rty in ("u8", "u16", "u32", "u64", "usize"):
+                used_helpers.add("_tf_cmp_u64")
+                a0 = rec if rty in ("u64", "usize") else {"kind": "cast", "expr": rec, "ty": "u64"}
+                a1 = args[0] if rty in ("u64", "usize") else {"kind": "cast", "expr": args[0], "ty": "u64"}
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_cmp_u64"}, "args": [a0, a1], "ty": "Ordering"}
+            if rty in ("i8", "i16", "i32", "i64", "isize"):
+                used_helpers.add("_tf_cmp_i64")
+                a0 = rec if rty in ("i64", "isize") else {"kind": "cast", "expr": rec, "ty": "i64"}
+                a1 = args[0] if rty in ("i64", "isize") else {"kind": "cast", "expr": args[0], "ty": "i64"}
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_cmp_i64"}, "args": [a0, a1], "ty": "Ordering"}
+        if method == "push" and len(args) == 1 and isinstance(rec, dict) and ("String" in str(rec.get("ty", "")) or "str" in str(rec.get("ty", ""))):
             if str(args[0].get("ty", "")) == "char":
                 used_helpers.add("_tf_push_char")
                 return {"kind": "call", "callee": {"kind": "path", "path": "_tf_push_char"}, "args": [rec, args[0]], "ty": "()"}
@@ -525,6 +572,7 @@ def _build_synthetic_ir(raw_ir: dict[str, Any]) -> tuple[dict[str, Any], dict[st
         {"name": "_tf_checked_rem_i64", "params": [{"name": "a", "ty": "i64"}, {"name": "b", "ty": "i64"}], "ret": "std::option::Option<i64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_checked_neg_i64", "params": [{"name": "a", "ty": "i64"}], "ret": "std::option::Option<i64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_copy_from_slice_u8", "params": [{"name": "dst", "ty": "&mut std::vec::Vec<u8>"}, {"name": "src", "ty": "std::vec::Vec<u8>"}], "ret": "()", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_copy_from_slice_u64", "params": [{"name": "dst", "ty": "&mut std::vec::Vec<u64>"}, {"name": "src", "ty": "std::vec::Vec<u64>"}], "ret": "()", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_str_split_once", "params": [{"name": "s", "ty": "&str"}, {"name": "pat", "ty": "&str"}], "ret": "std::option::Option<(&str, &str)>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_vec_str_join", "params": [{"name": "parts", "ty": "std::vec::Vec<std::string::String>"}, {"name": "sep", "ty": "&str"}], "ret": "std::string::String", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_str_to_ascii_lowercase", "params": [{"name": "s", "ty": "&str"}], "ret": "std::string::String", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
@@ -545,6 +593,12 @@ def _build_synthetic_ir(raw_ir: dict[str, Any]) -> tuple[dict[str, Any], dict[st
         {"name": "_tf_str_strip_prefix", "params": [{"name": "s", "ty": "&str"}, {"name": "prefix", "ty": "&str"}], "ret": "std::option::Option<std::string::String>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_str_strip_suffix", "params": [{"name": "s", "ty": "&str"}, {"name": "suffix", "ty": "&str"}], "ret": "std::option::Option<std::string::String>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_range_inclusive_new", "params": [{"name": "start", "ty": "u64"}, {"name": "end", "ty": "u64"}], "ret": "std::ops::RangeInclusive<u64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_range_inclusive_contains", "params": [{"name": "r", "ty": "std::ops::RangeInclusive<u64>"}, {"name": "v", "ty": "u64"}], "ret": "bool", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_char_to_ascii_lowercase", "params": [{"name": "ch", "ty": "char"}], "ret": "char", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_char_to_ascii_uppercase", "params": [{"name": "ch", "ty": "char"}], "ret": "char", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_cmp_str", "params": [{"name": "a", "ty": "&str"}, {"name": "b", "ty": "&str"}], "ret": "Ordering", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_cmp_i64", "params": [{"name": "a", "ty": "i64"}, {"name": "b", "ty": "i64"}], "ret": "Ordering", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_cmp_u64", "params": [{"name": "a", "ty": "u64"}, {"name": "b", "ty": "u64"}], "ret": "Ordering", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
     ]
 
     exit_fns: set[str] = set()

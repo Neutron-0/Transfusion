@@ -194,6 +194,19 @@ pub fn _tf_copy_from_slice_u8(mut dst: [u8], src: [u8]) {
     }
 }
 
+pub fn _tf_copy_from_slice_u64(mut dst: [u64], src: [u64]) {
+    let dn = dst.len();
+    let sn = src.len();
+    if dn != sn {
+        assert(false); // source slice length does not match destination slice length
+    }
+    let i: u64 = 0u64;
+    while i < dn {
+        dst[i] = src[i];
+        i = i + 1u64;
+    }
+}
+
 pub fn _tf_path_extension(p: str) -> Option<str> {
     try {
         let ext = std.path.extension(p)?;
@@ -246,6 +259,35 @@ pub fn _tf_u8_to_ascii_lowercase(b: u8) -> u8 {
 
 pub fn _tf_u8_to_ascii_uppercase(b: u8) -> u8 {
     if b >= 97u8 && b <= 122u8 { b - 32u8 } else { b }
+}
+
+pub fn _tf_char_to_ascii_lowercase(ch: u32) -> u32 {
+    if ch >= 65u32 && ch <= 90u32 { ch + 32u32 } else { ch }
+}
+
+pub fn _tf_char_to_ascii_uppercase(ch: u32) -> u32 {
+    if ch >= 97u32 && ch <= 122u32 { ch - 32u32 } else { ch }
+}
+
+pub fn _tf_cmp_str(a: str, b: str) -> Ordering {
+    let an = a.len();
+    let bn = b.len();
+    let n = if an < bn { an } else { bn };
+    let i: u64 = 0u64;
+    while i < n {
+        let ab = a.byte(i);
+        let bb = b.byte(i);
+        if ab < bb { return Ordering.Less; }
+        if ab > bb { return Ordering.Greater; }
+        i = i + 1u64;
+    }
+    if an < bn {
+        Ordering.Less
+    } else if an > bn {
+        Ordering.Greater
+    } else {
+        Ordering.Equal
+    }
 }
 
 pub fn _tf_str_to_ascii_uppercase(s: str) -> str {

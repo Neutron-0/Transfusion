@@ -30,9 +30,14 @@ def _canon(def_path: str) -> str:
     p = (def_path or "").strip()
     # Normalize `rustc` def_path formatting variations like `<impl ...>` whitespace.
     p = re.sub(r"\s+", " ", p)
+    # Strip generic parameter lists like `::<Idx>` while keeping inherent impls like `::<impl u8>`.
+    p = re.sub(r"::<(?!impl\s)[^>]*>", "", p)
     for prefix in ("std::", "alloc::"):
         if p.startswith(prefix):
-            return "core::" + p[len(prefix):]
+            p = "core::" + p[len(prefix):]
+            break
+    if p.startswith("core::ops::RangeInclusive::"):
+        p = "core::ops::range::RangeInclusive::" + p[len("core::ops::RangeInclusive::"):]
     return p
 
 
@@ -76,6 +81,15 @@ STD_TABLE: dict[str, StdMapping] = {
         mode="helper", helper="_tf_is_ascii_alphabetic", ret_ty="bool",
         params=({"name": "ch", "ty": "char"},),
     ),
+    "core::char::methods::<impl char>::to_ascii_lowercase": StdMapping(
+        mode="helper", helper="_tf_char_to_ascii_lowercase", ret_ty="char",
+        params=({"name": "ch", "ty": "char"},),
+    ),
+    "core::char::methods::<impl char>::to_ascii_uppercase": StdMapping(
+        mode="helper", helper="_tf_char_to_ascii_uppercase", ret_ty="char",
+        params=({"name": "ch", "ty": "char"},),
+    ),
+    "core::string::String::as_str": StdMapping(mode="identity"),
     "core::num::<impl u8>::is_ascii_hexdigit": StdMapping(
         mode="helper", helper="_tf_is_ascii_hexdigit_u8", ret_ty="bool",
         params=({"name": "b", "ty": "u8"},),

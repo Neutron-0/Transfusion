@@ -51,6 +51,9 @@ class OutsideAppRegressionTests(unittest.TestCase):
     def test_abidec_rs_regression(self) -> None:
         self._assert_converts_and_builds("azman82__abidec-rs", 12)
 
+    def test_eip55_sum_regression(self) -> None:
+        self._assert_converts_and_builds("italiy1912__eip55-sum", 7)
+
 
 if __name__ == "__main__":
     unittest.main()

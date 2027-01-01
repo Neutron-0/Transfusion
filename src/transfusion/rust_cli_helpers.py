@@ -68,6 +68,18 @@ STD_VALUE_HELPERS: dict[str, str] = {
         i = i + 1u64;
     }
 }""",
+    "_tf_copy_from_slice_u64": """fn _tf_copy_from_slice_u64(mut dst: [u64], src: [u64]) {
+    let dn = dst.len();
+    let sn = src.len();
+    if dn != sn {
+        assert(false);
+    }
+    let i: u64 = 0u64;
+    while i < dn {
+        dst[i] = src[i];
+        i = i + 1u64;
+    }
+}""",
     "_tf_str_split_once": """fn _tf_str_split_once(s: str, pat: str) -> Option<(str, str)> {
     let sn = s.len();
     let pn = pat.len();

@@ -507,10 +507,90 @@ def rewrite_or_patterns(ir: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def rewrite_last_mut(ir: dict[str, Any]) -> dict[str, Any]:
+    """Rewrite `if let Some(x) = v.last_mut() { ... *x ... }` to bounds-checked index access."""
+    out = copy.deepcopy(ir)
+    changed = False
+
+    def _subst_deref(node: Any, var: str, elem_expr: dict[str, Any]) -> Any:
+        if isinstance(node, list):
+            return [_subst_deref(x, var, elem_expr) for x in node]
+        if not isinstance(node, dict):
+            return node
+        if node.get("kind") == "local" and node.get("name") == var:
+            return copy.deepcopy(elem_expr)
+        if node.get("kind") == "deref":
+            inner = node.get("expr") or {}
+            if inner.get("kind") == "local" and inner.get("name") == var:
+                return copy.deepcopy(elem_expr)
+        return {k: _subst_deref(v, var, elem_expr) for k, v in node.items()}
+
+    def _some_bind_name(pat: dict[str, Any]) -> str | None:
+        if pat.get("kind") == "tuple_struct" and str(pat.get("path", "")).endswith("Some"):
+            pats = pat.get("pats") or []
+            if len(pats) == 1 and pats[0].get("kind") in ("bind", "binding"):
+                return str(pats[0].get("name") or "")
+        return None
+
+    def _make_last_elem(recv: dict[str, Any], elem_ty: str) -> dict[str, Any]:
+        return {
+            "kind": "index",
+            "base": copy.deepcopy(recv),
+            "idx": {
+                "kind": "bin",
+                "op": "-",
+                "left": {"kind": "method_call", "method": "len", "recv": copy.deepcopy(recv), "args": [], "ty": "u64"},
+                "right": {"kind": "lit", "ty": "u64", "value": "1"},
+                "ty": "u64",
+            },
+            "ty": elem_ty,
+        }
+
+    def _walk(node: Any) -> Any:
+        nonlocal changed
+        if isinstance(node, list):
+            return [_walk(x) for x in node]
+        if not isinstance(node, dict):
+            return node
+        res = {k: _walk(v) for k, v in node.items()}
+        if res.get("kind") == "if_let":
+            ex = res.get("expr") or {}
+            if ex.get("kind") == "method_call" and ex.get("method") == "last_mut" and not (ex.get("args") or []):
+                bname = _some_bind_name(res.get("pat") or {})
+                recv = ex.get("recv") or {}
+                if bname and isinstance(recv, dict):
+                    changed = True
+                    elem_expr = _make_last_elem(recv, "u8")
+                    then_body = _subst_deref(res.get("then"), bname, elem_expr)
+                    return {
+                        "kind": "if",
+                        "ty": res.get("ty", "()"),
+                        "cond": {
+                            "kind": "bin",
+                            "op": ">",
+                            "left": {"kind": "method_call", "method": "len", "recv": copy.deepcopy(recv), "args": [], "ty": "u64"},
+                            "right": {"kind": "lit", "ty": "u64", "value": "0"},
+                            "ty": "bool",
+                        },
+                        "then": then_body,
+                        "else": res.get("else"),
+                    }
+        return res
+
+    for coll_key in ("functions", "methods"):
+        for item in out.get(coll_key) or []:
+            if not item.get("blocked_reason") and item.get("body"):
+                item["body"] = _walk(item["body"])
+    if changed:
+        out.setdefault("rewrites_applied", []).append("rewrite_last_mut")
+    return out
+
+
 def apply_rewrites(ir: dict[str, Any]) -> dict[str, Any]:
     """Run all whole-program HIR rewrites in canonical order before Blood emission."""
     cur = ir
     cur = rewrite_or_patterns(cur)
+    cur = rewrite_last_mut(cur)
     cur = specialize_trait_methods_and_assoc_types(cur)
     cur = rewrite_dyn_to_enum(cur)
     cur = rewrite_stored_closures(cur)

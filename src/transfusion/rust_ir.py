@@ -1507,10 +1507,36 @@ def _lower_expr(
             and not it.get("args")
             and it.get("recv", {}).get("ty", "") in ("str", "String", "std::string::String", "alloc::string::String", "&str")
         )
+        is_chunks_it = (
+            it.get("kind") == "method_call"
+            and it.get("method") == "chunks"
+            and len(it.get("args") or []) == 1
+        )
         if it.get("kind") == "method_call" and it.get("method") == "iter" and not it.get("args"):
             it = it["recv"]
         body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         bind_idx = f"let {idx_var} = _idx\n        " if is_enum_tuple and idx_var != "_" else ""
+        if is_chunks_it:
+            recv_s = _lower_expr(it["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            sz_s = _lower_expr(it["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return (
+                "{\n"
+                f"    let _src = {recv_s}\n"
+                f"    let _csz = {sz_s}\n"
+                "    assert(_csz > 0u64)\n"
+                "    let _slen = _src.len()\n"
+                "    let _off = 0u64\n"
+                "    let _idx = 0u64\n"
+                "    while _off < _slen {\n"
+                "        let _end = _off + _csz\n"
+                "        if _end > _slen { _end = _slen }\n"
+                f"        {bind_idx}let {var_name} = _src[_off.._end]\n"
+                "        _off = _end\n"
+                "        _idx = _idx + 1u64\n"
+                f"        {body_s}\n"
+                "    }\n"
+                "}"
+            )
         if is_chars_it or is_lines_it:
             helper_fn = "_str_chars" if is_chars_it else "_str_lines"
             recv_s = _lower_expr(it["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
@@ -1589,7 +1615,23 @@ def _lower_expr(
                 lty = _check_ty(st["ty"], known_types, type_params=type_params)
                 if lty == "&[u8]":
                     lty = "[u8]"
-                init = _lower_expr(st["init"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                init_node = st["init"]
+                if lty == "str" and isinstance(init_node, dict) and init_node.get("kind") == "if":
+                    def _clone_str_branch(br: Any) -> Any:
+                        if not isinstance(br, dict):
+                            return br
+                        if br.get("kind") == "block" and isinstance(br.get("tail"), dict):
+                            return {**br, "tail": _clone_str_branch(br["tail"])}
+                        inner = br["expr"] if br.get("kind") == "addr_of" and not br.get("mut") and isinstance(br.get("expr"), dict) else br
+                        if inner.get("kind") in ("local", "index", "slice", "range_index", "field"):
+                            return {"kind": "method_call", "method": "clone", "recv": inner, "args": [], "ty": "str"}
+                        return br
+                    init_node = {
+                        **init_node,
+                        "then": _clone_str_branch(init_node.get("then")),
+                        "else": _clone_str_branch(init_node.get("else")),
+                    }
+                init = _lower_expr(init_node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
                 lines.append(f"let {st['name']}: {lty} = {init}")
             elif st["kind"] == "let_else":
                 pat_s = _lower_pat(st["pat"], known_enums)
