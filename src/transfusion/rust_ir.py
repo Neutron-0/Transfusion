@@ -786,6 +786,23 @@ def _try_lower_opt_res_combinator(
         if meth == "unwrap_or_else" and len(args) == 1 and args[0].get("kind") == "closure":
             d = _lower_closure_inline(args[0], [], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             return f"(match {recv} {{ .Some(_v) => _v, .None => {d}, }})"
+        if meth in ("unwrap", "expect") and (not args if meth == "unwrap" else len(args) == 1):
+            rty = _check_ty(node.get("ty", "()"), known_types, type_params=type_params)
+            if rty == "str":
+                dummy = '""'
+            elif rty == "bool":
+                dummy = "false"
+            elif rty == "f64":
+                dummy = "0.0"
+            elif rty in _INT_TYPES:
+                dummy = f"0{rty}"
+            elif rty == "()":
+                dummy = "()"
+            elif parse_vec_type(rty) is not None:
+                dummy = "Vec.new()"
+            else:
+                raise Problem(f"unsupported Option::{meth} on type {rty}")
+            return f"(match {recv} {{ .Some(_v) => _v, .None => {{ assert(false); {dummy} }}, }})"
         if meth == "or" and len(args) == 1:
             o = _lower_expr(args[0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             return _typed_match(f"match {recv} {{ .Some(_v) => .Some(_v), .None => {o}, }}")
@@ -940,14 +957,20 @@ def _try_lower_iter_pipeline(
         folded = _lower_closure_inline(term_args[1], ["_res", "_cur_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         step_lines.append(f"_res = {folded}")
         ret_line = "_res"
-    else:  # collect -> Vec
+    else:  # collect -> Vec or String
         vec_in = parse_vec_type(node["ty"])
         if vec_in is None:
-            return None
-        elem_blood = _check_ty(vec_in, known_types, type_params=type_params)
-        init_line = f"let _res = Vec.new<{elem_blood}>()"
-        step_lines.append("_res.push(_cur_el)")
-        ret_line = "_res"
+            if res_ty == "str":
+                init_line = 'let _res: str = ""'
+                step_lines.append("_tf_push_char(mut _res, _cur_el)")
+                ret_line = "_res"
+            else:
+                return None
+        else:
+            elem_blood = _check_ty(vec_in, known_types, type_params=type_params)
+            init_line = f"let _res = Vec.new<{elem_blood}>()"
+            step_lines.append("_res.push(_cur_el)")
+            ret_line = "_res"
 
     body_block = "\n        ".join(step_lines)
     if is_range:
@@ -1182,8 +1205,10 @@ def _lower_fmt_format(
     if n_placeholders != len(tup_elems):
         raise Problem("unsupported format! placeholder count mismatch")
     piece_kinds = [kind for kind, _ in pieces if kind in ("arg", "arg_02")]
-    # Every placeholder must use new_display (for {}) or new_lower_hex/new_upper_hex (for {:02x}/{:02X}) in order.
+    # Every placeholder must use new_display (for {}) or new_lower_hex/new_upper_hex (for {:02x}/{:02X}).
+    # Map each placeholder index to its tuple slot so Rust's evaluation order is preserved.
     arg_modes: list[str] = []
+    arg_slots: list[int] = []
     for idx, ae in enumerate(arr_elems):
         if ae.get("kind") != "call":
             raise Problem("unsupported format! argument formatter")
@@ -1203,16 +1228,26 @@ def _lower_fmt_format(
         else:
             raise Problem("unsupported format! specifier (only Display {} supported)")
         af = ae["args"][0]
-        if af.get("kind") != "field" or str(af.get("field")) != str(idx):
+        if af.get("kind") != "field" or not str(af.get("field")).isdigit():
             raise Problem("unsupported format! positional argument reordering unsupported")
+        slot = int(af["field"])
+        if slot < 0 or slot >= len(tup_elems):
+            raise Problem("unsupported format! argument slot out of range")
+        arg_slots.append(slot)
+    slot_modes: dict[int, str] = {}
+    for ph_idx, slot in enumerate(arg_slots):
+        m = arg_modes[ph_idx]
+        if slot in slot_modes and slot_modes[slot] != m:
+            raise Problem("unsupported format! conflicting formatters on same argument")
+        slot_modes[slot] = m
     # Lower every argument once in left-to-right order.
     arg_lets: list[str] = []
-    arg_exprs: list[str] = []
+    slot_exprs: dict[int, str] = {}
     for idx, te in enumerate(tup_elems):
         inner = te["expr"] if te.get("kind") == "addr_of" and not te.get("mut") else te
         inner_ty = _norm_int_ty(inner.get("ty", ""))
         lowered = _lower_expr(inner, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        mode = arg_modes[idx]
+        mode = slot_modes.get(idx, "display")
         if mode in ("hex_lower_02", "hex_upper_02"):
             if inner_ty != "u8":
                 raise Problem(f"unsupported format! hex specifier argument type {inner.get('ty', '')}")
@@ -1240,7 +1275,8 @@ def _lower_fmt_format(
         else:
             raise Problem(f"unsupported format! Display argument type {inner.get('ty', '')}")
         arg_lets.append(f"    let _fmt_arg_{idx}: {bty} = {lowered}")
-        arg_exprs.append(fmt_e)
+        slot_exprs[idx] = fmt_e
+    arg_exprs = [slot_exprs[arg_slots[ph_idx]] for ph_idx in range(len(arg_slots))]
     lines = ["{"] + arg_lets + ['    let _fmt_out: str = ""']
     for kind, val in pieces:
         if kind == "lit":
@@ -1512,10 +1548,57 @@ def _lower_expr(
             and it.get("method") == "chunks"
             and len(it.get("args") or []) == 1
         )
+        is_chunks_mut_it = (
+            it.get("kind") == "method_call"
+            and it.get("method") == "chunks_mut"
+            and len(it.get("args") or []) == 1
+        )
         if it.get("kind") == "method_call" and it.get("method") == "iter" and not it.get("args"):
             it = it["recv"]
         body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         bind_idx = f"let {idx_var} = _idx\n        " if is_enum_tuple and idx_var != "_" else ""
+        if is_chunks_mut_it:
+            recv_s = _lower_expr(it["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            sz_s = _lower_expr(it["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            # Lower `chunk.copy_from_slice(src)` directly into indexed writes on `_src`.
+            inner_b = _unwrap_plain_block(node["body"])
+            if (
+                inner_b.get("kind") == "block"
+                and not inner_b.get("tail")
+                and len(inner_b.get("stmts") or []) == 1
+                and inner_b["stmts"][0].get("kind") == "expr_stmt"
+            ):
+                inner_b = inner_b["stmts"][0]["expr"]
+            if (
+                inner_b.get("kind") == "call"
+                and (inner_b.get("callee") or {}).get("path", "").startswith("_tf_copy_from_slice_")
+                and len(inner_b.get("args") or []) == 2
+                and inner_b["args"][0].get("kind") == "local"
+                and inner_b["args"][0].get("name") == var_name
+            ):
+                rhs_s = _lower_expr(inner_b["args"][1], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                return (
+                    "{\n"
+                    f"    let _csz = {sz_s}\n"
+                    "    assert(_csz > 0u64)\n"
+                    f"    let _slen = {recv_s}.len()\n"
+                    "    let _off = 0u64\n"
+                    "    let _idx = 0u64\n"
+                    "    while _off < _slen {\n"
+                    "        let _end = _off + _csz\n"
+                    "        if _end > _slen { _end = _slen }\n"
+                    f"        {bind_idx}let _rhs = {rhs_s}\n"
+                    "        assert(_rhs.len() == (_end - _off))\n"
+                    "        let _k = 0u64\n"
+                    "        while _k < _rhs.len() {\n"
+                    f"            {recv_s}[_off + _k] = _rhs[_k]\n"
+                    "            _k = _k + 1u64\n"
+                    "        }\n"
+                    "        _off = _end\n"
+                    "        _idx = _idx + 1u64\n"
+                    "    }\n"
+                    "}"
+                )
         if is_chunks_it:
             recv_s = _lower_expr(it["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             sz_s = _lower_expr(it["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
@@ -1750,6 +1833,20 @@ def _lower_expr(
             cp_norm = cp.replace("::<T>", "").replace("::<K, V>", "")
             if cp_norm == "std::hint::must_use":
                 return _lower_expr(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if cp_norm in ("std::mem::take", "core::mem::take"):
+                a0 = node["args"][0]
+                target = a0["expr"] if a0.get("kind") == "addr_of" else a0
+                tgt_s = _lower_expr(target, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                tty = _check_ty(target.get("ty", ""), known_types, type_params=type_params)
+                if tty == "str":
+                    return f'{{\n    let _taken = {tgt_s}.clone()\n    {tgt_s} = ""\n    _taken\n}}'
+                if tty in _INT_TYPES:
+                    return f"{{\n    let _taken = {tgt_s}\n    {tgt_s} = 0{tty}\n    _taken\n}}"
+                if tty == "bool":
+                    return f"{{\n    let _taken = {tgt_s}\n    {tgt_s} = false\n    _taken\n}}"
+                if parse_vec_type(tty) is not None:
+                    return f"{{\n    let _taken = {tgt_s}.clone()\n    {tgt_s} = Vec.new()\n    _taken\n}}"
+                raise Problem(f"unsupported mem::take on type {tty}")
             if cp_norm in ("std::fmt::format", "core::fmt::format", "alloc::fmt::format"):
                 return _lower_fmt_format(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             if cp_norm in ("std::str::FromStr::from_str", "core::str::FromStr::from_str"):

@@ -674,7 +674,7 @@ def convert_cli_crate(
         }
 
     blood_code_raw = lowered.get("blood_code", "")
-    for fmt_h in ("_tf_hex_u8_lower", "_tf_hex_u8_upper", "_tf_debug_str", "_tf_debug_char"):
+    for fmt_h in ("_tf_hex_u8_lower", "_tf_hex_u8_upper", "_tf_debug_str", "_tf_debug_char", "_tf_push_char"):
         if f"{fmt_h}(" in blood_code_raw:
             used_helpers.add(fmt_h)
     blood_src = _assemble_blood_program(blood_code_raw, used_helpers)

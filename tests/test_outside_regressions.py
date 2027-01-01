@@ -54,6 +54,9 @@ class OutsideAppRegressionTests(unittest.TestCase):
     def test_eip55_sum_regression(self) -> None:
         self._assert_converts_and_builds("italiy1912__eip55-sum", 7)
 
+    def test_keccak_selector_regression(self) -> None:
+        self._assert_converts_and_builds("ete325__keccak-selector", 9)
+
 
 if __name__ == "__main__":
     unittest.main()
