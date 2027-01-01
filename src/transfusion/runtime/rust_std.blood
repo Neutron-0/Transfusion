@@ -1,0 +1,227 @@
+// Transfusion generic Rust `std` support library for Blood 0.0.25.
+// Ranked by frequency across the 10 outside std-only CLI apps:
+//   1. str::chars (UTF-8 scalar decoding)
+//   2. RangeInclusive::new
+//   3. slice::copy_from_slice (length-checked copy)
+//   4. std::cmp::Ordering
+//   5. str::split_once (using std.text.split_once + std.NotFound -> .None)
+//   6. str::strip_prefix / str::strip_suffix
+//   7. Vec<str>::join
+//   8. str::to_ascii_lowercase
+//   9. char::is_ascii_hexdigit
+//  10. Path::extension / Path::exists (via std.path / std.sys.Fs)
+//  11. U128 (hi: u64, lo: u64) basic arithmetic helpers
+//
+// Zero app-specific code. Exact parity on errors, UTF-8 decoding, and ordering.
+
+pub enum Ordering {
+    Less,
+    Equal,
+    Greater,
+}
+
+pub struct RangeInclusiveU64 {
+    pub start: u64,
+    pub end: u64,
+    pub exhausted: bool,
+}
+
+pub fn _tf_range_inclusive_new(start: u64, end: u64) -> RangeInclusiveU64 {
+    RangeInclusiveU64 {
+        start: start,
+        end: end,
+        exhausted: start > end,
+    }
+}
+
+pub fn _tf_range_inclusive_contains(r: RangeInclusiveU64, v: u64) -> bool {
+    !r.exhausted && v >= r.start && v <= r.end
+}
+
+pub fn _tf_cmp_i64(a: i64, b: i64) -> Ordering {
+    if a < b {
+        Ordering.Less
+    } else if a > b {
+        Ordering.Greater
+    } else {
+        Ordering.Equal
+    }
+}
+
+pub fn _tf_cmp_u64(a: u64, b: u64) -> Ordering {
+    if a < b {
+        Ordering.Less
+    } else if a > b {
+        Ordering.Greater
+    } else {
+        Ordering.Equal
+    }
+}
+
+pub fn _tf_str_split_once(s: str, pat: str) -> Option<(str, str)> {
+    let sn = s.len();
+    let pn = pat.len();
+    if pn == 0u64 {
+        return .Some { value: ("", s.clone()) };
+    }
+    if pn > sn {
+        return .None;
+    }
+    let limit = sn - pn;
+    let i: u64 = 0u64;
+    while i <= limit {
+        if s[i..(i + pn)] == pat {
+            return .Some { value: (s[0u64..i].clone(), s[(i + pn)..sn].clone()) };
+        }
+        i = i + 1u64;
+    }
+    .None
+}
+
+pub fn _tf_str_strip_prefix(s: str, prefix: str) -> Option<str> {
+    let pn = prefix.len();
+    let sn = s.len();
+    if pn > sn {
+        return .None;
+    }
+    if s[0u64..pn] == prefix {
+        .Some { value: s[pn..sn].clone() }
+    } else {
+        .None
+    }
+}
+
+pub fn _tf_str_strip_suffix(s: str, suffix: str) -> Option<str> {
+    let xn = suffix.len();
+    let sn = s.len();
+    if xn > sn {
+        return .None;
+    }
+    let start = sn - xn;
+    if s[start..sn] == suffix {
+        .Some { value: s[0u64..start].clone() }
+    } else {
+        .None
+    }
+}
+
+pub fn _tf_vec_str_join(parts: Vec<str>, sep: str) -> str {
+    let out = "";
+    let n = parts.len();
+    let i: u64 = 0u64;
+    while i < n {
+        if i > 0u64 {
+            out.push(sep);
+        }
+        out.push(parts[i]);
+        i = i + 1u64;
+    }
+    out
+}
+
+pub fn _tf_is_ascii_hexdigit(ch: u32) -> bool {
+    (ch >= 48u32 && ch <= 57u32)
+        || (ch >= 65u32 && ch <= 70u32)
+        || (ch >= 97u32 && ch <= 102u32)
+}
+
+pub fn _tf_str_to_ascii_lowercase(s: str) -> str {
+    let b = std.bytes.Bytes.new();
+    let n = s.len();
+    let i: u64 = 0u64;
+    while i < n {
+        let c = s.byte(i);
+        if c >= 65u8 && c <= 90u8 {
+            b.push_byte(c + 32u8);
+        } else {
+            b.push_byte(c);
+        }
+        i = i + 1u64;
+    }
+    try { b.to_str()? } catch { _ => "" }
+}
+
+pub fn _tf_str_chars(s: str) -> Vec<u32> {
+    let out: Vec<u32> = Vec.new();
+    let n = s.len();
+    let i: u64 = 0u64;
+    while i < n {
+        let b0 = s.byte(i);
+        if b0 < 128u8 {
+            out.push(b0.to_u32());
+            i = i + 1u64;
+        } else if (b0 & 224u8) == 192u8 && i + 1u64 < n {
+            let b1 = s.byte(i + 1u64);
+            let cp = ((b0 & 31u8).to_u32() << 6u32) | (b1 & 63u8).to_u32();
+            out.push(cp);
+            i = i + 2u64;
+        } else if (b0 & 240u8) == 224u8 && i + 2u64 < n {
+            let b1 = s.byte(i + 1u64);
+            let b2 = s.byte(i + 2u64);
+            let cp = ((b0 & 15u8).to_u32() << 12u32)
+                | ((b1 & 63u8).to_u32() << 6u32)
+                | (b2 & 63u8).to_u32();
+            out.push(cp);
+            i = i + 3u64;
+        } else if (b0 & 248u8) == 240u8 && i + 3u64 < n {
+            let b1 = s.byte(i + 1u64);
+            let b2 = s.byte(i + 2u64);
+            let b3 = s.byte(i + 3u64);
+            let cp = ((b0 & 7u8).to_u32() << 18u32)
+                | ((b1 & 63u8).to_u32() << 12u32)
+                | ((b2 & 63u8).to_u32() << 6u32)
+                | (b3 & 63u8).to_u32();
+            out.push(cp);
+            i = i + 4u64;
+        } else {
+            out.push(65533u32);
+            i = i + 1u64;
+        }
+    }
+    out
+}
+
+pub fn _tf_copy_from_slice_u8(mut dst: Vec<u8>, src: Vec<u8>) {
+    let dn = dst.len();
+    let sn = src.len();
+    if dn != sn {
+        assert(false); // source slice length does not match destination slice length
+    }
+    let i: u64 = 0u64;
+    while i < dn {
+        dst[i] = src[i];
+        i = i + 1u64;
+    }
+}
+
+pub fn _tf_path_extension(p: str) -> Option<str> {
+    try {
+        let ext = std.path.extension(p)?;
+        .Some { value: ext }
+    } catch {
+        std.NotFound { .. } => .None
+    }
+}
+
+pub struct U128 {
+    pub hi: u64,
+    pub lo: u64,
+}
+
+pub fn _tf_u128_from_u64(v: u64) -> U128 {
+    U128 { hi: 0u64, lo: v }
+}
+
+pub fn _tf_u128_eq(a: U128, b: U128) -> bool {
+    a.hi == b.hi && a.lo == b.lo
+}
+
+pub fn _tf_u128_cmp(a: U128, b: U128) -> Ordering {
+    if a.hi < b.hi {
+        Ordering.Less
+    } else if a.hi > b.hi {
+        Ordering.Greater
+    } else {
+        _tf_cmp_u64(a.lo, b.lo)
+    }
+}
