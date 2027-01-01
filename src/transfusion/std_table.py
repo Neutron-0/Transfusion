@@ -197,6 +197,59 @@ STD_TABLE: dict[str, StdMapping] = {
     "core::process::ExitCode::from": StdMapping(mode="identity"),
     "core::process::ExitCode::SUCCESS": StdMapping(mode="const", const_ty="u8", const_val="0"),
     "core::process::ExitCode::FAILURE": StdMapping(mode="const", const_ty="u8", const_val="1"),
+    # --- U128 ---
+    "core::num::<impl u128>::to_string": StdMapping(
+        mode="helper", helper="_tf_u128_to_str", ret_ty="str",
+        params=({"name": "a", "ty": "U128"},),
+    ),
+    # --- BTreeMap / BTreeSet ---
+    "core::collections::btree_map::BTreeMap::new": StdMapping(
+        mode="helper", helper="_tf_btreemap_ss_new", ret_ty="BTreeMapSS",
+    ),
+    "core::collections::btree_map::BTreeMap::insert": StdMapping(
+        mode="helper", helper="_tf_btreemap_ss_insert", ret_ty="std::option::Option<str>",
+        params=({"name": "m", "ty": "&mut BTreeMapSS"}, {"name": "k", "ty": "str"}, {"name": "v", "ty": "str"}),
+    ),
+    "core::collections::btree_map::BTreeMap::get": StdMapping(
+        mode="helper", helper="_tf_btreemap_ss_get", ret_ty="std::option::Option<str>",
+        params=({"name": "m", "ty": "BTreeMapSS"}, {"name": "k", "ty": "str"}),
+    ),
+    "core::collections::btree_map::BTreeMap::keys": StdMapping(
+        mode="helper", helper="_tf_btreemap_ss_keys", ret_ty="std::vec::Vec<str>",
+        params=({"name": "m", "ty": "BTreeMapSS"},),
+    ),
+    "core::collections::btree_set::BTreeSet::new": StdMapping(
+        mode="helper", helper="_tf_btreeset_s_new", ret_ty="BTreeSetS",
+    ),
+    "core::collections::btree_set::BTreeSet::insert": StdMapping(
+        mode="helper", helper="_tf_btreeset_s_insert", ret_ty="bool",
+        params=({"name": "s", "ty": "&mut BTreeSetS"}, {"name": "v", "ty": "str"}),
+    ),
+    "core::collections::btree_set::BTreeSet::contains": StdMapping(
+        mode="helper", helper="_tf_btreeset_s_contains", ret_ty="bool",
+        params=({"name": "s", "ty": "BTreeSetS"}, {"name": "v", "ty": "str"}),
+    ),
+    # --- Metadata / Path / BufRead ---
+    "core::fs::metadata": StdMapping(
+        mode="helper", helper="_tf_fs_metadata",
+        ret_ty="std::result::Result<_TfMetadata, std::string::String>",
+        params=({"name": "path", "ty": "&str"},),
+        needs_effect="std.sys.Fs",
+    ),
+    "core::path::Path::is_dir": StdMapping(
+        mode="helper", helper="_tf_path_is_dir", ret_ty="bool",
+        params=({"name": "path", "ty": "&str"},),
+        needs_effect="std.sys.Fs",
+    ),
+    "core::path::Path::file_name": StdMapping(
+        mode="helper", helper="_tf_path_file_name", ret_ty="std::option::Option<str>",
+        params=({"name": "path", "ty": "&str"},),
+    ),
+    "core::io::BufRead::lines": StdMapping(
+        mode="helper", helper="_tf_buf_lines", ret_ty="std::vec::Vec<str>",
+        params=({"name": "s", "ty": "&str"},),
+    ),
+    "core::io::Error::to_string": StdMapping(mode="identity"),
 }
 
 
