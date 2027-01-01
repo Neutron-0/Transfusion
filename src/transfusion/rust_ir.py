@@ -1836,6 +1836,23 @@ def _lower_expr(
                 "    _r\n"
                 "}"
             )
+        if meth == "reverse" and not args and is_vec:
+            return (
+                "{\n"
+                f"    let _rn = {recv}.len()\n"
+                "    let _rl = 0u64\n"
+                "    if _rn > 1u64 {\n"
+                "        let _rr = _rn - 1u64\n"
+                "        while _rl < _rr {\n"
+                f"            let _rt = {recv}[_rl].clone()\n"
+                f"            {recv}[_rl] = {recv}[_rr].clone()\n"
+                f"            {recv}[_rr] = _rt\n"
+                "            _rl = _rl + 1u64\n"
+                "            _rr = _rr - 1u64\n"
+                "        }\n"
+                "    }\n"
+                "}"
+            )
         if meth == "extend_from_slice" and len(args) == 1 and is_vec:
             return (
                 "{\n"
