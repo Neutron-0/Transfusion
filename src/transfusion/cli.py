@@ -150,8 +150,11 @@ def parser(machine=None):
     a.add_argument("--path", action="append", required=True, dest="paths", help="plain route path, repeatable")
     a.add_argument("--method", choices=["GET", "HEAD"], default="GET")
     a.add_argument("--timeout", type=float, default=3.0)
-    a = command("migrate", "inspect or migrate legacy .mnemo state and mnemo.json plans")
+    a = command("migrate", "migrate a Rust crate to a hybrid Blood+Rust project (or legacy .mnemo state)")
     a.add_argument("path", nargs="?", type=Path, default=Path("."))
+    a.add_argument("--out", type=Path, default=None, help="output directory for hybrid Blood+Rust crate migration")
+    a.add_argument("--offline-vendor", type=Path, default=None, help="pre-vendored Cargo dependency directory for offline builds")
+    a.add_argument("--no-cache", action="store_true", help="bypass build/eval cache")
     a.add_argument("--check", action="store_true", help="report legacy artifacts without copying")
     a = command("analyze", "analyze a Rust Cargo crate: what converts, what is blocked, and why")
     a.add_argument("crate", type=Path, help="Cargo crate directory or Cargo.toml")
@@ -309,6 +312,29 @@ def dispatch(a):
                  for r in rows]
         return data, "\n".join(lines)
     if a.action == "migrate":
+        if a.out is not None:
+            from .migrate import migrate_crate
+            data = migrate_crate(
+                a.path,
+                a.out,
+                offline_vendor=a.offline_vendor,
+                use_cache=not a.no_cache,
+                progress=not a.json and not getattr(a, "agent", False),
+            )
+            lines = [
+                f"Crate    {data['crate']} ({data['kind']})",
+                f"Gate 1   {'PASS' if data['gate1_ok'] else 'FAIL'}"
+                + (f" ({data['binary']})" if data['binary'] else f" ({data['diagnostics'].get('rust') or data['diagnostics'].get('blood')})"),
+                f"Gate 2   {'PASS' if data['gate2_ok'] else 'SKIP/FAIL'}"
+                + (f" ({len(data['native_symbols'])} native exports)" if data['native_symbols'] else ""),
+                f"Native   {data['native_functions']}/{data['total_functions']} fns ({data['native_fn_pct']}%) · "
+                f"{data['native_lines']}/{data['total_lines']} lines ({data['native_line_pct']}%)",
+                f"Bridged  {data['bridged_functions']} fns ({data['bridged_lines']} lines) · "
+                f"Blocked {data['blocked_functions']} fns ({data['blocked_lines']} lines)",
+                f"Source   {'unchanged' if data['source_unchanged'] else 'MODIFIED!'}",
+                f"Report   {data['report_path']}",
+            ]
+            return data, "\n".join(lines)
         from .command import migrate_project
         data = migrate_project(a.path, check=a.check)
         if not data["actions"]:
