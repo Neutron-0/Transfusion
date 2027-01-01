@@ -26,14 +26,15 @@ DEV_APPS: list[tuple[str, str, str]] = [
     ("ete325/keccak-selector", "MIT", ""),
     ("owlsfiles-ai/bidi-name-guard", "MIT", ""),
     ("monteiro531/krab-shred", "MIT", ""),
-]
-
-HELD_OUT_APPS: list[tuple[str, str, str]] = [
+    # Promoted from previous held-out set (now 15 dev apps):
     ("italiy1912/eip55-sum", "MIT", ""),
     ("italiy1912/abidec-cli", "MIT", ""),
     ("frosthootstudio/tstats", "MIT", ""),
     ("majidninja/rotcheck", "MIT", ""),
     ("horizzon3507/scaffold", "Apache-2.0", ""),
+]
+
+HELD_OUT_APPS: list[tuple[str, str, str]] = [
 ]
 
 

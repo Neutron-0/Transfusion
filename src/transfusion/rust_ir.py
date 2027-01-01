@@ -556,15 +556,6 @@ def _check_ty(
         short = t.split("::")[-1]
         if short in known_types:
             return short
-    if t.startswith("&") and not t.startswith("&mut ") and not t.startswith("&["):
-        # Shared references borrow by default in Blood; strip lifetime if present.
-        rest = t[1:].strip()
-        if rest.startswith("'"):
-            sp = rest.find(" ")
-            if sp > 0:
-                rest = rest[sp + 1:].strip()
-        if rest and not rest.startswith("mut "):
-            return _check_ty(rest, known_types, allow_string=allow_string, type_params=type_params)
     box_inner = parse_box_type(t)
     if box_inner is not None:
         inner_checked = _check_ty(_normalize_inner_ty(box_inner), known_types, allow_string=allow_string, type_params=type_params)
@@ -2695,7 +2686,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             if any(is_ref and mv for (_, _, is_ref), mv in zip(params, moved_flags)):
                 raise Problem("generic borrowed parameter cannot be moved in Blood without changing semantics")
             mut_fn_params[full] = mut_ref_flags
-            if ret == "str" and m.get("name") != "_tf_display" and m.get("result_is_ref", True):
+            if ret == "str" and m.get("name") != "_tf_display" and m.get("result") not in ("String", "std::string::String", "alloc::string::String"):
                 body_src = _lower_str_return(m["body"], known_types, known_enums, fn_map, allow_enums)
             else:
                 body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums, lower_tp_names, moved_fn_params, struct_defs, mut_fn_params)
