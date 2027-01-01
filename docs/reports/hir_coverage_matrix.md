@@ -2,15 +2,15 @@
 
 Generated from `rustc 1.103.0-nightly (1e69bab43 2026-12-19)` (`nightly-2026-12-20`) in Docker.
 
-**Totals:** `55` handled, `36` blocked, `0` missing (of `91` total HIR kinds).
+**Totals:** `60` handled, `31` blocked, `0` missing (of `91` total HIR kinds).
 
 | Category | Total | Handled | Blocked |
 |---|---:|---:|---:|
 | `ItemKind` | 17 | 9 | 8 |
-| `ExprKind` | 37 | 26 | 11 |
-| `PatKind` | 15 | 10 | 5 |
+| `ExprKind` | 37 | 28 | 9 |
+| `PatKind` | 15 | 11 | 4 |
 | `StmtKind` | 4 | 4 | 0 |
-| `TyKind` | 18 | 6 | 12 |
+| `TyKind` | 18 | 8 | 10 |
 
 ## `hir::ItemKind` (9/17 handled)
 
@@ -31,14 +31,14 @@ Generated from `rustc 1.103.0-nightly (1e69bab43 2026-12-19)` (`nightly-2026-12-
 | `Union` | `blocked` | unsafe untagged unions unsupported |
 | `Trait` | `blocked` | arbitrary user trait definitions not yet lowered (only Default/Hasher impls) |
 | `TraitAlias` | `blocked` | unstable trait_alias feature unsupported |
-| `Impl` | `handled` | rustc_ir.rs:Extract::after_analysis ItemKind::Impl (inherent + Default/Hasher) |
+| `Impl` | `handled` | rustc_ir.rs:Extract::after_analysis ItemKind::Impl (inherent + Default/Hasher + local trait impls w/ assoc_types) |
 | `TestBinderConstraints` | `blocked` | rustc internal binder constraint item unsupported |
 
-## `hir::ExprKind` (26/37 handled)
+## `hir::ExprKind` (28/37 handled)
 
 | Variant | Status | Handler / Blocker |
 |---|---|---|
-| `ConstBlock` | `blocked` | inline const { ... } block expression unsupported |
+| `ConstBlock` | `handled` | rustc_ir.rs:ExprKind::ConstBlock (inline const body lowering) |
 | `Array` | `handled` | rustc_ir.rs:ExprKind::Array |
 | `Call` | `handled` | rustc_ir.rs:ExprKind::Call |
 | `MethodCall` | `handled` | rustc_ir.rs:ExprKind::MethodCall |
@@ -48,7 +48,7 @@ Generated from `rustc 1.103.0-nightly (1e69bab43 2026-12-19)` (`nightly-2026-12-
 | `Unary` | `handled` | rustc_ir.rs:ExprKind::Unary |
 | `Lit` | `handled` | rustc_ir.rs:ExprKind::Lit |
 | `Cast` | `handled` | rustc_ir.rs:ExprKind::Cast |
-| `Type` | `blocked` | type ascription expression unsupported |
+| `Type` | `handled` | rustc_ir.rs:ExprKind::Type (unwrap type ascription) |
 | `DropTemps` | `handled` | rustc_ir.rs:ExprKind::DropTemps |
 | `Let` | `handled` | rustc_ir.rs:ExprKind::If (if_let desugar) |
 | `If` | `handled` | rustc_ir.rs:ExprKind::If |
@@ -76,7 +76,7 @@ Generated from `rustc 1.103.0-nightly (1e69bab43 2026-12-19)` (`nightly-2026-12-
 | `ViewProjection` | `blocked` | rustc internal view projection expression unsupported |
 | `Err` | `blocked` | compile-error recovery node unsupported |
 
-## `hir::PatKind` (10/15 handled)
+## `hir::PatKind` (11/15 handled)
 
 | Variant | Status | Handler / Blocker |
 |---|---|---|
@@ -88,7 +88,7 @@ Generated from `rustc 1.103.0-nightly (1e69bab43 2026-12-19)` (`nightly-2026-12-
 | `Or` | `handled` | rustc_ir.rs:PatKind::Or |
 | `Never` | `blocked` | never pattern (!) unsupported |
 | `Tuple` | `handled` | rustc_ir.rs:PatKind::Tuple (.. rest blocked) |
-| `Deref` | `blocked` | deref! pattern unsupported |
+| `Deref` | `handled` | rustc_ir.rs:PatKind::Deref (unwrap deref pattern) |
 | `Ref` | `handled` | rustc_ir.rs:PatKind::Ref |
 | `Expr` | `handled` | rustc_ir.rs:PatKind::Expr (lit + path) |
 | `Guard` | `handled` | rustc_ir.rs:ExprKind::Match arm.guard (inline PatKind::Guard blocked) |
@@ -105,7 +105,7 @@ Generated from `rustc 1.103.0-nightly (1e69bab43 2026-12-19)` (`nightly-2026-12-
 | `Expr` | `handled` | rustc_ir.rs:StmtKind::Expr |
 | `Semi` | `handled` | rustc_ir.rs:StmtKind::Semi |
 
-## `hir::TyKind` (6/18 handled)
+## `hir::TyKind` (8/18 handled)
 
 | Variant | Status | Handler / Blocker |
 |---|---|---|
@@ -116,12 +116,12 @@ Generated from `rustc 1.103.0-nightly (1e69bab43 2026-12-19)` (`nightly-2026-12-
 | `Ref` | `handled` | rustc_ir.rs:ty_str ty::Ref (&str, &[u8], &T, &mut T) |
 | `FnPtr` | `blocked` | function pointer types fn(...) -> ... unsupported |
 | `UnsafeBinder` | `blocked` | unstable unsafe<'a> binder type unsupported |
-| `Never` | `blocked` | never type (!) not yet lowered in Blood signatures |
+| `Never` | `handled` | hir_rewrites.py:rewrite_never_and_const_statics (! -> () diverging) |
 | `Tup` | `handled` | rustc_ir.rs:ty_str ty::Tuple |
 | `Path` | `handled` | rustc_ir.rs:ty_str ty::Adt / ty::Param / primitives |
 | `OpaqueDef` | `handled` | rustc_ir.rs:classify_generics (impl Into<String> / impl AsRef<[u8]> params; returns blocked) |
 | `TraitAscription` | `blocked` | rustc internal trait ascription type unsupported |
-| `TraitObject` | `blocked` | dyn Trait objects unsupported (planned enum rewrite) |
+| `TraitObject` | `handled` | hir_rewrites.py:rewrite_dyn_to_enum (closed-world dyn Trait -> tagged enum) |
 | `Err` | `blocked` | compile-error recovery type unsupported |
 | `Pat` | `blocked` | unstable pattern types unsupported |
 | `FieldOf` | `blocked` | rustc internal field_of type unsupported |

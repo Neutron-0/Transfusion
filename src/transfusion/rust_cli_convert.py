@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from .core import atomic, mkdir, require
+from .hir_rewrites import apply_rewrites
 from .rust_cli_check import check_cli_crate_scope, enrich_blocker
 from .rust_cli_effects import (
     EFFECT_MAP as _EFFECT_MAP,
@@ -388,6 +389,7 @@ def convert_cli_crate(
         }
 
     synth_ir, _fn_rename, used_helpers = _build_synthetic_ir(raw_ir)
+    synth_ir = apply_rewrites(synth_ir)
     lowered = lower_rust_ir_to_blood(synth_ir)
     blocked_items = [b for b in (lowered.get("blocked") or []) if not str(b.get("name", "")).startswith("_tf_")]
     if blocked_items:

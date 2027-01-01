@@ -3,8 +3,8 @@
   "toolchain": "nightly-2026-12-20",
   "totals": {
     "total": 91,
-    "handled": 55,
-    "blocked": 36,
+    "handled": 60,
+    "blocked": 31,
     "missing": 0
   },
   "missing": [],
@@ -92,7 +92,7 @@
         {
           "variant": "Impl",
           "status": "handled",
-          "handler": "rustc_ir.rs:Extract::after_analysis ItemKind::Impl (inherent + Default/Hasher)"
+          "handler": "rustc_ir.rs:Extract::after_analysis ItemKind::Impl (inherent + Default/Hasher + local trait impls w/ assoc_types)"
         },
         {
           "variant": "TestBinderConstraints",
@@ -103,13 +103,13 @@
     },
     "ExprKind": {
       "total": 37,
-      "handled": 26,
-      "blocked": 11,
+      "handled": 28,
+      "blocked": 9,
       "variants": [
         {
           "variant": "ConstBlock",
-          "status": "blocked",
-          "blocker": "inline const { ... } block expression unsupported"
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::ConstBlock (inline const body lowering)"
         },
         {
           "variant": "Array",
@@ -158,8 +158,8 @@
         },
         {
           "variant": "Type",
-          "status": "blocked",
-          "blocker": "type ascription expression unsupported"
+          "status": "handled",
+          "handler": "rustc_ir.rs:ExprKind::Type (unwrap type ascription)"
         },
         {
           "variant": "DropTemps",
@@ -295,8 +295,8 @@
     },
     "PatKind": {
       "total": 15,
-      "handled": 10,
-      "blocked": 5,
+      "handled": 11,
+      "blocked": 4,
       "variants": [
         {
           "variant": "Missing",
@@ -340,8 +340,8 @@
         },
         {
           "variant": "Deref",
-          "status": "blocked",
-          "blocker": "deref! pattern unsupported"
+          "status": "handled",
+          "handler": "rustc_ir.rs:PatKind::Deref (unwrap deref pattern)"
         },
         {
           "variant": "Ref",
@@ -404,8 +404,8 @@
     },
     "TyKind": {
       "total": 18,
-      "handled": 6,
-      "blocked": 12,
+      "handled": 8,
+      "blocked": 10,
       "variants": [
         {
           "variant": "InferDelegation",
@@ -444,8 +444,8 @@
         },
         {
           "variant": "Never",
-          "status": "blocked",
-          "blocker": "never type (!) not yet lowered in Blood signatures"
+          "status": "handled",
+          "handler": "hir_rewrites.py:rewrite_never_and_const_statics (! -> () diverging)"
         },
         {
           "variant": "Tup",
@@ -469,8 +469,8 @@
         },
         {
           "variant": "TraitObject",
-          "status": "blocked",
-          "blocker": "dyn Trait objects unsupported (planned enum rewrite)"
+          "status": "handled",
+          "handler": "hir_rewrites.py:rewrite_dyn_to_enum (closed-world dyn Trait -> tagged enum)"
         },
         {
           "variant": "Err",
