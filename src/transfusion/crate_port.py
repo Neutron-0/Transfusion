@@ -70,7 +70,10 @@ def find_cargo_roots(root: Path) -> list[Path]:
 def _first_error_line(text: str) -> str:
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     for ln in lines:
-        if ln.startswith("error[") or ln.startswith("error:"):
+        if "[check] rejected" in ln:
+            return ln[:220]
+    for ln in lines:
+        if ln.startswith("error[") or (ln.startswith("error:") and "definition(s) refused" not in ln):
             return ln[:220]
     for ln in lines:
         if "error" in ln.lower() or "failed" in ln.lower():
@@ -2166,7 +2169,9 @@ def group_blocked_errors(items: list[dict[str, Any]]) -> dict[str, list[dict[str
         if it["status"] in ("verified", "tested, limited"):
             continue
         cat = it.get("category", "unsupported_feature")
-        reason = it.get("reason") or "unknown error"
+        reason = str(it.get("reason") or "").strip()
+        if not reason or reason == "None":
+            reason = "unknown error"
         buckets[(cat, reason)].append(f"{it['crate']}::{it['file']}::{it['name']}")
 
     out: dict[str, list[dict[str, Any]]] = {

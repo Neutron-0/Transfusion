@@ -339,20 +339,22 @@ def monomorphize_hir(ir: dict[str, Any]) -> dict[str, Any]:
         if raw_ty in ("&[u8]", "str", "&str", "()", "bool", "char", "f32", "f64") or raw_ty.startswith("&["):
             return raw_ty
         clean = _strip_refs(raw_ty)
+        mut_prefix = "&mut " if raw_ty.startswith("&mut ") else ""
         base, args = split_generic_type(clean)
         bshort = base.rsplit("::", 1)[-1]
         if bshort in ("Option", "Result", "Vec"):
-            return f"{bshort}<{', '.join(ensure_struct(a) for a in _strip_lifetimes(args))}>" if args else bshort
+            res_ty = f"{bshort}<{', '.join(ensure_struct(a) for a in _strip_lifetimes(args))}>" if args else bshort
+            return f"{mut_prefix}{res_ty}"
         if bshort not in generic_structs:
             return raw_ty
         args = _strip_lifetimes(args)
         tmpl = generic_structs[bshort]
         tps = _tp_names(tmpl)
         if len(args) != len(tps):
-            return clean
+            return f"{mut_prefix}{clean}"
         mangled = mangle_name(bshort, args)
         if mangled in spec_structs:
-            return spec_structs[mangled]
+            return f"{mut_prefix}{spec_structs[mangled]}"
         spec_structs[mangled] = mangled
         resolved_args = [ensure_struct(a) for a in args]
         tmap = dict(zip(tps, resolved_args))
@@ -366,7 +368,7 @@ def monomorphize_hir(ir: dict[str, Any]) -> dict[str, Any]:
             f["ty"] = ensure_struct(fty)
             f["orig_ty"] = f["ty"]
         concrete_structs.append(new_st)
-        return mangled
+        return f"{mut_prefix}{mangled}"
 
     def ensure_enum(ty: str) -> str:
         clean = _strip_refs(ty)

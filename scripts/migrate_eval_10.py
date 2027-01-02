@@ -137,33 +137,46 @@ def _repo_commit_for(spec: ProjectSpec) -> str:
 def _top_blocker(rep: dict[str, Any]) -> str:
     if rep.get("pure_blood"):
         return "none (pure Blood)"
+    whole = rep.get("whole_program_blockers") or []
+    if whole and isinstance(whole, list) and isinstance(whole[0], dict):
+        w = whole[0]
+        w_reason = str(w.get("reason") or "").strip().splitlines()[0][:120]
+        if w_reason and w_reason != "None":
+            return f"{w.get('file', '?')}:{w.get('line', 0)}: {w_reason}"
     grouped = rep.get("grouped_errors") or {}
     if isinstance(grouped, dict) and grouped:
-        def _count(val: Any) -> int:
-            if isinstance(val, int):
-                return val
-            if isinstance(val, (list, tuple)):
-                return len(val)
-            return 1
-        nonzero = [(k, _count(v)) for k, v in grouped.items() if _count(v) > 0]
-        if nonzero:
-            key, cnt = max(nonzero, key=lambda kv: kv[1])
-            return f"{str(key)[:140]} (x{cnt})"
+        best: tuple[int, str] | None = None
+        for cat, entries in grouped.items():
+            if isinstance(entries, list):
+                for entry in entries:
+                    if isinstance(entry, dict):
+                        err = str(entry.get("error") or entry.get("reason") or "").strip()
+                        cnt = int(entry.get("count") or 1)
+                        if err and err != "None":
+                            cand = (cnt, f"{cat}: {err[:120]} (x{cnt})")
+                            if best is None or cand[0] > best[0]:
+                                best = cand
+            elif isinstance(entries, int) and entries > 0:
+                cand = (entries, f"{cat} (x{entries})")
+                if best is None or cand[0] > best[0]:
+                    best = cand
+        if best is not None:
+            return best[1]
     if isinstance(grouped, list) and grouped:
         first = grouped[0]
         if isinstance(first, dict):
-            reason = str(first.get("reason") or first.get("error") or first.get("pattern") or first)
+            reason = str(first.get("error") or first.get("reason") or first.get("pattern") or first)
             count = first.get("count")
             return f"{reason[:140]} (x{count})" if count else reason[:140]
         return str(first)[:140]
     diag = rep.get("diagnostics") or {}
-    for key in ("gate2", "native", "blood", "rust"):
+    for key in ("whole_program", "gate2", "native", "blood", "rust"):
         val = str(diag.get(key) or "").strip()
-        if val:
+        if val and val != "None":
             return f"{key}: {val[:140]}"
     if rep.get("bridged_functions", 0) > 0:
         return "verified fns bridged (C ABI boundary)"
-    return "none"
+    return "missing blocker reason"
 
 
 def evaluate_project(spec: ProjectSpec, *, image: str, use_cache: bool) -> dict[str, Any]:

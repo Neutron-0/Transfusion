@@ -60,15 +60,25 @@ def try_whole_program_migrate(
     *,
     image: str = DEFAULT_SANDBOX_IMAGE,
     parity_cases: list[dict[str, Any]] | None = None,
+    diag_out: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Attempt whole-program all-Blood conversion first.
 
     Returns a complete pure-Blood migrate report dict if conversion, build, and
     parity checks all pass; otherwise returns None so the caller can fall back
-    to the hybrid Gate 1/2 pipeline.
+    to the hybrid Gate 1/2 pipeline. When `diag_out` is provided, populates it
+    with the failure stage, blockers (including Blood compiler errors), and
+    diagnostic text instead of discarding them.
     """
     info = parse_cargo_info(crate_dir)
     if not info["has_main"] or info["deps"]:
+        if diag_out is not None:
+            diag_out.update({
+                "status": "skipped",
+                "reason": "has external dependencies" if info["deps"] else "no binary entrypoint (lib-only crate)",
+                "blockers": [],
+                "build_diag": "",
+            })
         return None
 
     src_hash_before = hash_source_tree(crate_dir)
@@ -78,6 +88,20 @@ def try_whole_program_migrate(
 
     res = convert_cli_crate(crate_dir, pure_dir, image=image)
     if res.get("status") != "ok" or not res.get("build_ok"):
+        if diag_out is not None:
+            blockers = list(res.get("blockers") or [])
+            summary = ""
+            if blockers:
+                first = blockers[0]
+                summary = f"{first.get('file', '?')}:{first.get('line', 0)}: {str(first.get('reason') or first.get('kind') or 'unknown')}"
+            else:
+                summary = str(res.get("status") or "convert_cli_crate failed")
+            diag_out.update({
+                "status": str(res.get("status") or "failed"),
+                "reason": summary,
+                "blockers": blockers,
+                "build_diag": str(res.get("build_error") or res.get("error") or ""),
+            })
         return None
 
     pkg_name = sanitize_pkg_name(info["name"])
@@ -105,6 +129,19 @@ def try_whole_program_migrate(
         timeout=180,
     )
     if bproc.returncode != 0:
+        if diag_out is not None:
+            tail = (bproc.stdout + "\n" + bproc.stderr).strip()[-1000:]
+            diag_out.update({
+                "status": "whole_build_failed",
+                "reason": tail.splitlines()[0] if tail else "whole-program build failed",
+                "blockers": [{
+                    "file": "main.blood",
+                    "line": 1,
+                    "kind": "whole_build_failed",
+                    "reason": tail or "whole-program build failed",
+                }],
+                "build_diag": tail,
+            })
         return None
 
     cases = parity_cases if parity_cases is not None else [{"name": "default_empty_stdin", "args": [], "stdin": b""}]
@@ -131,6 +168,18 @@ def try_whole_program_migrate(
             mismatches.append({"case": c.get("name", f"case_{i}")})
 
     if matched != len(cases):
+        if diag_out is not None:
+            diag_out.update({
+                "status": "parity_mismatch",
+                "reason": f"parity mismatch ({matched}/{len(cases)} matched): {mismatches}",
+                "blockers": [{
+                    "file": "src/main.rs",
+                    "line": 1,
+                    "kind": "parity_mismatch",
+                    "reason": f"whole-program parity mismatch ({matched}/{len(cases)} matched)",
+                }],
+                "build_diag": "",
+            })
         return None
 
     bin_path = out_dir / "bin" / pkg_name

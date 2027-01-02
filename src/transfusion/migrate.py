@@ -144,12 +144,14 @@ def migrate_crate(
     mkdir(out_dir)
 
     # Step 0: Try whole-program pure-Blood converter first.
+    whole_diag: dict[str, Any] = {}
     if try_whole_program:
         pure_report = try_whole_program_migrate(
             crate_dir,
             out_dir,
             image=image,
             parity_cases=parity_cases,
+            diag_out=whole_diag,
         )
         if pure_report is not None:
             return pure_report
@@ -565,6 +567,40 @@ def migrate_crate(
         bridged_lines = 0
         blocked_lines = remaining_lines
 
+    # Step 7b: Record file, line, and real non-empty reason for every blocked function.
+    whole_blockers = list(whole_diag.get("blockers") or [])
+    blocked_detail: list[dict[str, Any]] = []
+    for it in blocked_items:
+        b_name = str(it.get("name") or "")
+        b_file = str(it.get("file") or "")
+        b_line = int(it.get("line") or 0)
+        b_span = _match_span_item(span_items, b_name, b_file)
+        if b_span is not None:
+            span_rel = str(b_span.get("file") or "")
+            if span_rel:
+                b_file = span_rel
+            b_start = b_span.get("byte_start")
+            cand_rs = rust_copy_dir / span_rel
+            if isinstance(b_start, int) and b_start >= 0 and cand_rs.is_file():
+                if cand_rs not in bytes_cache:
+                    bytes_cache[cand_rs] = cand_rs.read_bytes()
+                raw_b = bytes_cache[cand_rs]
+                if b_start <= len(raw_b):
+                    b_line = raw_b[:b_start].count(b"\n") + 1
+        raw_reason = str(it.get("reason") or "").strip()
+        if not raw_reason or raw_reason == "None":
+            raw_reason = str(whole_diag.get("reason") or "").strip()
+        if not raw_reason or raw_reason == "None":
+            raw_reason = f"blocked in {it.get('category') or 'unsupported_feature'} (no compiler diagnostic captured)"
+        entry_b: dict[str, Any] = {
+            "name": b_name,
+            "file": b_file or ("src/main.rs" if info["has_main"] else "src/lib.rs"),
+            "line": b_line if b_line > 0 else 1,
+            "category": str(it.get("category") or "unsupported_feature"),
+            "reason": raw_reason,
+        }
+        blocked_detail.append(entry_b)
+
     report = {
         "crate": info["name"],
         "source": str(crate_dir),
@@ -594,7 +630,10 @@ def migrate_crate(
         "bridge_kinds": {c["sym"]: c["bridge_kind"] for c in active_candidates},
         "spans_extracted": len(span_items),
         "bridged_verified": bridged_verified,
+        "blocked_functions_detail": blocked_detail,
+        "whole_program_blockers": whole_blockers,
         "diagnostics": {
+            "whole_program": str(whole_diag.get("reason") or ""),
             "native": native_diag,
             "gate2": gate2_diag,
             "rust": rust_diag,
