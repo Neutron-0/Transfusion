@@ -364,7 +364,8 @@ unsafe fn tf_blood_bump_point(
     _p1: i64,
     _out_ptr: *mut u8,
     _out_cap: usize,
-    _out_len: *mut usize,
+    _out_len_ptr: *mut u64,
+    _out_len_cap: usize,
 ) -> i32 {{
     if _p1 == -999 {{
         MOCK_TRAP = 7;
@@ -379,7 +380,8 @@ unsafe fn tf_blood_bump_point(
     let mut _buf: Vec<u8> = Vec::new();
     _tf_enc_i64(&mut _buf, p.x);
     _tf_enc_Point(&mut _buf, &p);
-    *_out_len = _buf.len();
+    assert!(_out_len_cap >= 1);
+    *_out_len_ptr = _buf.len() as u64;
     if _buf.len() > _out_cap {{
         return 1;
     }}

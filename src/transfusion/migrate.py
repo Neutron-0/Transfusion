@@ -6,18 +6,14 @@ Architecture:
 - Gate 1: Generates a Blood executable whose `main()` calls the original Rust
   program compiled as a C ABI static library (`libtf_orig_wrap.a`). Never edits
   the source crate.
-- Gate 2+: On a disposable copy, replaces every translator-verified function
-  whose signature safely crosses the C ABI boundary with a Blood `@export`
-  implementation compiled into `libtf_native.a` (`--rt-prefix tfb`), checking
-  `tfb_last_trap_code()` on every call so Blood traps surface as Rust panics.
+- Gate 2+: Extracts compiler-backed DefIds and exact UTF-8 byte spans via
+  `rustc_spans.rs`, verifies pure functions (including private helpers and
+  bin-only crates in hybrid mode), builds Blood `@export` wrappers (scalar/slice
+  fast path OR deterministic serialized codecs with `&mut` copy-back and
+  trap-before-copyback safety), groups self-contained replacements, and patches
+  the disposable copy via exact byte spans.
 - Reports honest native / bridged / blocked counts for both functions and lines.
   Bridged code is NEVER counted as converted.
-
-Modules:
-- `migrate_common`: Cargo metadata, staticlib wrapping, Docker execution.
-- `migrate_bridge`: C ABI type mapping, `@export` & Rust extern call generation.
-- `migrate_modules`: Span/file resolution and disposable-copy patching.
-- `migrate_whole`: Whole-program pure-Blood converter & parity gate.
 """
 from __future__ import annotations
 
@@ -39,10 +35,15 @@ from .crate_port import (
     default_vendor_cache_dir,
 )
 from .migrate_bridge import (
+    AbiTypeDescriptor,
     blood_sig_matches,
+    build_blood_codec_helpers,
     build_export_wrapper,
+    build_mut_copyback_wrapper,
     build_rust_call_body,
+    build_rust_codec_helpers,
     build_rust_extern_decl,
+    build_serialized_bridge_spec,
     c_abi_param_info,
     c_abi_ret_info,
     parse_rust_params,
@@ -60,12 +61,68 @@ from .migrate_common import (
 )
 from .migrate_modules import (
     apply_replacements_to_copy,
+    apply_span_replacements,
+    extract_crate_spans,
     find_free_fn_span,
+    find_self_contained_groups,
+    plan_module_group_replacements,
     resolve_rs_file,
     split_free_fn_name,
 )
 from .migrate_whole import try_whole_program_migrate
 from .port import DEFAULT_SANDBOX_IMAGE
+
+
+def _extract_sig_from_span(raw_bytes: bytes, item: dict[str, Any]) -> tuple[str, str] | None:
+    """Extract `(params_str, ret_str)` from `[byte_start, body_byte_start)` of a `rustc_spans` item."""
+    start = item.get("byte_start")
+    b_start = item.get("body_byte_start")
+    if not isinstance(start, int) or not isinstance(b_start, int) or start < 0 or b_start <= start or b_start > len(raw_bytes):
+        return None
+    header = raw_bytes[start:b_start].decode("utf-8", errors="replace")
+    paren_open = header.find("(")
+    if paren_open == -1:
+        return None
+    depth = 0
+    paren_close = -1
+    for i in range(paren_open, len(header)):
+        if header[i] == "(":
+            depth += 1
+        elif header[i] == ")":
+            depth -= 1
+            if depth == 0:
+                paren_close = i
+                break
+    if paren_close == -1:
+        return None
+    params_str = header[paren_open + 1:paren_close].strip()
+    tail = header[paren_close + 1:].strip()
+    ret_str = ""
+    if "->" in tail:
+        ret_str = tail.split("->", 1)[1].split("where", 1)[0].strip()
+    return params_str, ret_str
+
+
+def _match_span_item(span_items: list[dict[str, Any]], fn_name: str, rel_file: str) -> dict[str, Any] | None:
+    """Match a verified translator item name to its unique `rustc_spans` DefId item."""
+    if not span_items or fn_name == "main":
+        return None
+    norm_fn = fn_name.replace(".", "::")
+    exact_hits = []
+    suffix_hits = []
+    for it in span_items:
+        if it.get("is_test") or it.get("kind") not in ("fn", "method"):
+            continue
+        dp = str(it.get("def_path") or "")
+        if dp == norm_fn or dp.endswith(f"::{norm_fn}"):
+            exact_hits.append(it)
+        elif it.get("name") == fn_name.split("::")[-1].split(".")[-1] and str(it.get("file", "")).endswith(rel_file):
+            suffix_hits.append(it)
+    if len(exact_hits) == 1:
+        return exact_hits[0]
+    if len(suffix_hits) == 1:
+        return suffix_hits[0]
+    return None
 
 
 def migrate_crate(
@@ -113,7 +170,7 @@ def migrate_crate(
         if cached_v.is_dir():
             vendor_dir = cached_v
 
-    # Step 1: Analyze & verify pure functions via existing deterministic pipeline.
+    # Step 1: Analyze & verify pure functions (including private fns and bin-only crates).
     ev = _evaluate_crate_dir(
         crate_dir,
         image=image,
@@ -123,8 +180,20 @@ def migrate_crate(
         partial_dir=out_dir / ".partial",
         resume=False,
         include_blood_code=True,
+        include_private=True,
+        include_bins=True,
         progress=progress,
     )
+
+    # Step 1b: Extract compiler-backed DefIds and exact UTF-8 byte spans via rustc_spans.
+    span_items: list[dict[str, Any]] = []
+    span_index: dict[str, dict[str, Any]] = {}
+    spans_diag = ""
+    try:
+        span_items = extract_crate_spans(crate_dir, image=image, include_tests=False)
+        span_index = {str(it["def_id"]): it for it in span_items}
+    except Exception as exc:
+        spans_diag = str(exc)
 
     work_root = out_dir / "_work"
     if work_root.exists():
@@ -136,7 +205,8 @@ def migrate_crate(
     if vendor_dir is not None:
         write_cargo_vendor_config(rust_copy_dir, vendor_dir)
 
-    # Step 2: Select verified functions that can safely cross the C ABI boundary.
+    # Step 2: Select verified functions that can safely cross the C ABI boundary
+    # (fast scalar/slice wrapper OR serialized codec + &mut copy-back wrapper).
     seen_blocks: set[str] = set()
     ordered_blocks: list[str] = []
     candidates: list[dict[str, Any]] = []
@@ -144,6 +214,7 @@ def migrate_crate(
     blocked_items = [it for it in ev["items"] if it["status"] != "verified"]
 
     file_cache: dict[Path, str] = {}
+    bytes_cache: dict[Path, bytes] = {}
     export_idx = 0
 
     for it in ev["items"]:
@@ -151,66 +222,126 @@ def migrate_crate(
             continue
         rel_file = it.get("file", "")
         fn_name = it.get("name", "")
-        name_parts = split_free_fn_name(fn_name)
-        if name_parts is None:
-            bridged_verified.append({"name": fn_name, "file": rel_file, "reason": "non_unique_or_method"})
+        if fn_name == "main" or fn_name.endswith("::main"):
+            bridged_verified.append({"name": fn_name, "file": rel_file, "reason": "entrypoint_main"})
             continue
-        _mod_rel, short_name = name_parts
-        target_rs = resolve_rs_file(rust_copy_dir, rel_file, fn_name)
-        if target_rs is None or not target_rs.is_file():
-            bridged_verified.append({"name": fn_name, "file": rel_file, "reason": "non_unique_or_method"})
-            continue
-        if target_rs not in file_cache:
-            file_cache[target_rs] = target_rs.read_text(encoding="utf-8", errors="replace")
-        span = find_free_fn_span(file_cache[target_rs], short_name)
-        if span is None:
-            bridged_verified.append({"name": fn_name, "file": rel_file, "reason": "non_unique_or_method"})
-            continue
-        open_idx, close_idx, params_str, ret_str = span
+
+        # Prefer compiler-backed DefId byte span from rustc_spans.rs.
+        span_item = _match_span_item(span_items, fn_name, rel_file)
+        short_name = fn_name.split("::")[-1].split(".")[-1]
+        params_str = ""
+        ret_str = ""
+        target_rs: Path | None = None
+        open_idx = -1
+        close_idx = -1
+
+        if span_item is not None:
+            cand_rs = rust_copy_dir / str(span_item["file"])
+            if cand_rs.is_file():
+                if cand_rs not in bytes_cache:
+                    bytes_cache[cand_rs] = cand_rs.read_bytes()
+                sig = _extract_sig_from_span(bytes_cache[cand_rs], span_item)
+                if sig is not None:
+                    target_rs = cand_rs
+                    params_str, ret_str = sig
+                    open_idx = int(span_item["body_byte_start"])
+                    close_idx = int(span_item["body_byte_end"]) - 1
+                    body_lines = max(1, bytes_cache[cand_rs][open_idx:close_idx + 1].count(b"\n") + 1)
+
+        if target_rs is None:
+            # Fallback to legacy text span lookup when rustc_spans couldn't uniquely match.
+            name_parts = split_free_fn_name(fn_name)
+            if name_parts is None:
+                bridged_verified.append({"name": fn_name, "file": rel_file, "reason": "non_unique_or_method"})
+                continue
+            _mod_rel, short_name = name_parts
+            target_rs = resolve_rs_file(rust_copy_dir, rel_file, fn_name)
+            if target_rs is None or not target_rs.is_file():
+                bridged_verified.append({"name": fn_name, "file": rel_file, "reason": "non_unique_or_method"})
+                continue
+            if target_rs not in file_cache:
+                file_cache[target_rs] = target_rs.read_text(encoding="utf-8", errors="replace")
+            sp = find_free_fn_span(file_cache[target_rs], short_name)
+            if sp is None:
+                bridged_verified.append({"name": fn_name, "file": rel_file, "reason": "non_unique_or_method"})
+                continue
+            open_idx, close_idx, params_str, ret_str = sp
+            body_lines = max(1, file_cache[target_rs][open_idx:close_idx + 1].count("\n") + 1)
+
+        # Match Blood function signature in lowered code.
         parsed_params = parse_rust_params(params_str)
         if parsed_params is None:
             bridged_verified.append({"name": fn_name, "file": rel_file, "reason": "unsupported_param_syntax"})
             continue
-        p_infos = []
-        p_ok = True
-        for pname, pty in parsed_params:
-            pi = c_abi_param_info(pty)
-            if pi is None:
-                p_ok = False
-                bridged_verified.append({"name": fn_name, "file": rel_file, "reason": f"non_c_abi_param:{pty}"})
-                break
-            p_infos.append((pname, pi))
-        if not p_ok:
-            continue
-        r_info = c_abi_ret_info(ret_str)
-        if r_info is None:
-            bridged_verified.append({"name": fn_name, "file": rel_file, "reason": f"non_c_abi_ret:{ret_str}"})
-            continue
-        sig_match = blood_sig_matches(it["blood_code"], short_name, len(p_infos))
+
+        sig_match = blood_sig_matches(it["blood_code"], short_name, len(parsed_params))
         if sig_match is None:
             bridged_verified.append({"name": fn_name, "file": rel_file, "reason": "blood_sig_mismatch"})
             continue
         b_fn, b_ptypes, b_ret = sig_match
-        export_idx += 1
-        sym = f"tf_blood_{export_idx}_{re.sub(r'[^a-z0-9_]', '_', short_name.lower())}"
-        wrapper = build_export_wrapper(sym, b_fn, p_infos, b_ptypes, r_info, b_ret)
+
+        # Path A: Fast scalar/slice C ABI wrapper (zero serialization overhead).
+        p_infos = []
+        fast_ok = True
+        for pname, pty in parsed_params:
+            pi = c_abi_param_info(pty)
+            if pi is None:
+                fast_ok = False
+                break
+            p_infos.append((pname, pi))
+        r_info = c_abi_ret_info(ret_str) if fast_ok else None
+        wrapper = None
+        codec_types: list[AbiTypeDescriptor] = []
+        bridge_kind = "scalar"
+        extern_decl = ""
+        call_body = ""
+
+        if fast_ok and r_info is not None:
+            export_idx += 1
+            sym = f"tf_blood_{export_idx}_{re.sub(r'[^a-z0-9_]', '_', short_name.lower())}"
+            wrapper = build_export_wrapper(sym, b_fn, p_infos, b_ptypes, r_info, b_ret)
+            if wrapper is not None:
+                extern_decl = build_rust_extern_decl(sym, p_infos, r_info)
+                call_body = build_rust_call_body(sym, p_infos, r_info)
+            else:
+                export_idx -= 1
+
+        # Path B: Serialized codec + &mut copy-back bridge (for String, Vec<T>, Option, Result, &mut).
         if wrapper is None:
-            bridged_verified.append({"name": fn_name, "file": rel_file, "reason": "blood_abi_wrap_unsupported"})
-            continue
-        body_lines = max(1, file_cache[target_rs][open_idx:close_idx + 1].count("\n") + 1)
+            export_idx += 1
+            sym = f"tf_blood_{export_idx}_{re.sub(r'[^a-z0-9_]', '_', short_name.lower())}"
+            spec = build_serialized_bridge_spec(sym, b_fn, params_str, ret_str)
+            if spec is not None and not any(p.ty.rust_ty == "char" for p in spec.params) and spec.ret_ty.rust_ty != "char":
+                wrapped = build_mut_copyback_wrapper(spec)
+                wrapper = wrapped["blood_wrapper"]
+                extern_decl = wrapped["rust_extern"]
+                call_body = wrapped["rust_body"]
+                codec_types = [spec.ret_ty] + [
+                    (p.ty.args[0] if p.ty.kind == "mut_ref" else p.ty) for p in spec.params
+                ]
+                bridge_kind = "serialized"
+            else:
+                export_idx -= 1
+                bridged_verified.append({"name": fn_name, "file": rel_file, "reason": "blood_abi_wrap_unsupported"})
+                continue
+
         candidates.append({
             "sym": sym,
+            "def_id": str(span_item["def_id"]) if span_item is not None else "",
+            "span_item": span_item,
             "name": fn_name,
             "short_name": short_name,
-            "file": rel_file,
+            "file": str(span_item["file"]) if span_item is not None else rel_file,
             "target_rs": target_rs,
             "open_idx": open_idx,
             "close_idx": close_idx,
             "body_lines": body_lines,
             "wrapper": wrapper,
             "blood_code": it["blood_code"],
-            "extern_decl": build_rust_extern_decl(sym, p_infos, r_info),
-            "call_body": build_rust_call_body(sym, p_infos, r_info),
+            "extern_decl": extern_decl,
+            "call_body": call_body,
+            "bridge_kind": bridge_kind,
+            "codec_types": codec_types,
         })
 
     # Step 3: Build Blood native staticlib (if any candidates exist).
@@ -227,13 +358,22 @@ def migrate_crate(
     if candidates:
         native_dir = out_dir / "native"
         mkdir(native_dir / "src")
+        all_codec_types: list[AbiTypeDescriptor] = []
         for c in candidates:
+            all_codec_types.extend(c["codec_types"])
             for blk in _split_top_level_blood_blocks(c["blood_code"]):
                 if blk not in seen_blocks:
                     seen_blocks.add(blk)
                     ordered_blocks.append(blk)
+        blood_codecs_src = build_blood_codec_helpers(all_codec_types) if all_codec_types else ""
         exports_src = "\n\n".join(c["wrapper"] for c in candidates)
-        native_src = "namespace tf_native\n\n" + "\n\n".join(ordered_blocks) + "\n\n" + exports_src + "\n"
+        parts_src = ["namespace tf_native"]
+        if ordered_blocks:
+            parts_src.append("\n\n".join(ordered_blocks))
+        if blood_codecs_src:
+            parts_src.append(blood_codecs_src)
+        parts_src.append(exports_src)
+        native_src = "\n\n".join(parts_src) + "\n"
         syms = [c["sym"] for c in candidates]
         sym_list = ", ".join(f'"{s}"' for s in syms)
         atomic(
@@ -261,7 +401,7 @@ def migrate_crate(
             for c in candidates:
                 bridged_verified.append({"name": c["name"], "file": c["file"], "reason": "native_staticlib_build_failed"})
 
-    # Step 4: Patch disposable Rust copy and build `libtf_orig_wrap.a`.
+    # Step 4: Patch disposable Rust copy using DefId byte spans (preferred) or legacy fallback.
     def _build_rust_wrap(use_candidates: list[dict[str, Any]]):
         if work_root.exists():
             shutil.rmtree(work_root)
@@ -271,7 +411,48 @@ def migrate_crate(
         if vendor_dir is not None and not (info["has_lib"] and info["has_main"]):
             write_cargo_vendor_config(copy_dir, vendor_dir)
 
-        apply_replacements_to_copy(copy_dir, use_candidates, info["edition"])
+        span_cands = [c for c in use_candidates if c.get("def_id") and c["def_id"] in span_index]
+        legacy_cands = [c for c in use_candidates if not (c.get("def_id") and c["def_id"] in span_index)]
+
+        # Patch DefId byte-span candidates via plan_module_group_replacements + apply_span_replacements.
+        if span_cands:
+            groups = [[c["def_id"]] for c in span_cands]
+            # Validate SCC/self-contained grouping metadata if call edges exist.
+            scc_groups = find_self_contained_groups(span_items, {c["def_id"] for c in span_cands})
+            if scc_groups:
+                seen_scc = {d for g in scc_groups for d in g}
+                # Keep SCC groups + any verified standalone functions whose lowered Blood is self-contained.
+                groups = list(scc_groups) + [[c["def_id"]] for c in span_cands if c["def_id"] not in seen_scc]
+            plans = plan_module_group_replacements(
+                groups,
+                span_index,
+                call_bodies={c["def_id"]: c["call_body"] for c in span_cands},
+                extern_decls={c["def_id"]: c["extern_decl"] for c in span_cands},
+            )
+            apply_span_replacements(copy_dir, plans, info["edition"])
+
+            # Inject Rust codec helpers into files that have serialized candidates.
+            codec_files: dict[str, list[AbiTypeDescriptor]] = {}
+            for c in span_cands:
+                if c["codec_types"]:
+                    codec_files.setdefault(c["file"], []).extend(c["codec_types"])
+            for rel_f, ctypes in codec_files.items():
+                fpath = copy_dir / rel_f
+                if fpath.is_file():
+                    r_codecs = build_rust_codec_helpers(ctypes)
+                    atomic(fpath, (fpath.read_text(encoding="utf-8", errors="replace") + "\n" + r_codecs).encode("utf-8"))
+
+        if legacy_cands:
+            apply_replacements_to_copy(copy_dir, legacy_cands, info["edition"])
+            codec_files_leg: dict[Path, list[AbiTypeDescriptor]] = {}
+            for c in legacy_cands:
+                if c["codec_types"]:
+                    rp = resolve_rs_file(copy_dir, c["file"], c["name"])
+                    if rp is not None:
+                        codec_files_leg.setdefault(rp, []).extend(c["codec_types"])
+            for fpath, ctypes in codec_files_leg.items():
+                r_codecs = build_rust_codec_helpers(ctypes)
+                atomic(fpath, (fpath.read_text(encoding="utf-8", errors="replace") + "\n" + r_codecs).encode("utf-8"))
 
         if info["has_lib"] and info["has_main"]:
             main_txt = (copy_dir / "src" / "main.rs").read_text(encoding="utf-8", errors="replace")
@@ -409,12 +590,16 @@ def migrate_crate(
         "native_line_pct": round(100.0 * native_lines / total_src_lines, 2) if total_src_lines else 0.0,
         "native_symbols": [c["sym"] for c in active_candidates],
         "native_replaced": [f"{c['file']}::{c['name']}" for c in active_candidates],
+        "native_def_ids": [c["def_id"] for c in active_candidates if c.get("def_id")],
+        "bridge_kinds": {c["sym"]: c["bridge_kind"] for c in active_candidates},
+        "spans_extracted": len(span_items),
         "bridged_verified": bridged_verified,
         "diagnostics": {
             "native": native_diag,
             "gate2": gate2_diag,
             "rust": rust_diag,
             "blood": blood_diag,
+            "spans": spans_diag,
         },
         "grouped_errors": ev["grouped_errors"],
     }

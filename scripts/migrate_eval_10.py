@@ -26,7 +26,8 @@ from transfusion.port import DEFAULT_SANDBOX_IMAGE
 @dataclass(frozen=True)
 class ProjectSpec:
     name: str
-    category: str  # local_example_suite | local_held_out | outside_third_party_dev | outside_third_party_held_out
+    origin: str  # written_by_us | outside
+    category: str  # written_by_us_example_suite | written_by_us_held_out | outside_previously_tried | outside_held_out
     path: Path
     license: str
     repo: str = ""
@@ -48,44 +49,49 @@ def _default_cache_root() -> Path:
 def _default_projects() -> list[ProjectSpec]:
     cache = _default_cache_root()
     return [
-        # 5 local example suite crates (tracked in this repository)
-        ProjectSpec("expr_calc", "local_example_suite", ROOT / "examples" / "cli_suite" / "expr_calc", "MIT"),
-        ProjectSpec("rec_store", "local_example_suite", ROOT / "examples" / "cli_suite" / "rec_store", "MIT"),
-        ProjectSpec("text_grep", "local_example_suite", ROOT / "examples" / "cli_suite" / "text_grep", "MIT"),
-        ProjectSpec("csv_summary", "local_held_out", ROOT / "examples" / "cli_held_out" / "csv_summary", "MIT"),
-        ProjectSpec("text_wc", "local_held_out", ROOT / "examples" / "cli_held_out" / "text_wc", "MIT"),
-        # 5 real outside third-party MIT crates already cloned locally (no network download)
+        # 5 example suites written by us (tracked in this repository)
+        ProjectSpec("expr_calc", "written_by_us", "written_by_us_example_suite", ROOT / "examples" / "cli_suite" / "expr_calc", "MIT"),
+        ProjectSpec("rec_store", "written_by_us", "written_by_us_example_suite", ROOT / "examples" / "cli_suite" / "rec_store", "MIT"),
+        ProjectSpec("text_grep", "written_by_us", "written_by_us_example_suite", ROOT / "examples" / "cli_suite" / "text_grep", "MIT"),
+        ProjectSpec("csv_summary", "written_by_us", "written_by_us_held_out", ROOT / "examples" / "cli_held_out" / "csv_summary", "MIT"),
+        ProjectSpec("text_wc", "written_by_us", "written_by_us_held_out", ROOT / "examples" / "cli_held_out" / "text_wc", "MIT"),
+        # 5 outside third-party MIT crates previously tried in this repo (never labeled "new")
         ProjectSpec(
             "eip55-checksum",
-            "outside_third_party_dev",
+            "outside",
+            "outside_previously_tried",
             cache / "outside_dev" / "adimsaenko__eip55-checksum",
             "MIT",
             repo="adimsaenko/eip55-checksum",
         ),
         ProjectSpec(
             "semcmp",
-            "outside_third_party_dev",
+            "outside",
+            "outside_previously_tried",
             cache / "outside_dev" / "06-85__semcmp",
             "MIT",
             repo="06-85/semcmp",
         ),
         ProjectSpec(
             "crc-tool",
-            "outside_third_party_dev",
+            "outside",
+            "outside_previously_tried",
             cache / "outside_dev" / "sarev-p__crc-tool",
             "MIT",
             repo="sarev-p/crc-tool",
         ),
         ProjectSpec(
             "eip55-sum",
-            "outside_third_party_held_out",
+            "outside",
+            "outside_previously_tried",
             cache / "outside_dev" / "italiy1912__eip55-sum",
             "MIT",
             repo="italiy1912/eip55-sum",
         ),
         ProjectSpec(
             "hexdump-viewer",
-            "outside_third_party_held_out",
+            "outside",
+            "outside_previously_tried",
             cache / "outside_held_out" / "clajax__hexdump-viewer",
             "MIT",
             repo="clajax/hexdump-viewer",
@@ -110,7 +116,7 @@ def _repo_commit_for(spec: ProjectSpec) -> str:
     sha = _git_sha(spec.path)
     if sha:
         return sha
-    if spec.category.startswith("local_"):
+    if spec.origin == "written_by_us":
         repo_sha = _git_sha(ROOT)
         return f"repo@{repo_sha}" if repo_sha else "local"
     # Fallback: check existing repo reports if cached copy lacks .git metadata
@@ -246,6 +252,7 @@ def evaluate_project(spec: ProjectSpec, *, image: str, use_cache: bool) -> dict[
     return {
         "name": spec.name,
         "repo": spec.repo or spec.name,
+        "origin": spec.origin,
         "category": spec.category,
         "source_path": str(spec.path),
         "commit": commit,
@@ -293,16 +300,17 @@ def _render_markdown(payload: dict[str, Any]) -> str:
         "",
         "## Summary Table",
         "",
-        "| # | Project | Category | Commit | Mode | Gate 1 | Gate 2 | Native fn% | Native line% | Bridged fn% | Blocked fn% | Unchanged | Top Blocker |",
-        "|---|---------|----------|--------|------|--------|--------|-----------:|-------------:|------------:|------------:|-----------|-------------|",
+        "| # | Project | Origin | Category | Commit | Mode | Gate 1 | Gate 2 | Native fn% | Native line% | Bridged fn% | Blocked fn% | Unchanged | Top Blocker |",
+        "|---|---------|--------|----------|--------|------|--------|--------|-----------:|-------------:|------------:|------------:|-----------|-------------|",
     ]
     for i, r in enumerate(payload["projects"], 1):
         g1 = "PASS" if r["gate1_ok"] else "FAIL"
         g2 = "PASS" if r["gate2_ok"] else "FAIL"
         unch = "yes" if r["source_unchanged"] else "NO"
         blocker = str(r["top_blocker"]).replace("|", "\\|").replace("\n", " ")
+        origin = r.get("origin", "written_by_us" if "written_by_us" in str(r.get("category", "")) else "outside")
         lines.append(
-            f"| {i} | `{r['repo']}` | `{r['category']}` | `{r['commit']}` | `{r['mode']}` | "
+            f"| {i} | `{r['repo']}` | `{origin}` | `{r['category']}` | `{r['commit']}` | `{r['mode']}` | "
             f"{g1} | {g2} | {r['native_fn_pct']:.1f}% ({r['native_functions']}/{r['total_functions']}) | "
             f"{r['native_line_pct']:.1f}% ({r['native_lines']}/{r['total_lines']}) | "
             f"{r['bridged_fn_pct']:.1f}% | {r['blocked_fn_pct']:.1f}% | {unch} | {blocker} |"

@@ -265,7 +265,19 @@ def extract_crate_spans(
             encoding="utf-8",
             newline="\n",
         )
-        targets = "--all-targets" if include_tests else "--lib --bins"
+        if include_tests:
+            targets = "--all-targets"
+        else:
+            has_lib = (crate_dir / "src" / "lib.rs").is_file()
+            has_bin = (crate_dir / "src" / "main.rs").is_file() or (crate_dir / "src" / "bin").is_dir()
+            if has_lib and has_bin:
+                targets = "--lib --bins"
+            elif has_lib:
+                targets = "--lib"
+            elif has_bin:
+                targets = "--bins"
+            else:
+                targets = ""
         cmd = (
             "cp /tools/rustc_wrapper.sh /tmp/rustc_wrapper.sh && "
             "chmod +x /tmp/rustc_wrapper.sh && "

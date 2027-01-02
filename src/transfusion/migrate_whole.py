@@ -87,10 +87,15 @@ def try_whole_program_migrate(
     mkdir(work_dir)
     mkdir(out_dir / "bin")
 
-    # Build both original rustc binary and converted pure-Blood binary in --network=none Docker.
-    # Use cargo build --offline for multi-file crates, falling back cleanly if needed.
+    # Build both original Rust binary (via cargo for lib+bin/multi-file crates)
+    # and converted pure-Blood binary in --network=none Docker.
+    # Copy /rust_src to /tmp/rust_src so the read-only source mount is untouched.
+    bin_target = info.get("bin_name") or info["name"]
     build_cmd = (
-        f"rustc --edition {info['edition']} /rust_src/src/main.rs -o /work/rust_bin 2>&1 && "
+        "cp -r /rust_src /tmp/rust_src && "
+        "cd /tmp/rust_src && "
+        f"CARGO_TARGET_DIR=/tmp/rust_target cargo build --offline --bin {shlex.quote(bin_target)} 2>&1 && "
+        f"cp /tmp/rust_target/debug/{shlex.quote(bin_target)} /work/rust_bin && "
         "cd /blood_pkg && blood build main -o /work/blood_bin 2>&1"
     )
     bproc = run_docker_sh(

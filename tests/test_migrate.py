@@ -151,6 +151,69 @@ fn main() {
             self.assertEqual(trap.returncode, 101)
             self.assertIn("blood trap code=", trap.stderr)
 
+    def test_gate2_defid_spans_bin_only_private_fn_and_serialized_bridge(self) -> None:
+        with TemporaryDirectory(prefix="tf-mig-bin-priv-") as tmp:
+            root = Path(tmp)
+            crate = root / "app"
+            (crate / "src").mkdir(parents=True)
+            (crate / "Cargo.toml").write_text(
+                '[package]\nname = "mig_bin_priv_demo"\nversion = "0.1.0"\nedition = "2021"\n',
+                encoding="utf-8",
+            )
+            (crate / "src" / "main.rs").write_text(
+                """
+fn sum_vec(xs: Vec<i64>) -> i64 {
+    let mut acc: i64 = 0;
+    for x in xs {
+        acc += x;
+    }
+    acc
+}
+
+fn priv_mul(a: i64, b: i64) -> i64 {
+    a * b
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(|s| s.as_str()) == Some("trap") {
+        println!("{}", priv_mul(i64::MAX, 2));
+    } else if args.get(1).map(|s| s.as_str()) == Some("vec") {
+        let v = vec![10i64, 20i64, 12i64];
+        println!("{}", sum_vec(v));
+    } else {
+        println!("{}", priv_mul(6, 7));
+    }
+}
+""".lstrip(),
+                encoding="utf-8",
+            )
+            out = root / "out"
+            rep = migrate_crate(crate, out, use_cache=False, try_whole_program=False)
+
+            self.assertEqual(rep["kind"], "bin")
+            self.assertTrue(rep["gate1_ok"], rep["diagnostics"])
+            self.assertTrue(rep["gate2_ok"], rep["diagnostics"])
+            self.assertGreater(rep["spans_extracted"], 0)
+            self.assertGreaterEqual(len(rep["native_def_ids"]), 1)
+            self.assertGreaterEqual(rep["native_functions"], 1)
+            self.assertTrue(rep["source_unchanged"])
+
+            bin_dir = Path(rep["binary"]).parent
+            name = Path(rep["binary"]).name
+
+            ok = _run_in_docker(bin_dir, f"/b/{name} ok")
+            self.assertEqual(ok.returncode, 0)
+            self.assertEqual(ok.stdout.strip(), "42")
+
+            vec_r = _run_in_docker(bin_dir, f"/b/{name} vec")
+            self.assertEqual(vec_r.returncode, 0)
+            self.assertEqual(vec_r.stdout.strip(), "42")
+
+            trap = _run_in_docker(bin_dir, f"/b/{name} trap")
+            self.assertEqual(trap.returncode, 101)
+            self.assertIn("blood trap code=", trap.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

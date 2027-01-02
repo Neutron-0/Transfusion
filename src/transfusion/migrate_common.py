@@ -77,8 +77,10 @@ def docker_path(p: Path) -> str:
 def parse_cargo_info(crate_dir: Path) -> dict[str, Any]:
     txt = (crate_dir / "Cargo.toml").read_text(encoding="utf-8", errors="replace")
     pkg_name = crate_dir.name
+    bin_name = ""
     edition = "2021"
     in_pkg = False
+    in_bin = False
     in_deps = False
     deps: list[str] = []
     for raw in txt.splitlines():
@@ -87,6 +89,7 @@ def parse_cargo_info(crate_dir: Path) -> dict[str, Any]:
             continue
         if line.startswith("["):
             in_pkg = line == "[package]"
+            in_bin = line == "[[bin]]"
             in_deps = (
                 line in ("[dependencies]", "[target.'cfg(unix)'.dependencies]")
                 or (line.startswith("[dependencies.") and not line.startswith("[dev-dependencies"))
@@ -99,12 +102,17 @@ def parse_cargo_info(crate_dir: Path) -> dict[str, Any]:
             m = re.match(r'^edition\s*=\s*"([^"]+)"', line)
             if m:
                 edition = m.group(1)
+        elif in_bin and not bin_name:
+            m = re.match(r'^name\s*=\s*"([^"]+)"', line)
+            if m:
+                bin_name = m.group(1)
         elif in_deps and "=" in line:
             deps.append(line.split("=", 1)[0].strip())
     has_lib = (crate_dir / "src" / "lib.rs").is_file()
     has_main = (crate_dir / "src" / "main.rs").is_file()
     return {
         "name": pkg_name,
+        "bin_name": bin_name or pkg_name,
         "lib_name": pkg_name.replace("-", "_"),
         "edition": edition,
         "deps": deps,

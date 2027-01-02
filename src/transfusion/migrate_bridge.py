@@ -1127,32 +1127,31 @@ fn _tf_enc_u16(mut buf: Vec<u8>, v: u16) {
     buf.push((v & 255u16).to_u8());
     buf.push(((v >> 8u16) & 255u16).to_u8());
 }
-fn _tf_enc_i16(mut buf: Vec<u8>, v: i16) { _tf_enc_u16(buf, v.to_u16()); }
+fn _tf_enc_i16(mut buf: Vec<u8>, v: i16) { _tf_enc_u16(mut buf, v.to_u16()); }
 fn _tf_enc_u32(mut buf: Vec<u8>, v: u32) {
     buf.push((v & 255u32).to_u8());
     buf.push(((v >> 8u32) & 255u32).to_u8());
     buf.push(((v >> 16u32) & 255u32).to_u8());
     buf.push(((v >> 24u32) & 255u32).to_u8());
 }
-fn _tf_enc_i32(mut buf: Vec<u8>, v: i32) { _tf_enc_u32(buf, v.to_u32()); }
+fn _tf_enc_i32(mut buf: Vec<u8>, v: i32) { _tf_enc_u32(mut buf, v.to_u32()); }
 fn _tf_enc_u64(mut buf: Vec<u8>, v: u64) {
-    let mut i: u64 = 0u64;
+    let i: u64 = 0u64;
     while i < 8u64 {
         buf.push(((v >> (i * 8u64)) & 255u64).to_u8());
         i = i + 1u64;
     }
 }
-fn _tf_enc_i64(mut buf: Vec<u8>, v: i64) { _tf_enc_u64(buf, v.to_u64()); }
-fn _tf_enc_usize(mut buf: Vec<u8>, v: u64) { _tf_enc_u64(buf, v); }
-fn _tf_enc_isize(mut buf: Vec<u8>, v: i64) { _tf_enc_i64(buf, v); }
-fn _tf_enc_f32(mut buf: Vec<u8>, v: f32) { _tf_enc_u32(buf, v.to_bits()); }
-fn _tf_enc_f64(mut buf: Vec<u8>, v: f64) { _tf_enc_u64(buf, v.to_bits()); }
+fn _tf_enc_i64(mut buf: Vec<u8>, v: i64) { _tf_enc_u64(mut buf, v.to_u64()); }
+fn _tf_enc_usize(mut buf: Vec<u8>, v: u64) { _tf_enc_u64(mut buf, v); }
+fn _tf_enc_isize(mut buf: Vec<u8>, v: i64) { _tf_enc_i64(mut buf, v); }
+fn _tf_enc_f32(mut buf: Vec<u8>, v: f32) { _tf_enc_u32(mut buf, v.to_bits()); }
+fn _tf_enc_f64(mut buf: Vec<u8>, v: f64) { _tf_enc_u64(mut buf, v.to_bits()); }
 fn _tf_enc_bool(mut buf: Vec<u8>, v: bool) { buf.push(if v { 1u8 } else { 0u8 }); }
-fn _tf_enc_char(mut buf: Vec<u8>, v: char) { _tf_enc_u32(buf, v.to_u32()); }
 fn _tf_enc_str(mut buf: Vec<u8>, v: str) {
     let n = v.len();
-    _tf_enc_u32(buf, n.to_u32());
-    let mut i: u64 = 0u64;
+    _tf_enc_u32(mut buf, n.to_u32());
+    let i: u64 = 0u64;
     while i < n {
         buf.push(v.byte(i));
         i = i + 1u64;
@@ -1160,65 +1159,66 @@ fn _tf_enc_str(mut buf: Vec<u8>, v: str) {
 }
 fn _tf_enc_bytes(mut buf: Vec<u8>, v: Vec<u8>) {
     let n = v.len();
-    _tf_enc_u32(buf, n.to_u32());
-    let mut i: u64 = 0u64;
+    _tf_enc_u32(mut buf, n.to_u32());
+    let i: u64 = 0u64;
     while i < n {
         buf.push(v[i]);
         i = i + 1u64;
     }
 }
 
-fn _tf_dec_u8(src: [u8], mut pos: u64) -> u8 {
-    let v = src[pos]; pos = pos + 1u64; v
+fn _tf_dec_u8(src: [u8], mut pos: Vec<u64>) -> u8 {
+    let i = pos[0u64];
+    pos[0u64] = i + 1u64;
+    src[i]
 }
-fn _tf_dec_i8(src: [u8], mut pos: u64) -> i8 { _tf_dec_u8(src, pos).to_i8() }
-fn _tf_dec_u16(src: [u8], mut pos: u64) -> u16 {
-    let b0 = _tf_dec_u8(src, pos).to_u16();
-    let b1 = _tf_dec_u8(src, pos).to_u16();
+fn _tf_dec_i8(src: [u8], mut pos: Vec<u64>) -> i8 { _tf_dec_u8(src, mut pos).to_i8() }
+fn _tf_dec_u16(src: [u8], mut pos: Vec<u64>) -> u16 {
+    let b0 = _tf_dec_u8(src, mut pos).to_u16();
+    let b1 = _tf_dec_u8(src, mut pos).to_u16();
     b0 | (b1 << 8u16)
 }
-fn _tf_dec_i16(src: [u8], mut pos: u64) -> i16 { _tf_dec_u16(src, pos).to_i16() }
-fn _tf_dec_u32(src: [u8], mut pos: u64) -> u32 {
-    let b0 = _tf_dec_u8(src, pos).to_u32();
-    let b1 = _tf_dec_u8(src, pos).to_u32();
-    let b2 = _tf_dec_u8(src, pos).to_u32();
-    let b3 = _tf_dec_u8(src, pos).to_u32();
+fn _tf_dec_i16(src: [u8], mut pos: Vec<u64>) -> i16 { _tf_dec_u16(src, mut pos).to_i16() }
+fn _tf_dec_u32(src: [u8], mut pos: Vec<u64>) -> u32 {
+    let b0 = _tf_dec_u8(src, mut pos).to_u32();
+    let b1 = _tf_dec_u8(src, mut pos).to_u32();
+    let b2 = _tf_dec_u8(src, mut pos).to_u32();
+    let b3 = _tf_dec_u8(src, mut pos).to_u32();
     b0 | (b1 << 8u32) | (b2 << 16u32) | (b3 << 24u32)
 }
-fn _tf_dec_i32(src: [u8], mut pos: u64) -> i32 { _tf_dec_u32(src, pos).to_i32() }
-fn _tf_dec_u64(src: [u8], mut pos: u64) -> u64 {
-    let mut acc: u64 = 0u64;
-    let mut i: u64 = 0u64;
+fn _tf_dec_i32(src: [u8], mut pos: Vec<u64>) -> i32 { _tf_dec_u32(src, mut pos).to_i32() }
+fn _tf_dec_u64(src: [u8], mut pos: Vec<u64>) -> u64 {
+    let acc: u64 = 0u64;
+    let i: u64 = 0u64;
     while i < 8u64 {
-        let b = _tf_dec_u8(src, pos).to_u64();
+        let b = _tf_dec_u8(src, mut pos).to_u64();
         acc = acc | (b << (i * 8u64));
         i = i + 1u64;
     }
     acc
 }
-fn _tf_dec_i64(src: [u8], mut pos: u64) -> i64 { _tf_dec_u64(src, pos).to_i64() }
-fn _tf_dec_usize(src: [u8], mut pos: u64) -> u64 { _tf_dec_u64(src, pos) }
-fn _tf_dec_isize(src: [u8], mut pos: u64) -> i64 { _tf_dec_i64(src, pos) }
-fn _tf_dec_f32(src: [u8], mut pos: u64) -> f32 { f32.from_bits(_tf_dec_u32(src, pos)) }
-fn _tf_dec_f64(src: [u8], mut pos: u64) -> f64 { f64.from_bits(_tf_dec_u64(src, pos)) }
-fn _tf_dec_bool(src: [u8], mut pos: u64) -> bool { _tf_dec_u8(src, pos) != 0u8 }
-fn _tf_dec_char(src: [u8], mut pos: u64) -> char { _tf_dec_u32(src, pos).to_char() }
-fn _tf_dec_String(src: [u8], mut pos: u64) -> str {
-    let n = _tf_dec_u32(src, pos).to_u64();
+fn _tf_dec_i64(src: [u8], mut pos: Vec<u64>) -> i64 { _tf_dec_u64(src, mut pos).to_i64() }
+fn _tf_dec_usize(src: [u8], mut pos: Vec<u64>) -> u64 { _tf_dec_u64(src, mut pos) }
+fn _tf_dec_isize(src: [u8], mut pos: Vec<u64>) -> i64 { _tf_dec_i64(src, mut pos) }
+fn _tf_dec_f32(src: [u8], mut pos: Vec<u64>) -> f32 { f32.from_bits(_tf_dec_u32(src, mut pos)) }
+fn _tf_dec_f64(src: [u8], mut pos: Vec<u64>) -> f64 { f64.from_bits(_tf_dec_u64(src, mut pos)) }
+fn _tf_dec_bool(src: [u8], mut pos: Vec<u64>) -> bool { _tf_dec_u8(src, mut pos) != 0u8 }
+fn _tf_dec_String(src: [u8], mut pos: Vec<u64>) -> str {
+    let n = _tf_dec_u32(src, mut pos).to_u64();
     let b = std.bytes.Bytes.new();
-    let mut i: u64 = 0u64;
+    let i: u64 = 0u64;
     while i < n {
-        b.push_byte(_tf_dec_u8(src, pos));
+        b.push_byte(_tf_dec_u8(src, mut pos));
         i = i + 1u64;
     }
     try { b.to_str()? } catch { _ => "" }
 }
-fn _tf_dec_bytes(src: [u8], mut pos: u64) -> Vec<u8> {
-    let n = _tf_dec_u32(src, pos).to_u64();
+fn _tf_dec_bytes(src: [u8], mut pos: Vec<u64>) -> Vec<u8> {
+    let n = _tf_dec_u32(src, mut pos).to_u64();
     let out: Vec<u8> = Vec.new();
-    let mut i: u64 = 0u64;
+    let i: u64 = 0u64;
     while i < n {
-        out.push(_tf_dec_u8(src, pos));
+        out.push(_tf_dec_u8(src, mut pos));
         i = i + 1u64;
     }
     out
@@ -1230,24 +1230,24 @@ def _blood_enc_call(ty: AbiTypeDescriptor, expr: str) -> str:
     if ty.kind == "unit":
         return "()"
     if ty.kind == "scalar":
-        return f"_tf_enc_{ty.rust_ty}(_buf, {expr});"
+        return f"_tf_enc_{ty.rust_ty}(mut _buf, {expr});"
     if ty.kind in ("string", "str"):
-        return f"_tf_enc_str(_buf, {expr});"
+        return f"_tf_enc_str(mut _buf, {expr});"
     if ty.kind == "bytes":
-        return f"_tf_enc_bytes(_buf, {expr});"
-    return f"_tf_enc_{ty.codec_name}(_buf, {expr});"
+        return f"_tf_enc_bytes(mut _buf, {expr});"
+    return f"_tf_enc_{ty.codec_name}(mut _buf, {expr});"
 
 
 def _blood_dec_call(ty: AbiTypeDescriptor) -> str:
     if ty.kind == "unit":
         return "()"
     if ty.kind == "scalar":
-        return f"_tf_dec_{ty.rust_ty}(_src, _pos)"
+        return f"_tf_dec_{ty.rust_ty}(_src, mut _pos)"
     if ty.kind in ("string", "str"):
-        return "_tf_dec_String(_src, _pos)"
+        return "_tf_dec_String(_src, mut _pos)"
     if ty.kind == "bytes":
-        return "_tf_dec_bytes(_src, _pos)"
-    return f"_tf_dec_{ty.codec_name}(_src, _pos)"
+        return "_tf_dec_bytes(_src, mut _pos)"
+    return f"_tf_dec_{ty.codec_name}(_src, mut _pos)"
 
 
 def build_blood_codec_helpers(
@@ -1267,17 +1267,17 @@ def build_blood_codec_helpers(
             parts.append(
                 f"fn _tf_enc_{cid}(mut _buf: Vec<u8>, _v: {t.blood_ty}) {{\n"
                 "    let _n = _v.len();\n"
-                "    _tf_enc_u32(_buf, _n.to_u32());\n"
-                "    let mut _i: u64 = 0u64;\n"
+                "    _tf_enc_u32(mut _buf, _n.to_u32());\n"
+                "    let _i: u64 = 0u64;\n"
                 "    while _i < _n {\n"
                 f"        {_blood_enc_call(elem, '_v[_i]')}\n"
                 "        _i = _i + 1u64;\n"
                 "    }\n"
                 "}\n"
-                f"fn _tf_dec_{cid}(_src: [u8], mut _pos: u64) -> {t.blood_ty} {{\n"
-                "    let _n = _tf_dec_u32(_src, _pos).to_u64();\n"
+                f"fn _tf_dec_{cid}(_src: [u8], mut _pos: Vec<u64>) -> {t.blood_ty} {{\n"
+                "    let _n = _tf_dec_u32(_src, mut _pos).to_u64();\n"
                 f"    let _out: {t.blood_ty} = Vec.new();\n"
-                "    let mut _i: u64 = 0u64;\n"
+                "    let _i: u64 = 0u64;\n"
                 "    while _i < _n {\n"
                 f"        _out.push({_blood_dec_call(elem)});\n"
                 "        _i = _i + 1u64;\n"
@@ -1290,12 +1290,12 @@ def build_blood_codec_helpers(
             parts.append(
                 f"fn _tf_enc_{cid}(mut _buf: Vec<u8>, _v: {t.blood_ty}) {{\n"
                 "    match _v {\n"
-                "        .None => _tf_enc_u8(_buf, 0u8),\n"
-                f"        .Some {{ value: _x }} => {{ _tf_enc_u8(_buf, 1u8); {_blood_enc_call(inner, '_x')} }}\n"
+                "        .None => _tf_enc_u8(mut _buf, 0u8),\n"
+                f"        .Some {{ value: _x }} => {{ _tf_enc_u8(mut _buf, 1u8); {_blood_enc_call(inner, '_x')} }}\n"
                 "    }\n"
                 "}\n"
-                f"fn _tf_dec_{cid}(_src: [u8], mut _pos: u64) -> {t.blood_ty} {{\n"
-                "    if _tf_dec_u8(_src, _pos) == 0u8 {\n"
+                f"fn _tf_dec_{cid}(_src: [u8], mut _pos: Vec<u64>) -> {t.blood_ty} {{\n"
+                "    if _tf_dec_u8(_src, mut _pos) == 0u8 {\n"
                 "        .None\n"
                 "    } else {\n"
                 f"        .Some {{ value: {_blood_dec_call(inner)} }}\n"
@@ -1307,12 +1307,12 @@ def build_blood_codec_helpers(
             parts.append(
                 f"fn _tf_enc_{cid}(mut _buf: Vec<u8>, _v: {t.blood_ty}) {{\n"
                 "    match _v {\n"
-                f"        .Ok {{ value: _x }} => {{ _tf_enc_u8(_buf, 0u8); {_blood_enc_call(ok_t, '_x')} }}\n"
-                f"        .Err {{ error: _e }} => {{ _tf_enc_u8(_buf, 1u8); {_blood_enc_call(err_t, '_e')} }}\n"
+                f"        .Ok {{ value: _x }} => {{ _tf_enc_u8(mut _buf, 0u8); {_blood_enc_call(ok_t, '_x')} }}\n"
+                f"        .Err {{ error: _e }} => {{ _tf_enc_u8(mut _buf, 1u8); {_blood_enc_call(err_t, '_e')} }}\n"
                 "    }\n"
                 "}\n"
-                f"fn _tf_dec_{cid}(_src: [u8], mut _pos: u64) -> {t.blood_ty} {{\n"
-                "    if _tf_dec_u8(_src, _pos) == 0u8 {\n"
+                f"fn _tf_dec_{cid}(_src: [u8], mut _pos: Vec<u64>) -> {t.blood_ty} {{\n"
+                "    if _tf_dec_u8(_src, mut _pos) == 0u8 {\n"
                 f"        .Ok {{ value: {_blood_dec_call(ok_t)} }}\n"
                 "    } else {\n"
                 f"        .Err {{ error: {_blood_dec_call(err_t)} }}\n"
@@ -1321,13 +1321,15 @@ def build_blood_codec_helpers(
             )
         elif t.kind == "struct":
             enc_lines = [f"    {_blood_enc_call(f.ty, f'_v.{f.name}')}" for f in t.fields]
-            dec_fields = [f"        {f.name}: {_blood_dec_call(f.ty)}," for f in t.fields]
+            dec_lets = [f"    let _f_{f.name} = {_blood_dec_call(f.ty)};" for f in t.fields]
+            dec_fields = [f"        {f.name}: _f_{f.name}," for f in t.fields]
             parts.append(
                 f"fn _tf_enc_{cid}(mut _buf: Vec<u8>, _v: {t.blood_ty}) {{\n"
                 + ("\n".join(enc_lines) if enc_lines else "    ()")
                 + "\n}\n"
-                f"fn _tf_dec_{cid}(_src: [u8], mut _pos: u64) -> {t.blood_ty} {{\n"
-                f"    {t.blood_ty} {{\n"
+                f"fn _tf_dec_{cid}(_src: [u8], mut _pos: Vec<u64>) -> {t.blood_ty} {{\n"
+                + ("\n".join(dec_lets) + "\n" if dec_lets else "")
+                + f"    {t.blood_ty} {{\n"
                 + "\n".join(dec_fields)
                 + "\n    }\n}"
             )
@@ -1336,31 +1338,32 @@ def build_blood_codec_helpers(
             dec_arms: list[str] = []
             for vidx, v in enumerate(t.variants):
                 if v.kind == "unit":
-                    enc_arms.append(f"        .{v.name} => _tf_enc_u32(_buf, {vidx}u32),")
+                    enc_arms.append(f"        .{v.name} => _tf_enc_u32(mut _buf, {vidx}u32),")
                     dec_arms.append(f"        {vidx}u32 => .{v.name},")
                 elif v.kind == "tuple":
                     bnames = [f"_f{i}" for i in range(len(v.tuple_tys))]
                     e_stmts = [_blood_enc_call(vt, bn) for vt, bn in zip(v.tuple_tys, bnames)]
-                    d_exprs = [_blood_dec_call(vt) for vt in v.tuple_tys]
+                    d_lets = [f"let {bn} = {_blood_dec_call(vt)};" for bn, vt in zip(bnames, v.tuple_tys)]
                     enc_arms.append(
-                        f"        .{v.name}({', '.join(bnames)}) => {{ _tf_enc_u32(_buf, {vidx}u32); {' '.join(e_stmts)} }}"
+                        f"        .{v.name}({', '.join(bnames)}) => {{ _tf_enc_u32(mut _buf, {vidx}u32); {' '.join(e_stmts)} }}"
                     )
-                    dec_arms.append(f"        {vidx}u32 => .{v.name}({', '.join(d_exprs)}),")
+                    dec_arms.append(f"        {vidx}u32 => {{ {' '.join(d_lets)} .{v.name}({', '.join(bnames)}) }},")
                 else:
                     bnames = [f.name for f in v.fields]
                     e_stmts = [_blood_enc_call(f.ty, f.name) for f in v.fields]
-                    d_fields = [f"{f.name}: {_blood_dec_call(f.ty)}" for f in v.fields]
+                    d_lets = [f"let _f_{f.name} = {_blood_dec_call(f.ty)};" for f in v.fields]
+                    d_fields = [f"{f.name}: _f_{f.name}" for f in v.fields]
                     enc_arms.append(
-                        f"        .{v.name} {{ {', '.join(bnames)} }} => {{ _tf_enc_u32(_buf, {vidx}u32); {' '.join(e_stmts)} }}"
+                        f"        .{v.name} {{ {', '.join(bnames)} }} => {{ _tf_enc_u32(mut _buf, {vidx}u32); {' '.join(e_stmts)} }}"
                     )
-                    dec_arms.append(f"        {vidx}u32 => .{v.name} {{ {', '.join(d_fields)} }},")
+                    dec_arms.append(f"        {vidx}u32 => {{ {' '.join(d_lets)} .{v.name} {{ {', '.join(d_fields)} }} }},")
             parts.append(
                 f"fn _tf_enc_{cid}(mut _buf: Vec<u8>, _v: {t.blood_ty}) {{\n"
                 "    match _v {\n"
                 + "\n".join(enc_arms)
                 + "\n    }\n}\n"
-                f"fn _tf_dec_{cid}(_src: [u8], mut _pos: u64) -> {t.blood_ty} {{\n"
-                "    match _tf_dec_u32(_src, _pos) {\n"
+                f"fn _tf_dec_{cid}(_src: [u8], mut _pos: Vec<u64>) -> {t.blood_ty} {{\n"
+                "    match _tf_dec_u32(_src, mut _pos) {\n"
                 + "\n".join(dec_arms)
                 + f'\n        _ => assert(false),\n'
                 "    }\n}"
@@ -1378,7 +1381,7 @@ def build_mut_copyback_wrapper(spec: SerializedBridgeSpec) -> dict[str, str]:
 
     Guarantees:
     - All `&mut` parameters are serialized before crossing into Blood.
-    - Blood returns serialized `(ret_value, updated_mut_params...)` in a single buffer.
+    - Blood returns serialized `(ret_value, updated_mut_params...)` via `mut _out: [u8], mut _out_len: [u64]`.
     - Rust checks `tfb_last_trap_code() == 0` BEFORE deserializing or writing back
       into any `&mut` caller binding.
     """
@@ -1398,9 +1401,10 @@ def build_mut_copyback_wrapper(spec: SerializedBridgeSpec) -> dict[str, str]:
         if pt.kind == "mut_ref":
             inner = pt.args[0]
             blood_sig_parts.append(f"_p{idx}: [u8]")
-            blood_pre.append(f"    let _pos_{idx}: u64 = 0u64;")
-            blood_pre.append(f"    let mut _a{idx} = {_blood_dec_call(inner).replace('_src', f'_p{idx}').replace('_pos', f'_pos_{idx}')};")
-            blood_call_args.append(f"_a{idx}")
+            blood_pre.append(f"    let _pos_{idx}: Vec<u64> = Vec.new();")
+            blood_pre.append(f"    _pos_{idx}.push(0u64);")
+            blood_pre.append(f"    let _a{idx} = {_blood_dec_call(inner).replace('_src', f'_p{idx}').replace('mut _pos', f'mut _pos_{idx}')};")
+            blood_call_args.append(f"mut _a{idx}")
             blood_post.append(f"    {_blood_enc_call(inner, f'_a{idx}')}")
 
             rust_ext_parts.append(f"_p{idx}_ptr: *const u8, _p{idx}_len: usize")
@@ -1431,8 +1435,9 @@ def build_mut_copyback_wrapper(spec: SerializedBridgeSpec) -> dict[str, str]:
             rust_ext_parts.append(f"_p{idx}: {c_ty}")
         else:
             blood_sig_parts.append(f"_p{idx}: [u8]")
-            blood_pre.append(f"    let _pos_{idx}: u64 = 0u64;")
-            blood_pre.append(f"    let _a{idx} = {_blood_dec_call(pt).replace('_src', f'_p{idx}').replace('_pos', f'_pos_{idx}')};")
+            blood_pre.append(f"    let _pos_{idx}: Vec<u64> = Vec.new();")
+            blood_pre.append(f"    _pos_{idx}.push(0u64);")
+            blood_pre.append(f"    let _a{idx} = {_blood_dec_call(pt).replace('_src', f'_p{idx}').replace('mut _pos', f'mut _pos_{idx}')};")
             blood_call_args.append(f"_a{idx}")
 
             rust_ext_parts.append(f"_p{idx}_ptr: *const u8, _p{idx}_len: usize")
@@ -1447,11 +1452,11 @@ def build_mut_copyback_wrapper(spec: SerializedBridgeSpec) -> dict[str, str]:
     blood_body: list[str] = list(blood_pre)
 
     if spec.uses_out_buffer:
-        blood_sig_parts.append("_out_ptr: *mut u8, _out_cap: u64, _out_len: *mut u64")
-        rust_ext_parts.append("_out_ptr: *mut u8, _out_cap: usize, _out_len: *mut usize")
-        rust_call_args.append("_out.as_mut_ptr(), _out.len(), &mut _out_len")
+        blood_sig_parts.append("mut _out: [u8], mut _out_len: [u64]")
+        rust_ext_parts.append("_out_ptr: *mut u8, _out_cap: usize, _out_len_ptr: *mut u64, _out_len_cap: usize")
+        rust_call_args.append("_out.as_mut_ptr(), _out.len(), _out_len_arr.as_mut_ptr(), 1")
 
-        blood_body.append("    let mut _buf: Vec<u8> = Vec.new();")
+        blood_body.append("    let _buf: Vec<u8> = Vec.new();")
         if spec.ret_ty.kind == "unit":
             blood_body.append(f"    {call_expr};")
         else:
@@ -1459,10 +1464,10 @@ def build_mut_copyback_wrapper(spec: SerializedBridgeSpec) -> dict[str, str]:
             blood_body.append(f"    {_blood_enc_call(spec.ret_ty, '_ret')}")
         blood_body.extend(blood_post)
         blood_body.append("    let _needed = _buf.len();")
-        blood_body.append("    *_out_len = _needed;")
-        blood_body.append("    if _needed > _out_cap { return 1i32; }")
-        blood_body.append("    let mut _i: u64 = 0u64;")
-        blood_body.append("    while _i < _needed { _out_ptr[_i] = _buf[_i]; _i = _i + 1u64; }")
+        blood_body.append("    _out_len[0u64] = _needed;")
+        blood_body.append("    if _needed > _out.len() { return 1i32; }")
+        blood_body.append("    let _i: u64 = 0u64;")
+        blood_body.append("    while _i < _needed { _out[_i] = _buf[_i]; _i = _i + 1u64; }")
         blood_body.append("    return 0i32;")
         blood_wrapper = (
             f'@export("{sym}")\n'
@@ -1481,19 +1486,19 @@ def build_mut_copyback_wrapper(spec: SerializedBridgeSpec) -> dict[str, str]:
             "{\n"
             + ("\n".join(rust_pre) + "\n" if rust_pre else "")
             + "    let mut _out: Vec<u8> = vec![0u8; 256];\n"
-            + "    let mut _out_len: usize = 0;\n"
+            + "    let mut _out_len_arr: [u64; 1] = [0u64];\n"
             + "    unsafe {\n"
             + f"        let mut _rc = {sym}({', '.join(rust_call_args)});\n"
             + "        let _tf_code = tfb_last_trap_code();\n"
             + f'        if _tf_code != 0 {{ panic!("blood trap code={{}} in {sym}", _tf_code); }}\n'
             + "        if _rc == 1 {\n"
-            + "            _out.resize(_out_len, 0u8);\n"
+            + "            _out.resize(_out_len_arr[0] as usize, 0u8);\n"
             + f"            _rc = {sym}({', '.join(rust_call_args)});\n"
             + "            let _tf_code2 = tfb_last_trap_code();\n"
             + f'            if _tf_code2 != 0 {{ panic!("blood trap code={{}} in {sym}", _tf_code2); }}\n'
             + "        }\n"
             + f'        if _rc != 0 {{ panic!("bridge status {{}} in {sym}", _rc); }}\n'
-            + "        let _out_slice = &_out[.._out_len];\n"
+            + "        let _out_slice = &_out[..(_out_len_arr[0] as usize)];\n"
             + "        let mut _out_pos: usize = 0;\n"
             + ret_decode
             + ("\n".join(rust_post_copyback) + "\n" if rust_post_copyback else "")
