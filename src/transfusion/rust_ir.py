@@ -248,12 +248,26 @@ def _collect_moved_locals(node: dict[str, Any] | None, *, in_move_pos: bool) -> 
         return moved
     if kind == "call":
         callee = node.get("callee", {})
+        cpath = callee.get("path", "") if callee.get("kind") == "path" else ""
+        is_readonly_helper = cpath in {
+            "_tf_str_to_ascii_lowercase",
+            "_tf_str_to_ascii_uppercase",
+            "_tf_str_chars",
+            "_tf_str_bytes",
+            "_tf_cmp_str",
+            "_tf_path_exists",
+            "_tf_path_extension",
+            "_tf_path_is_file",
+            "_tf_path_is_dir",
+            "_tf_str_split_once",
+            "_tf_split_char",
+        }
         is_ctor = callee.get("kind") == "ctor" or (
-            callee.get("kind") == "path" and _builtin_opt_res_ctor(callee.get("path", "")) is not None
+            callee.get("kind") == "path" and _builtin_opt_res_ctor(cpath) is not None
         )
         moved |= _collect_moved_locals(callee, in_move_pos=False)
         for a in node.get("args", []):
-            moved |= _collect_moved_locals(a, in_move_pos=True if is_ctor or in_move_pos else True)
+            moved |= _collect_moved_locals(a, in_move_pos=False if is_readonly_helper else (True if is_ctor or in_move_pos else True))
         return moved
     if kind == "match":
         scrut = node.get("scrut")
@@ -368,6 +382,12 @@ def _check_ty(
         elem_t, arr_n = arr
         norm_e = _normalize_inner_ty(elem_t)
         return f"[{norm_e}; {arr_n}]"
+    any_arr = _parse_any_fixed_array(t)
+    if any_arr is not None:
+        elem_t, arr_n = any_arr
+        norm_e = _normalize_inner_ty(elem_t)
+        elem_checked = _check_ty(norm_e, known_types, allow_string=allow_string, type_params=type_params)
+        return f"[{elem_checked}; {arr_n}]"
     if "::" in t:
         short = t.split("::")[-1]
         if short in known_types:
@@ -567,6 +587,69 @@ def _lower_closure_inline(
     return "{\n    " + "\n    ".join(bindings) + f"\n    {body_s}\n}}"
 
 
+def _parse_any_fixed_array(ty: str) -> tuple[str, int] | None:
+    """Parse `[T; N]` for any element type `T`, returning `(T, N)` or None."""
+    s = ty.strip()
+    if not (s.startswith("[") and s.endswith("]")):
+        return None
+    inner = s[1:-1]
+    depth = 0
+    semi_pos = -1
+    for i, ch in enumerate(inner):
+        if ch in "(<[":
+            depth += 1
+        elif ch in ")>]":
+            depth -= 1
+        elif ch == ";" and depth == 0:
+            semi_pos = i
+    if semi_pos == -1:
+        return None
+    elem = inner[:semi_pos].strip()
+    cnt_s = inner[semi_pos + 1:].strip()
+    if not elem or not cnt_s.isdigit():
+        return None
+    return elem, int(cnt_s)
+
+
+def _lower_callable_inline(
+    arg: dict[str, Any],
+    arg_exprs: list[str],
+    known_types: set[str],
+    known_enums: dict[str, dict[str, Any]],
+    fn_map: dict[str, str],
+    allow_enums: bool,
+    type_params: set[str],
+    moved_fn_params: dict[str, list[bool]] | None,
+) -> str | None:
+    akind = arg.get("kind")
+    if akind == "closure":
+        return _lower_closure_inline(arg, arg_exprs, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+    if akind in ("path", "ctor"):
+        raw_p = arg.get("path", "")
+        builtin = _builtin_opt_res_ctor(raw_p)
+        if builtin is not None:
+            return f"{builtin}({', '.join(arg_exprs)})"
+        if raw_p in ("core::convert::identity", "std::convert::identity") and len(arg_exprs) == 1:
+            return arg_exprs[0]
+        p = raw_p.replace("::", ".")
+        if p in fn_map:
+            return f"{fn_map[p]}({', '.join(arg_exprs)})"
+        parts = p.split(".")
+        if len(parts) >= 2:
+            short = f"{parts[-2]}.{parts[-1]}"
+            if short in fn_map:
+                return f"{fn_map[short]}({', '.join(arg_exprs)})"
+        if allow_enums and len(parts) >= 2 and parts[-2] in known_enums:
+            return f"{parts[-2]}.{parts[-1]}({', '.join(arg_exprs)})"
+        if parts and parts[-1] in fn_map:
+            return f"{fn_map[parts[-1]]}({', '.join(arg_exprs)})"
+        if akind == "ctor" or (parts and parts[-1] in known_types and parts[-1] not in known_enums):
+            sname = parts[-1] if parts[-1] in known_types else p
+            fs = ", ".join(f"f{i}: {a}" for i, a in enumerate(arg_exprs))
+            return f"{sname} {{ {fs} }}"
+    return None
+
+
 def _try_lower_opt_res_combinator(
     node: dict[str, Any],
     known_types: set[str],
@@ -594,6 +677,9 @@ def _try_lower_opt_res_combinator(
     if opt_in is not None:
         if meth == "is_some" and not args:
             return f"(match {recv} {{ .Some(_) => true, .None => false, }})"
+        if meth == "is_some_and" and len(args) == 1 and args[0].get("kind") == "closure":
+            pred = _lower_closure_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return f"(match {recv} {{ .Some(_v) => {pred}, .None => false, }})"
         if meth == "is_none" and not args:
             return f"(match {recv} {{ .Some(_) => false, .None => true, }})"
         if meth == "unwrap_or" and len(args) == 1:
@@ -631,15 +717,18 @@ def _try_lower_opt_res_combinator(
         if meth == "ok_or_else" and len(args) == 1 and args[0].get("kind") == "closure":
             e = _lower_closure_inline(args[0], [], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             return _typed_match(f"match {recv} {{ .Some(_v) => .Ok(_v), .None => .Err({e}), }}")
-        if meth == "map" and len(args) == 1 and args[0].get("kind") == "closure":
-            body = _lower_closure_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-            return _typed_match(f"match {recv} {{ .Some(_v) => .Some({body}), .None => .None, }}")
-        if meth == "and_then" and len(args) == 1 and args[0].get("kind") == "closure":
-            body = _lower_closure_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-            return _typed_match(f"match {recv} {{ .Some(_v) => {body}, .None => .None, }}")
-        if meth == "filter" and len(args) == 1 and args[0].get("kind") == "closure":
-            pred = _lower_closure_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-            return _typed_match(f"match {recv} {{ .Some(_v) => if {pred} {{ .Some(_v) }} else {{ .None }}, .None => .None, }}")
+        if meth == "map" and len(args) == 1:
+            body = _lower_callable_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if body is not None:
+                return _typed_match(f"match {recv} {{ .Some(_v) => .Some({body}), .None => .None, }}")
+        if meth == "and_then" and len(args) == 1:
+            body = _lower_callable_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if body is not None:
+                return _typed_match(f"match {recv} {{ .Some(_v) => {body}, .None => .None, }}")
+        if meth == "filter" and len(args) == 1:
+            pred = _lower_callable_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if pred is not None:
+                return _typed_match(f"match {recv} {{ .Some(_v) => if {pred} {{ .Some(_v) }} else {{ .None }}, .None => .None, }}")
         return None
 
     # Result<T, E>
@@ -657,15 +746,18 @@ def _try_lower_opt_res_combinator(
     if meth == "unwrap_or_else" and len(args) == 1 and args[0].get("kind") == "closure":
         d = _lower_closure_inline(args[0], ["_e"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         return f"(match {recv} {{ .Ok(_v) => _v, .Err(_e) => {d}, }})"
-    if meth == "map" and len(args) == 1 and args[0].get("kind") == "closure":
-        body = _lower_closure_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        return _typed_match(f"match {recv} {{ .Ok(_v) => .Ok({body}), .Err(_e) => .Err(_e), }}")
-    if meth == "map_err" and len(args) == 1 and args[0].get("kind") == "closure":
-        body = _lower_closure_inline(args[0], ["_e"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        return _typed_match(f"match {recv} {{ .Ok(_v) => .Ok(_v), .Err(_e) => .Err({body}), }}")
-    if meth == "and_then" and len(args) == 1 and args[0].get("kind") == "closure":
-        body = _lower_closure_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        return _typed_match(f"match {recv} {{ .Ok(_v) => {body}, .Err(_e) => .Err(_e), }}")
+    if meth == "map" and len(args) == 1:
+        body = _lower_callable_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        if body is not None:
+            return _typed_match(f"match {recv} {{ .Ok(_v) => .Ok({body}), .Err(_e) => .Err(_e), }}")
+    if meth == "map_err" and len(args) == 1:
+        body = _lower_callable_inline(args[0], ["_e"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        if body is not None:
+            return _typed_match(f"match {recv} {{ .Ok(_v) => .Ok(_v), .Err(_e) => .Err({body}), }}")
+    if meth == "and_then" and len(args) == 1:
+        body = _lower_callable_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+        if body is not None:
+            return _typed_match(f"match {recv} {{ .Ok(_v) => {body}, .Err(_e) => .Err(_e), }}")
     return None
 
 
@@ -698,7 +790,12 @@ def _try_lower_iter_pipeline(
         m = cur.get("method", "")
         a = cur.get("args", [])
         if m in ("map", "filter"):
-            if len(a) != 1 or a[0].get("kind") != "closure":
+            if len(a) != 1 or a[0].get("kind") not in ("closure", "path", "ctor"):
+                return None
+            stages.append((m, a[0]))
+            cur = cur.get("recv")
+        elif m == "take":
+            if len(a) != 1:
                 return None
             stages.append((m, a[0]))
             cur = cur.get("recv")
@@ -707,7 +804,7 @@ def _try_lower_iter_pipeline(
         elif m in ("iter", "into_iter") and not a:
             cur = cur.get("recv")
             break
-        elif m == "chars" and not a:
+        elif m in ("chars", "lines") and not a:
             break
         else:
             return None
@@ -717,30 +814,40 @@ def _try_lower_iter_pipeline(
         return None
 
     is_range = cur.get("kind") == "struct_lit" and cur.get("path", "").endswith("::Range")
-    is_chars = False
-    if (
+    is_str_iter = (
         isinstance(cur, dict)
         and cur.get("kind") == "method_call"
-        and cur.get("method") == "chars"
+        and cur.get("method") in ("chars", "lines")
         and not cur.get("args")
         and cur.get("recv", {}).get("ty", "") in ("str", "String", "std::string::String", "alloc::string::String", "&str")
-    ):
-        is_chars = True
+    )
+    str_iter_fn = "_str_lines" if is_str_iter and cur.get("method") == "lines" else "_str_chars"
     cur_ty = cur.get("ty", "")
-    is_seq = is_chars or parse_vec_type(cur_ty) is not None or parse_slice_type(cur_ty) is not None or _is_fixed_array(cur_ty) is not None
+    is_seq = is_str_iter or parse_vec_type(cur_ty) is not None or parse_slice_type(cur_ty) is not None or _is_fixed_array(cur_ty) is not None
     if not (is_range or is_seq):
         return None
 
     # Build loop body for element `_cur_el`
+    pre_init_lines: list[str] = []
     step_lines = ["let _cur_el = _src_el"]
-    for sm, sclos in stages:
+    for si, (sm, sclos) in enumerate(stages):
         assert sclos is not None
         if sm == "map":
-            mapped = _lower_closure_inline(sclos, ["_cur_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            mapped = _lower_callable_inline(sclos, ["_cur_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if mapped is None:
+                return None
             step_lines.append(f"let _cur_el = {mapped}")
         elif sm == "filter":
-            pred = _lower_closure_inline(sclos, ["_cur_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            pred = _lower_callable_inline(sclos, ["_cur_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if pred is None:
+                return None
             step_lines.append(f"if !({pred}) {{ continue }}")
+        elif sm == "take":
+            limit_s = _lower_expr(sclos, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            pre_init_lines.append(f"let _take_lim_{si}: u64 = {limit_s}")
+            pre_init_lines.append(f"let _take_cnt_{si}: u64 = 0u64")
+            step_lines.append(f"if _take_cnt_{si} >= _take_lim_{si} {{ break }}")
+            step_lines.append(f"_take_cnt_{si} = _take_cnt_{si} + 1u64")
 
     res_ty = _check_ty(node["ty"], known_types, type_params=type_params)
     if term_meth == "any":
@@ -789,6 +896,7 @@ def _try_lower_iter_pipeline(
             ret_line = "_res"
 
     body_block = "\n        ".join(step_lines)
+    pre_init_block = ("\n    ".join(pre_init_lines) + "\n    ") if pre_init_lines else ""
     if is_range:
         fmap = {f["name"]: f["expr"] for f in cur.get("fields", [])}
         if "start" not in fmap or "end" not in fmap:
@@ -798,7 +906,7 @@ def _try_lower_iter_pipeline(
         return (
             "{\n"
             f"    {init_line}\n"
-            f"    for _src_el in {start_s}..{end_s} {{\n"
+            f"    {pre_init_block}for _src_el in {start_s}..{end_s} {{\n"
             f"        {body_block}\n"
             "    }\n"
             f"    {ret_line}\n"
@@ -806,14 +914,14 @@ def _try_lower_iter_pipeline(
         )
 
     src_s = (
-        f"_str_chars({_lower_expr(cur['recv'], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)})"
-        if is_chars
+        f"{str_iter_fn}({_lower_expr(cur['recv'], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)})"
+        if is_str_iter
         else _lower_expr(cur, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
     )
     return (
         "{\n"
         f"    {init_line}\n"
-        f"    let _col = {src_s}\n"
+        f"    {pre_init_block}let _col = {src_s}\n"
         "    let _len = _col.len()\n"
         "    let _idx = 0u64\n"
         "    while _idx < _len {\n"
@@ -1663,6 +1771,30 @@ def _lower_expr(
         opt_res = _try_lower_opt_res_combinator(node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         if opt_res is not None:
             return opt_res
+        if node.get("method") == "map" and len(node.get("args", [])) == 1:
+            rfa = _parse_any_fixed_array(node.get("recv", {}).get("ty", ""))
+            ofa = _parse_any_fixed_array(node.get("ty", ""))
+            if rfa is not None and ofa is not None and rfa[1] == ofa[1] and rfa[1] <= 64:
+                n = rfa[1]
+                if n == 0:
+                    return "[]"
+                elem_exprs = [
+                    _lower_callable_inline(
+                        node["args"][0],
+                        [f"_arr[{i}u64]"],
+                        known_types,
+                        known_enums,
+                        fn_map,
+                        allow_enums,
+                        type_params,
+                        moved_fn_params,
+                    )
+                    for i in range(n)
+                ]
+                if all(e is not None for e in elem_exprs):
+                    recv_arr = _lower_expr(node["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params, struct_defs, mut_fn_params)
+                    joined = ", ".join(e for e in elem_exprs if e is not None)
+                    return f"{{\n    let _arr = {recv_arr}\n    [{joined}]\n}}"
         meth = node["method"]
         recv_node = node["recv"]
         if recv_node.get("kind") == "addr_of" and recv_node.get("mut"):
@@ -1730,11 +1862,22 @@ def _lower_expr(
                 )
             if meth == "trim" and not args:
                 return f"_str_trim({recv})"
+            if meth == "trim_end" and not args:
+                return f"_str_trim_end({recv})"
             if meth == "trim_ascii" and not args:
                 return f"{recv}.trim().clone()"
-            if meth in ("as_str", "to_string") and not args:
+            if meth == "split_off" and len(args) == 1:
+                return (
+                    "{\n"
+                    f"    let _at: u64 = {args[0]}\n"
+                    f"    let _tail: str = {recv}[_at..{recv}.len()].clone()\n"
+                    f"    {recv} = {recv}[0u64.._at].clone()\n"
+                    "    _tail\n"
+                    "}"
+                )
+            if meth == "as_str" and not args:
                 return recv
-            if meth == "to_owned" and not args:
+            if meth in ("to_owned", "to_string") and not args:
                 return f"{recv}.clone()"
             if meth == "push_str" and len(args) == 1 and arg0_is_str:
                 return f"{recv}.push({args[0]})"
@@ -1791,6 +1934,37 @@ def _lower_expr(
                 return f"(({recv} >= 48u32 && {recv} <= 57u32) || ({recv} >= 65u32 && {recv} <= 90u32) || ({recv} >= 97u32 && {recv} <= 122u32))"
             if meth == "is_ascii_whitespace":
                 return f"({recv} == 32u32 || {recv} == 9u32 || {recv} == 10u32 || {recv} == 12u32 || {recv} == 13u32)"
+        if recv_ty == "u8" and not args:
+            if meth == "is_ascii":
+                return f"({recv} <= 127u8)"
+            if meth == "is_ascii_digit":
+                return f"({recv} >= 48u8 && {recv} <= 57u8)"
+            if meth == "is_ascii_alphabetic":
+                return f"(({recv} >= 65u8 && {recv} <= 90u8) || ({recv} >= 97u8 && {recv} <= 122u8))"
+            if meth == "is_ascii_alphanumeric":
+                return f"(({recv} >= 48u8 && {recv} <= 57u8) || ({recv} >= 65u8 && {recv} <= 90u8) || ({recv} >= 97u8 && {recv} <= 122u8))"
+            if meth == "is_ascii_hexdigit":
+                return f"(({recv} >= 48u8 && {recv} <= 57u8) || ({recv} >= 65u8 && {recv} <= 70u8) || ({recv} >= 97u8 && {recv} <= 102u8))"
+            if meth == "is_ascii_uppercase":
+                return f"({recv} >= 65u8 && {recv} <= 90u8)"
+            if meth == "is_ascii_lowercase":
+                return f"({recv} >= 97u8 && {recv} <= 122u8)"
+            if meth == "is_ascii_whitespace":
+                return f"({recv} == 32u8 || {recv} == 9u8 || {recv} == 10u8 || {recv} == 12u8 || {recv} == 13u8)"
+            if meth == "to_ascii_lowercase":
+                return (
+                    "{\n"
+                    f"    let _b: u8 = {recv}\n"
+                    "    if _b >= 65u8 && _b <= 90u8 { _b + 32u8 } else { _b }\n"
+                    "}"
+                )
+            if meth == "to_ascii_uppercase":
+                return (
+                    "{\n"
+                    f"    let _b: u8 = {recv}\n"
+                    "    if _b >= 97u8 && _b <= 122u8 { _b - 32u8 } else { _b }\n"
+                    "}"
+                )
         if meth == "to_string" and not args and (recv_ty in _INT_TYPES or recv_ty == "bool"):
             return f"std.text.show({recv})"
         if meth == "contains_key" and len(args) == 1 and is_map:
@@ -1807,6 +1981,31 @@ def _lower_expr(
             return f"{recv}.contains({args[0]})"
         if meth == "clear" and not args and (is_vec or is_map or is_set):
             return f"{recv}.clear()"
+        if meth == "split_off" and len(args) == 1 and is_vec:
+            vec_inner = parse_vec_type(recv_ty) or ""
+            vec_bty = _check_ty(vec_inner, known_types, type_params=type_params) if vec_inner else ""
+            new_vec = f"Vec.new<{vec_bty}>()" if vec_bty else "Vec.new()"
+            return (
+                "{\n"
+                f"    let _at: u64 = {args[0]}\n"
+                f"    let _sn = {recv}.len()\n"
+                "    if _at > _sn { assert(false) }\n"
+                f"    let _tail = {new_vec}\n"
+                "    let _si: u64 = _at\n"
+                "    while _si < _sn {\n"
+                f"        _tail.push(move {recv}[_si].clone())\n"
+                "        _si = _si + 1u64\n"
+                "    }\n"
+                f"    let _keep = {new_vec}\n"
+                "    let _ki: u64 = 0u64\n"
+                "    while _ki < _at {\n"
+                f"        _keep.push(move {recv}[_ki].clone())\n"
+                "        _ki = _ki + 1u64\n"
+                "    }\n"
+                f"    {recv} = _keep\n"
+                "    _tail\n"
+                "}"
+            )
         if meth == "first" and not args and (is_vec or is_slice):
             if is_vec:
                 return f"{recv}.get_cloned(0u64)"
@@ -2656,6 +2855,33 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             "    s[start..n].clone()\n"
             "}\n\n"
         ) + blood_code
+    if "_str_trim_end(" in blood_code:
+        helper = (
+            "priv fn _str_trim_end(s: str) -> str {\n"
+            "    let b: Vec<u8> = std.bytes.of_str(s)\n"
+            "    let end: u64 = b.len()\n"
+            "    while end > 0u64 {\n"
+            "        let p: u64 = end - 1u64\n"
+            "        while p > 0u64 && (b[p] & 192u8) == 128u8 {\n"
+            "            p = p - 1u64\n"
+            "        }\n"
+            "        let b0: u32 = b[p].to_u32()\n"
+            "        let cp: u32 = b0\n"
+            "        if b0 < 128u32 {\n"
+            "            cp = b0\n"
+            "        } else if b0 < 224u32 && (p + 1u64) < end {\n"
+            "            cp = ((b0 & 31u32) << 6u32) | (b[p + 1u64].to_u32() & 63u32)\n"
+            "        } else if b0 < 240u32 && (p + 2u64) < end {\n"
+            "            cp = ((b0 & 15u32) << 12u32) | ((b[p + 1u64].to_u32() & 63u32) << 6u32) | (b[p + 2u64].to_u32() & 63u32)\n"
+            "        } else if (p + 3u64) < end {\n"
+            "            cp = ((b0 & 7u32) << 18u32) | ((b[p + 1u64].to_u32() & 63u32) << 12u32) | ((b[p + 2u64].to_u32() & 63u32) << 6u32) | (b[p + 3u64].to_u32() & 63u32)\n"
+            "        }\n"
+            "        if _char_is_whitespace(cp) { end = p } else { break }\n"
+            "    }\n"
+            "    s[0u64..end].clone()\n"
+            "}\n\n"
+        )
+        blood_code = helper + blood_code
     if "_str_trim(" in blood_code:
         helper = (
             "priv fn _str_trim(s: str) -> str {\n"

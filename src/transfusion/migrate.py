@@ -276,7 +276,7 @@ def migrate_crate(
             bridged_verified.append({"name": fn_name, "file": rel_file, "reason": "unsupported_param_syntax"})
             continue
 
-        sig_match = blood_sig_matches(it["blood_code"], short_name, len(parsed_params))
+        sig_match = blood_sig_matches(it["blood_code"], fn_name, len(parsed_params))
         if sig_match is None:
             bridged_verified.append({"name": fn_name, "file": rel_file, "reason": "blood_sig_mismatch"})
             continue

@@ -109,6 +109,36 @@ def _escape_rust_str(s: str) -> str:
     return "".join(out)
 
 
+def _escape_rust_char(value: Any) -> str:
+    """Format a Python int code point or 1-char string as a valid Rust char literal."""
+    if isinstance(value, str):
+        if len(value) != 1:
+            raise Problem(f"invalid char literal value: {value!r}")
+        code = ord(value)
+    elif isinstance(value, bool):
+        raise Problem(f"invalid char literal value: {value!r}")
+    else:
+        code = int(value)
+    if code < 0 or code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
+        raise Problem(f"char code point out of Unicode scalar range: {code}")
+    ch = chr(code)
+    if ch == "\\":
+        return "'\\\\'"
+    if ch == "'":
+        return "'\\''"
+    if ch == "\n":
+        return "'\\n'"
+    if ch == "\r":
+        return "'\\r'"
+    if ch == "\t":
+        return "'\\t'"
+    if ch == "\0":
+        return "'\\0'"
+    if code < 0x20 or code == 0x7F or code > 0x7E:
+        return f"'\\u{{{code:x}}}'"
+    return f"'{ch}'"
+
+
 def _rle_bytes(value: list[int]) -> list[tuple[int, int]]:
     """Run-length encode a byte list as (byte_val, count) runs."""
     if not value:
@@ -192,6 +222,18 @@ def _blood_literal(value: Any, kind: str) -> str:
         return f"({elems})"
     if kind == "bool":
         return "true" if value else "false"
+    if kind == "char":
+        if isinstance(value, str):
+            if len(value) != 1:
+                raise Problem(f"invalid char literal value: {value!r}")
+            code = ord(value)
+        elif isinstance(value, bool):
+            raise Problem(f"invalid char literal value: {value!r}")
+        else:
+            code = int(value)
+        if code < 0 or code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
+            raise Problem(f"char code point out of Unicode scalar range: {code}")
+        return f"{code}u32"
     if kind in ("i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64"):
         return f"{int(value)}{kind}"
     if kind == "usize":
@@ -353,6 +395,8 @@ def _rust_literal(value: Any, kind: str) -> str:
         return f"{value['__struct__']} {{ {fields} }}"
     if kind == "bool":
         return "true" if value else "false"
+    if kind == "char":
+        return _escape_rust_char(value)
     if kind in ("i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "usize", "isize"):
         return f"{int(value)}_{kind}"
     if kind == "f64":

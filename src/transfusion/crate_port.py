@@ -685,6 +685,115 @@ def _find_pkg_dir(crate_copy: Path, crate_name: str) -> Path:
     return crate_copy
 
 
+def _split_top_level_commas(text: str) -> list[str]:
+    parts: list[str] = []
+    cur: list[str] = []
+    depth = 0
+    for ch in text:
+        if ch in "(<[":
+            depth += 1
+        elif ch in ")>]":
+            depth = max(0, depth - 1)
+        elif ch == "," and depth == 0:
+            item = "".join(cur).strip()
+            if item:
+                parts.append(item)
+            cur = []
+            continue
+        cur.append(ch)
+    tail = "".join(cur).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _extract_rust_fn_sig_hints(
+    mod_src: str,
+    fn_name: str,
+    ty_name: str | None = None,
+) -> tuple[list[str], str] | None:
+    """Best-effort extraction of (param_types, ret_type) from a Rust module source file.
+
+    Used only when emitting temporary #[cfg(test)] oracle wrappers so normalized IR
+    types (e.g. u64 vs usize, missing &, or Option<str> vs Option<&'static str>)
+    match the real Rust function signature.
+    """
+    src = re.sub(r"//[^\n]*", "", mod_src)
+    search_text = src
+    if ty_name:
+        impl_pat = re.compile(rf"\bimpl\s+(?:<[^>]*>\s+)?{re.escape(ty_name)}\b[^{{]*\{{")
+        blocks: list[str] = []
+        for m in impl_pat.finditer(src):
+            start = m.end()
+            depth = 1
+            i = start
+            while i < len(src) and depth > 0:
+                if src[i] == "{":
+                    depth += 1
+                elif src[i] == "}":
+                    depth -= 1
+                i += 1
+            blocks.append(src[start:max(start, i - 1)])
+        if not blocks:
+            return None
+        search_text = "\n".join(blocks)
+    fn_pat = re.compile(rf"\bfn\s+{re.escape(fn_name)}\s*(?:<[^>]*>\s*)?\(")
+    m = fn_pat.search(search_text)
+    if not m:
+        return None
+    i = m.end()
+    depth = 1
+    while i < len(search_text) and depth > 0:
+        ch = search_text[i]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        i += 1
+    if depth != 0:
+        return None
+    params_raw = search_text[m.end():i - 1]
+    rest = search_text[i:]
+    ret_ty = "()"
+    rm = re.match(r"\s*->\s*([^{;]+?)(?=\s*(?:\bwhere\b|\{))", rest)
+    if rm:
+        ret_ty = " ".join(rm.group(1).split())
+    ptys: list[str] = []
+    for p in _split_top_level_commas(params_raw):
+        ps = " ".join(p.split())
+        if ps in ("self", "&self", "&mut self") or re.match(r"^(?:mut\s+)?self$", ps):
+            ptys.append(ps)
+            continue
+        if ":" in ps:
+            ptys.append(ps.split(":", 1)[1].strip())
+    return ptys, ret_ty
+
+
+def _ret_conv_expr(call_expr: str, rust_ret: str, wrap_ret: str) -> str:
+    """Emit a safe conversion expression when wrap_ret widens usize/isize to u64/i64."""
+    r = " ".join(rust_ret.split())
+    w = " ".join(wrap_ret.split())
+    if r == "usize" and w == "u64":
+        return f"({call_expr}) as u64"
+    if r == "isize" and w == "i64":
+        return f"({call_expr}) as i64"
+    ro = parse_option_type(r)
+    wo = parse_option_type(w)
+    if ro is not None and wo is not None and ro != wo:
+        if ro == "usize" and wo == "u64":
+            return f"({call_expr}).map(|_v| _v as u64)"
+        if ro == "isize" and wo == "i64":
+            return f"({call_expr}).map(|_v| _v as i64)"
+    rr = parse_result_type(r)
+    wr = parse_result_type(w)
+    if rr is not None and wr is not None and rr[0] != wr[0]:
+        if rr[0] == "usize" and wr[0] == "u64":
+            return f"({call_expr}).map(|_v| _v as u64)"
+        if rr[0] == "isize" and wr[0] == "i64":
+            return f"({call_expr}).map(|_v| _v as i64)"
+    return call_expr
+
+
 def _record_crate_oracle_cases(
     crate_copy: Path,
     manifest_copy: Path,
@@ -698,11 +807,13 @@ def _record_crate_oracle_cases(
     ir_enums: dict[str, Any],
     *,
     ir_methods: list[dict[str, Any]] | None = None,
+    ir_functions: list[dict[str, Any]] | None = None,
     image: str = DEFAULT_SANDBOX_IMAGE,
     mut_ref_params: list[bool] | None = None,
     force_in_crate: bool = False,
     target_kind: str = "lib",
     target_bin: str = "",
+    is_private: bool = False,
 ) -> list[PortCase]:
     """Compile and run a temporary bin oracle inside the disposable crate copy under --network=none."""
     opt_inner = parse_option_type(result_type)
@@ -794,11 +905,226 @@ def _record_crate_oracle_cases(
             _scan(t)
         return found
 
+    def _qualify_ty_for_crate(ty: str, *, for_return: bool = False) -> str:
+        t = ty.strip()
+        if t.startswith("&mut "):
+            return f"&mut {_qualify_ty_for_crate(t[5:], for_return=True)}"
+        if t.startswith("&") and not t.startswith("&["):
+            lt_m = re.match(r"^&('[A-Za-z0-9_]+)\s+(.+)$", t)
+            if lt_m:
+                lt, inner = lt_m.group(1), lt_m.group(2).strip()
+                if inner == "str":
+                    return f"&{lt} str"
+                slice_lt = parse_slice_type(inner) if inner.startswith("[") else None
+                if slice_lt is not None and _is_fixed_array(inner) is None:
+                    return f"&{lt} [{_qualify_ty_for_crate(slice_lt, for_return=True)}]"
+                return f"&{lt} {_qualify_ty_for_crate(inner, for_return=True)}"
+            inner = t[1:].strip()
+            if inner == "str":
+                return "&str"
+            return f"&{_qualify_ty_for_crate(inner, for_return=True)}"
+        if t == "str":
+            return "String" if for_return else "&str"
+        if t == "()":
+            return "()"
+        if t in scalar_field_types:
+            return t
+        vec_in = parse_vec_type(t)
+        if vec_in is not None:
+            return f"Vec<{_qualify_ty_for_crate(vec_in, for_return=True)}>"
+        slice_in = parse_slice_type(t)
+        if slice_in is not None:
+            return f"&[{_qualify_ty_for_crate(slice_in, for_return=True)}]"
+        arr = _is_fixed_array(t)
+        if arr is not None:
+            elem_ty, arr_len = arr
+            return f"[{_qualify_ty_for_crate(elem_ty, for_return=True)}; {arr_len}]"
+        opt_in = parse_option_type(t)
+        if opt_in is not None:
+            return f"Option<{_qualify_ty_for_crate(opt_in, for_return=True)}>"
+        res_p = parse_result_type(t)
+        if res_p is not None:
+            ok_ty, err_ty = res_p
+            return f"Result<{_qualify_ty_for_crate(ok_ty, for_return=True)}, {_qualify_ty_for_crate(err_ty, for_return=True)}>"
+        map_p = parse_map_type(t)
+        if map_p is not None:
+            k_ty, v_ty = map_p
+            prefix = "std::collections::BTreeMap" if "BTreeMap" in t else "std::collections::HashMap"
+            return f"{prefix}<{_qualify_ty_for_crate(k_ty, for_return=True)}, {_qualify_ty_for_crate(v_ty, for_return=True)}>"
+        set_in = parse_set_type(t)
+        if set_in is not None:
+            prefix = "std::collections::BTreeSet" if "BTreeSet" in t else "std::collections::HashSet"
+            return f"{prefix}<{_qualify_ty_for_crate(set_in, for_return=True)}>"
+        tup_elems = parse_tuple_type(t)
+        if tup_elems is not None:
+            if len(tup_elems) == 1:
+                return f"({_qualify_ty_for_crate(tup_elems[0], for_return=True)},)"
+            return f"({', '.join(_qualify_ty_for_crate(et, for_return=True) for et in tup_elems)})"
+        sn = _resolve_struct_name(t)
+        if sn is not None:
+            spath = ir_structs[sn].get("path") or sn
+            return spath if spath.startswith("crate::") else f"crate::{spath}"
+        en = _resolve_enum_name(t)
+        if en is not None:
+            epath = ir_enums[en].get("path") or en
+            return epath if epath.startswith("crate::") else f"crate::{epath}"
+        if "::" in t and not t.startswith(("std::", "core::", "alloc::", "crate::")):
+            return f"crate::{t}"
+        return t
+
+    # Emit a temporary #[cfg(test)] pub(crate) wrapper inside the defining submodule
+    # for private free functions or private inherent methods so _tf_oracle_mod avoids E0603.
+    submod_fn_helper: tuple[str, str, list[str], str] | None = None
+    # (target_mod_path_for_lookup, call_kind, helper_lines, call_expr_target)
+    _pkg_dir_for_sig = _find_pkg_dir(manifest_copy, crate_name)
+    _entry_rs_for_sig = (
+        (_pkg_dir_for_sig / "src" / "main.rs")
+        if target_kind == "bin"
+        else _find_lib_rs_path(_pkg_dir_for_sig)
+    )
+
+    def _build_wrapper_body(
+        callee_expr: str,
+        w_ptys: list[str],
+        w_ret: str,
+        start_idx: int,
+        p_infos: list[dict[str, Any]] | None,
+        sig_hints: tuple[list[str], str] | None,
+    ) -> tuple[str, str]:
+        rust_ptys = sig_hints[0] if sig_hints else []
+        rust_ret = sig_hints[1] if sig_hints else ""
+        pre_stmts: list[str] = []
+        post_stmts: list[str] = []
+        call_args: list[str] = []
+        for i in range(start_idx, len(w_ptys)):
+            wt = w_ptys[i]
+            rt = rust_ptys[i] if i < len(rust_ptys) else ""
+            is_mut = bool(mut_ref_params and i < len(mut_ref_params) and mut_ref_params[i])
+            is_ref_ir = bool(p_infos and i < len(p_infos) and p_infos[i].get("is_ref"))
+            if is_mut:
+                if wt == "&mut u64" and rt == "&mut usize":
+                    pre_stmts.append(f"let mut _m{i}: usize = (*_p{i}) as usize;")
+                    call_args.append(f"&mut _m{i}")
+                    post_stmts.append(f"*_p{i} = _m{i} as u64;")
+                elif wt == "&mut i64" and rt == "&mut isize":
+                    pre_stmts.append(f"let mut _m{i}: isize = (*_p{i}) as isize;")
+                    call_args.append(f"&mut _m{i}")
+                    post_stmts.append(f"*_p{i} = _m{i} as i64;")
+                else:
+                    call_args.append(f"_p{i}")
+            elif not wt.startswith("&") and (is_ref_ir or (rt.startswith("&") and not rt.startswith("&mut "))):
+                if wt == "u64" and rt == "&usize":
+                    pre_stmts.append(f"let _r{i}: usize = _p{i} as usize;")
+                    call_args.append(f"&_r{i}")
+                elif wt == "i64" and rt == "&isize":
+                    pre_stmts.append(f"let _r{i}: isize = _p{i} as isize;")
+                    call_args.append(f"&_r{i}")
+                else:
+                    call_args.append(f"&_p{i}")
+            elif wt == "u64" and rt == "usize":
+                call_args.append(f"_p{i} as usize")
+            elif wt == "i64" and rt == "isize":
+                call_args.append(f"_p{i} as isize")
+            else:
+                call_args.append(f"_p{i}")
+        raw_call = f"{callee_expr}({', '.join(call_args)})"
+        ret_expr = _ret_conv_expr(raw_call, rust_ret, w_ret) if rust_ret else raw_call
+        if pre_stmts or post_stmts:
+            parts = [*pre_stmts, f"let _tf_res = {ret_expr};", *post_stmts, "_tf_res"]
+            return " ".join(parts), w_ret
+        return ret_expr, w_ret
+
+    def _read_sig_hints(lookup_path: str, short_name: str, ty_name: str | None = None) -> tuple[list[str], str] | None:
+        if _entry_rs_for_sig is None or not _entry_rs_for_sig.is_file():
+            return None
+        mod_file = _find_mod_rs_path(_pkg_dir_for_sig, _entry_rs_for_sig, lookup_path)
+        if mod_file is None or not mod_file.is_file():
+            return None
+        return _extract_rust_fn_sig_hints(mod_file.read_text(encoding="utf-8"), short_name, ty_name=ty_name)
+
+    if "." in fn_path:
+        _ty_name, _meth = fn_path.split(".", 1)
+        _m_info = next((m for m in (ir_methods or []) if m.get("type") == _ty_name and m.get("name") == _meth), None)
+        _m_trait = _m_info.get("trait") if _m_info else None
+        _is_priv_meth = is_private or (_m_info is not None and not _m_info.get("public"))
+        _ty_info = ir_structs.get(_ty_name) or ir_enums.get(_ty_name) or {}
+        _ty_path = _ty_info.get("path") or _ty_name
+        if not _m_trait and _is_priv_meth and "::" in _ty_path:
+            _mod_path = _ty_path.rsplit("::", 1)[0]
+            _safe_ty = re.sub(r"[^A-Za-z0-9_]", "_", _ty_name)
+            _safe_meth = re.sub(r"[^A-Za-z0-9_]", "_", _meth)
+            _sig_hints = _read_sig_hints(_ty_path, _meth, ty_name=_ty_name)
+            _w_ptys = [_qualify_ty_for_crate(pt, for_return=False) for pt in param_types]
+            if mut_ref_params:
+                _w_ptys = [
+                    (f"&mut {pt}" if (i < len(mut_ref_params) and mut_ref_params[i] and not pt.startswith("&mut ")) else pt)
+                    for i, pt in enumerate(_w_ptys)
+                ]
+            _raw_ret = (_m_info.get("result") if _m_info else None) or result_type
+            _w_ret = _qualify_ty_for_crate(_raw_ret, for_return=True)
+            _has_self = bool(_m_info and _m_info.get("params") and _m_info["params"][0].get("name") == "self")
+            _p_infos = _m_info.get("params") if _m_info else None
+            if _has_self:
+                _self_is_mut = bool(mut_ref_params and mut_ref_params[0])
+                _self_is_ref = bool(_m_info["params"][0].get("is_ref"))
+                _self_p = "&mut self" if _self_is_mut else ("&self" if _self_is_ref else "self")
+                _rest_p = ", ".join(f"_p{i}: {pt}" for i, pt in enumerate(_w_ptys[1:], start=1))
+                _sig_p = f"{_self_p}, {_rest_p}" if _rest_p else _self_p
+                _hname = f"_tf_call_{_safe_meth}"
+                _body_expr, _w_ret = _build_wrapper_body(f"self.{_meth}", _w_ptys, _w_ret, 1, _p_infos, _sig_hints)
+                submod_fn_helper = (
+                    _ty_path,
+                    "method",
+                    [f"#[cfg(test)]\nimpl {_ty_name} {{\n    pub(crate) fn {_hname}({_sig_p}) -> {_w_ret} {{ {_body_expr} }}\n}}"],
+                    _hname,
+                )
+            else:
+                _hname = f"_tf_call_{_safe_ty}_{_safe_meth}"
+                _all_p = ", ".join(f"_p{i}: {pt}" for i, pt in enumerate(_w_ptys))
+                _body_expr, _w_ret = _build_wrapper_body(f"{_ty_name}::{_meth}", _w_ptys, _w_ret, 0, _p_infos, _sig_hints)
+                submod_fn_helper = (
+                    _ty_path,
+                    "free",
+                    [f"#[cfg(test)]\npub(crate) fn {_hname}({_all_p}) -> {_w_ret} {{ {_body_expr} }}"],
+                    f"crate::{_mod_path}::{_hname}",
+                )
+    elif is_private and "::" in fn_path:
+        _mod_path, _short_fn = fn_path.rsplit("::", 1)
+        _safe_fn = re.sub(r"[^A-Za-z0-9_]", "_", _short_fn)
+        _hname = f"_tf_call_{_safe_fn}"
+        _fn_info = next(
+            (f for f in (ir_functions or []) if (f.get("path") or f.get("name")) == fn_path),
+            None,
+        )
+        _sig_hints = _read_sig_hints(fn_path, _short_fn)
+        _w_ptys = [_qualify_ty_for_crate(pt, for_return=False) for pt in param_types]
+        if mut_ref_params:
+            _w_ptys = [
+                (f"&mut {pt}" if (i < len(mut_ref_params) and mut_ref_params[i] and not pt.startswith("&mut ")) else pt)
+                for i, pt in enumerate(_w_ptys)
+            ]
+        _raw_ret = (_fn_info.get("result") if _fn_info else None) or result_type
+        _w_ret = _qualify_ty_for_crate(_raw_ret, for_return=True)
+        if _sig_hints and _raw_ret == result_type:
+            # If ir_functions was omitted, recover &'static str in Option/Result from source.
+            _sr = _sig_hints[1]
+            if "&" in _sr and ("str" in _sr) and "&" not in _w_ret:
+                _w_ret = _qualify_ty_for_crate(_sr, for_return=True)
+        _all_p = ", ".join(f"_p{i}: {pt}" for i, pt in enumerate(_w_ptys))
+        _p_infos = _fn_info.get("params") if _fn_info else None
+        _body_expr, _w_ret = _build_wrapper_body(_short_fn, _w_ptys, _w_ret, 0, _p_infos, _sig_hints)
+        submod_fn_helper = (
+            fn_path,
+            "free",
+            [f"#[cfg(test)]\npub(crate) fn {_hname}({_all_p}) -> {_w_ret} {{ {_body_expr} }}"],
+            f"crate::{_mod_path}::{_hname}",
+        )
+
     obs_types = [result_type]
     if mut_ref_params:
         obs_types.extend(pt for pt, m in zip(param_types, mut_ref_params) if m)
     priv_obs_structs = _needs_in_crate_structs(obs_types)
-    in_crate = bool(priv_obs_structs) or force_in_crate or (target_kind == "bin")
+    in_crate = bool(priv_obs_structs) or bool(submod_fn_helper) or force_in_crate or (target_kind == "bin")
     root_prefix = "crate" if in_crate else crate_name
     submod_helpers: dict[str, tuple[str, list[str]]] = {}  # sname -> (mod_path, helper_code)
     for sn in sorted(priv_obs_structs):
@@ -1094,12 +1420,18 @@ def _record_crate_oracle_cases(
                     else:
                         call_args.append(pa)
                 call = f"<{root_prefix}::{ty_path} as {m_trait}>::{meth}({', '.join(call_args)})"
+            elif submod_fn_helper is not None and submod_fn_helper[1] == "method":
+                call = f"({arg_names[0]}).{submod_fn_helper[3]}({', '.join(pass_args[1:])})"
+            elif submod_fn_helper is not None and submod_fn_helper[1] == "free":
+                call = f"{submod_fn_helper[3]}({', '.join(pass_args)})"
             elif m_info and m_info.get("params") and m_info["params"][0].get("name") == "self" and param_types and row and isinstance(row[0], dict):
                 call = f"({arg_names[0]}).{meth}({', '.join(pass_args[1:])})"
             else:
                 ty_info = ir_structs.get(ty_name) or ir_enums.get(ty_name) or {}
                 ty_path = ty_info.get("path") or ty_name
                 call = f"{root_prefix}::{ty_path}::{meth}({', '.join(pass_args)})"
+        elif submod_fn_helper is not None and submod_fn_helper[1] == "free":
+            call = f"{submod_fn_helper[3]}({', '.join(pass_args)})"
         else:
             call = f"{root_prefix}::{fn_path}({', '.join(pass_args)})"
         lines.append(f"{ind}    let _r = {call};")
@@ -1144,6 +1476,12 @@ def _record_crate_oracle_cases(
                 if mod_file is None:
                     raise Problem(f"cannot locate defining module file for private-field struct {sn}")
                 by_file.setdefault(mod_file, []).extend(hlines)
+            if submod_fn_helper is not None:
+                _fn_lookup_path, _kind, _fn_hlines, _htarget = submod_fn_helper
+                _fn_mod_file = _find_mod_rs_path(pkg_dir, lib_rs, _fn_lookup_path)
+                if _fn_mod_file is None:
+                    raise Problem(f"cannot locate defining module file for private function {fn_path}")
+                by_file.setdefault(_fn_mod_file, []).extend(_fn_hlines)
             for fpath, hlines in by_file.items():
                 orig_txt = fpath.read_text(encoding="utf-8")
                 backups.append((fpath, orig_txt))
@@ -1775,11 +2113,14 @@ def evaluate_cargo_root(
                         recorded = _record_crate_oracle_cases(
                             crate_copy, manifest_copy, vendor_dir, cname, fn_oracle_path,
                             oracle_params, sub_entry["result"], inputs, ir_structs, ir_enums,
-                            ir_methods=ir.get("methods", []), image=image,
+                            ir_methods=ir.get("methods", []),
+                            ir_functions=ir.get("functions", []),
+                            image=image,
                             mut_ref_params=mut_ref_params,
                             force_in_crate=_is_priv_fn or _is_bin_target,
                             target_kind="bin" if _is_bin_target else "lib",
                             target_bin=cname if _is_bin_target else "",
+                            is_private=_is_priv_fn,
                         )
                         if use_cache and eval_cache_dir is not None and oracle_key:
                             _write_json_cache(
