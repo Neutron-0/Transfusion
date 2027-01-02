@@ -703,6 +703,7 @@ def _record_crate_oracle_cases(
     force_in_crate: bool = False,
     target_kind: str = "lib",
     target_bin: str = "",
+    is_private: bool = False,
 ) -> list[PortCase]:
     """Compile and run a temporary bin oracle inside the disposable crate copy under --network=none."""
     opt_inner = parse_option_type(result_type)
@@ -794,11 +795,136 @@ def _record_crate_oracle_cases(
             _scan(t)
         return found
 
+    def _qualify_ty_for_crate(ty: str, *, for_return: bool = False) -> str:
+        t = ty.strip()
+        if t.startswith("&mut "):
+            return f"&mut {_qualify_ty_for_crate(t[5:], for_return=True)}"
+        if t.startswith("&") and not t.startswith("&["):
+            inner = t[1:].strip()
+            if inner == "str":
+                return "&str"
+            return f"&{_qualify_ty_for_crate(inner, for_return=True)}"
+        if t == "str":
+            return "String" if for_return else "&str"
+        if t == "()":
+            return "()"
+        if t in scalar_field_types:
+            return t
+        vec_in = parse_vec_type(t)
+        if vec_in is not None:
+            return f"Vec<{_qualify_ty_for_crate(vec_in, for_return=True)}>"
+        slice_in = parse_slice_type(t)
+        if slice_in is not None:
+            return f"[{_qualify_ty_for_crate(slice_in, for_return=True)}]"
+        arr = _is_fixed_array(t)
+        if arr is not None:
+            elem_ty, arr_len = arr
+            return f"[{_qualify_ty_for_crate(elem_ty, for_return=True)}; {arr_len}]"
+        opt_in = parse_option_type(t)
+        if opt_in is not None:
+            return f"Option<{_qualify_ty_for_crate(opt_in, for_return=True)}>"
+        res_p = parse_result_type(t)
+        if res_p is not None:
+            ok_ty, err_ty = res_p
+            return f"Result<{_qualify_ty_for_crate(ok_ty, for_return=True)}, {_qualify_ty_for_crate(err_ty, for_return=True)}>"
+        map_p = parse_map_type(t)
+        if map_p is not None:
+            k_ty, v_ty = map_p
+            prefix = "std::collections::BTreeMap" if "BTreeMap" in t else "std::collections::HashMap"
+            return f"{prefix}<{_qualify_ty_for_crate(k_ty, for_return=True)}, {_qualify_ty_for_crate(v_ty, for_return=True)}>"
+        set_in = parse_set_type(t)
+        if set_in is not None:
+            prefix = "std::collections::BTreeSet" if "BTreeSet" in t else "std::collections::HashSet"
+            return f"{prefix}<{_qualify_ty_for_crate(set_in, for_return=True)}>"
+        tup_elems = parse_tuple_type(t)
+        if tup_elems is not None:
+            if len(tup_elems) == 1:
+                return f"({_qualify_ty_for_crate(tup_elems[0], for_return=True)},)"
+            return f"({', '.join(_qualify_ty_for_crate(et, for_return=True) for et in tup_elems)})"
+        sn = _resolve_struct_name(t)
+        if sn is not None:
+            spath = ir_structs[sn].get("path") or sn
+            return spath if spath.startswith("crate::") else f"crate::{spath}"
+        en = _resolve_enum_name(t)
+        if en is not None:
+            epath = ir_enums[en].get("path") or en
+            return epath if epath.startswith("crate::") else f"crate::{epath}"
+        if "::" in t and not t.startswith(("std::", "core::", "alloc::", "crate::")):
+            return f"crate::{t}"
+        return t
+
+    # Emit a temporary #[cfg(test)] pub(crate) wrapper inside the defining submodule
+    # for private free functions or private inherent methods so _tf_oracle_mod avoids E0603.
+    submod_fn_helper: tuple[str, str, list[str], str] | None = None
+    # (target_mod_path_for_lookup, call_kind, helper_lines, call_expr_target)
+    if "." in fn_path:
+        _ty_name, _meth = fn_path.split(".", 1)
+        _m_info = next((m for m in (ir_methods or []) if m.get("type") == _ty_name and m.get("name") == _meth), None)
+        _m_trait = _m_info.get("trait") if _m_info else None
+        _is_priv_meth = is_private or (_m_info is not None and not _m_info.get("public"))
+        _ty_info = ir_structs.get(_ty_name) or ir_enums.get(_ty_name) or {}
+        _ty_path = _ty_info.get("path") or _ty_name
+        if not _m_trait and _is_priv_meth and "::" in _ty_path:
+            _mod_path = _ty_path.rsplit("::", 1)[0]
+            _safe_ty = re.sub(r"[^A-Za-z0-9_]", "_", _ty_name)
+            _safe_meth = re.sub(r"[^A-Za-z0-9_]", "_", _meth)
+            _w_ptys = [_qualify_ty_for_crate(pt, for_return=False) for pt in param_types]
+            if mut_ref_params:
+                _w_ptys = [
+                    (f"&mut {pt}" if (i < len(mut_ref_params) and mut_ref_params[i] and not pt.startswith("&mut ")) else pt)
+                    for i, pt in enumerate(_w_ptys)
+                ]
+            _w_ret = _qualify_ty_for_crate(result_type, for_return=True)
+            _has_self = bool(_m_info and _m_info.get("params") and _m_info["params"][0].get("name") == "self")
+            if _has_self:
+                _self_is_mut = bool(mut_ref_params and mut_ref_params[0])
+                _self_is_ref = bool(_m_info["params"][0].get("is_ref"))
+                _self_p = "&mut self" if _self_is_mut else ("&self" if _self_is_ref else "self")
+                _rest_p = ", ".join(f"_p{i}: {pt}" for i, pt in enumerate(_w_ptys[1:], start=1))
+                _rest_a = ", ".join(f"_p{i}" for i in range(1, len(_w_ptys)))
+                _sig_p = f"{_self_p}, {_rest_p}" if _rest_p else _self_p
+                _hname = f"_tf_call_{_safe_meth}"
+                submod_fn_helper = (
+                    _ty_path,
+                    "method",
+                    [f"#[cfg(test)]\nimpl {_ty_name} {{\n    pub(crate) fn {_hname}({_sig_p}) -> {_w_ret} {{ self.{_meth}({_rest_a}) }}\n}}"],
+                    _hname,
+                )
+            else:
+                _hname = f"_tf_call_{_safe_ty}_{_safe_meth}"
+                _all_p = ", ".join(f"_p{i}: {pt}" for i, pt in enumerate(_w_ptys))
+                _all_a = ", ".join(f"_p{i}" for i in range(len(_w_ptys)))
+                submod_fn_helper = (
+                    _ty_path,
+                    "free",
+                    [f"#[cfg(test)]\npub(crate) fn {_hname}({_all_p}) -> {_w_ret} {{ {_ty_name}::{_meth}({_all_a}) }}"],
+                    f"crate::{_mod_path}::{_hname}",
+                )
+    elif is_private and "::" in fn_path:
+        _mod_path, _short_fn = fn_path.rsplit("::", 1)
+        _safe_fn = re.sub(r"[^A-Za-z0-9_]", "_", _short_fn)
+        _hname = f"_tf_call_{_safe_fn}"
+        _w_ptys = [_qualify_ty_for_crate(pt, for_return=False) for pt in param_types]
+        if mut_ref_params:
+            _w_ptys = [
+                (f"&mut {pt}" if (i < len(mut_ref_params) and mut_ref_params[i] and not pt.startswith("&mut ")) else pt)
+                for i, pt in enumerate(_w_ptys)
+            ]
+        _w_ret = _qualify_ty_for_crate(result_type, for_return=True)
+        _all_p = ", ".join(f"_p{i}: {pt}" for i, pt in enumerate(_w_ptys))
+        _all_a = ", ".join(f"_p{i}" for i in range(len(_w_ptys)))
+        submod_fn_helper = (
+            fn_path,
+            "free",
+            [f"#[cfg(test)]\npub(crate) fn {_hname}({_all_p}) -> {_w_ret} {{ {_short_fn}({_all_a}) }}"],
+            f"crate::{_mod_path}::{_hname}",
+        )
+
     obs_types = [result_type]
     if mut_ref_params:
         obs_types.extend(pt for pt, m in zip(param_types, mut_ref_params) if m)
     priv_obs_structs = _needs_in_crate_structs(obs_types)
-    in_crate = bool(priv_obs_structs) or force_in_crate or (target_kind == "bin")
+    in_crate = bool(priv_obs_structs) or bool(submod_fn_helper) or force_in_crate or (target_kind == "bin")
     root_prefix = "crate" if in_crate else crate_name
     submod_helpers: dict[str, tuple[str, list[str]]] = {}  # sname -> (mod_path, helper_code)
     for sn in sorted(priv_obs_structs):
@@ -1094,12 +1220,18 @@ def _record_crate_oracle_cases(
                     else:
                         call_args.append(pa)
                 call = f"<{root_prefix}::{ty_path} as {m_trait}>::{meth}({', '.join(call_args)})"
+            elif submod_fn_helper is not None and submod_fn_helper[1] == "method":
+                call = f"({arg_names[0]}).{submod_fn_helper[3]}({', '.join(pass_args[1:])})"
+            elif submod_fn_helper is not None and submod_fn_helper[1] == "free":
+                call = f"{submod_fn_helper[3]}({', '.join(pass_args)})"
             elif m_info and m_info.get("params") and m_info["params"][0].get("name") == "self" and param_types and row and isinstance(row[0], dict):
                 call = f"({arg_names[0]}).{meth}({', '.join(pass_args[1:])})"
             else:
                 ty_info = ir_structs.get(ty_name) or ir_enums.get(ty_name) or {}
                 ty_path = ty_info.get("path") or ty_name
                 call = f"{root_prefix}::{ty_path}::{meth}({', '.join(pass_args)})"
+        elif submod_fn_helper is not None and submod_fn_helper[1] == "free":
+            call = f"{submod_fn_helper[3]}({', '.join(pass_args)})"
         else:
             call = f"{root_prefix}::{fn_path}({', '.join(pass_args)})"
         lines.append(f"{ind}    let _r = {call};")
@@ -1144,6 +1276,12 @@ def _record_crate_oracle_cases(
                 if mod_file is None:
                     raise Problem(f"cannot locate defining module file for private-field struct {sn}")
                 by_file.setdefault(mod_file, []).extend(hlines)
+            if submod_fn_helper is not None:
+                _fn_lookup_path, _kind, _fn_hlines, _htarget = submod_fn_helper
+                _fn_mod_file = _find_mod_rs_path(pkg_dir, lib_rs, _fn_lookup_path)
+                if _fn_mod_file is None:
+                    raise Problem(f"cannot locate defining module file for private function {fn_path}")
+                by_file.setdefault(_fn_mod_file, []).extend(_fn_hlines)
             for fpath, hlines in by_file.items():
                 orig_txt = fpath.read_text(encoding="utf-8")
                 backups.append((fpath, orig_txt))
@@ -1780,6 +1918,7 @@ def evaluate_cargo_root(
                             force_in_crate=_is_priv_fn or _is_bin_target,
                             target_kind="bin" if _is_bin_target else "lib",
                             target_bin=cname if _is_bin_target else "",
+                            is_private=_is_priv_fn,
                         )
                         if use_cache and eval_cache_dir is not None and oracle_key:
                             _write_json_cache(
