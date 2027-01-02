@@ -248,12 +248,26 @@ def _collect_moved_locals(node: dict[str, Any] | None, *, in_move_pos: bool) -> 
         return moved
     if kind == "call":
         callee = node.get("callee", {})
+        cpath = callee.get("path", "") if callee.get("kind") == "path" else ""
+        is_readonly_helper = cpath in {
+            "_tf_str_to_ascii_lowercase",
+            "_tf_str_to_ascii_uppercase",
+            "_tf_str_chars",
+            "_tf_str_bytes",
+            "_tf_cmp_str",
+            "_tf_path_exists",
+            "_tf_path_extension",
+            "_tf_path_is_file",
+            "_tf_path_is_dir",
+            "_tf_str_split_once",
+            "_tf_split_char",
+        }
         is_ctor = callee.get("kind") == "ctor" or (
-            callee.get("kind") == "path" and _builtin_opt_res_ctor(callee.get("path", "")) is not None
+            callee.get("kind") == "path" and _builtin_opt_res_ctor(cpath) is not None
         )
         moved |= _collect_moved_locals(callee, in_move_pos=False)
         for a in node.get("args", []):
-            moved |= _collect_moved_locals(a, in_move_pos=True if is_ctor or in_move_pos else True)
+            moved |= _collect_moved_locals(a, in_move_pos=False if is_readonly_helper else (True if is_ctor or in_move_pos else True))
         return moved
     if kind == "match":
         scrut = node.get("scrut")
@@ -780,6 +794,11 @@ def _try_lower_iter_pipeline(
                 return None
             stages.append((m, a[0]))
             cur = cur.get("recv")
+        elif m == "take":
+            if len(a) != 1:
+                return None
+            stages.append((m, a[0]))
+            cur = cur.get("recv")
         elif m in ("cloned", "copied") and not a:
             cur = cur.get("recv")
         elif m in ("iter", "into_iter") and not a:
@@ -809,8 +828,9 @@ def _try_lower_iter_pipeline(
         return None
 
     # Build loop body for element `_cur_el`
+    pre_init_lines: list[str] = []
     step_lines = ["let _cur_el = _src_el"]
-    for sm, sclos in stages:
+    for si, (sm, sclos) in enumerate(stages):
         assert sclos is not None
         if sm == "map":
             mapped = _lower_callable_inline(sclos, ["_cur_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
@@ -822,6 +842,12 @@ def _try_lower_iter_pipeline(
             if pred is None:
                 return None
             step_lines.append(f"if !({pred}) {{ continue }}")
+        elif sm == "take":
+            limit_s = _lower_expr(sclos, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            pre_init_lines.append(f"let _take_lim_{si}: u64 = {limit_s}")
+            pre_init_lines.append(f"let _take_cnt_{si}: u64 = 0u64")
+            step_lines.append(f"if _take_cnt_{si} >= _take_lim_{si} {{ break }}")
+            step_lines.append(f"_take_cnt_{si} = _take_cnt_{si} + 1u64")
 
     res_ty = _check_ty(node["ty"], known_types, type_params=type_params)
     if term_meth == "any":
@@ -870,6 +896,7 @@ def _try_lower_iter_pipeline(
             ret_line = "_res"
 
     body_block = "\n        ".join(step_lines)
+    pre_init_block = ("\n    ".join(pre_init_lines) + "\n    ") if pre_init_lines else ""
     if is_range:
         fmap = {f["name"]: f["expr"] for f in cur.get("fields", [])}
         if "start" not in fmap or "end" not in fmap:
@@ -879,7 +906,7 @@ def _try_lower_iter_pipeline(
         return (
             "{\n"
             f"    {init_line}\n"
-            f"    for _src_el in {start_s}..{end_s} {{\n"
+            f"    {pre_init_block}for _src_el in {start_s}..{end_s} {{\n"
             f"        {body_block}\n"
             "    }\n"
             f"    {ret_line}\n"
@@ -894,7 +921,7 @@ def _try_lower_iter_pipeline(
     return (
         "{\n"
         f"    {init_line}\n"
-        f"    let _col = {src_s}\n"
+        f"    {pre_init_block}let _col = {src_s}\n"
         "    let _len = _col.len()\n"
         "    let _idx = 0u64\n"
         "    while _idx < _len {\n"
@@ -1848,9 +1875,9 @@ def _lower_expr(
                     "    _tail\n"
                     "}"
                 )
-            if meth in ("as_str", "to_string") and not args:
+            if meth == "as_str" and not args:
                 return recv
-            if meth == "to_owned" and not args:
+            if meth in ("to_owned", "to_string") and not args:
                 return f"{recv}.clone()"
             if meth == "push_str" and len(args) == 1 and arg0_is_str:
                 return f"{recv}.push({args[0]})"
@@ -1908,8 +1935,36 @@ def _lower_expr(
             if meth == "is_ascii_whitespace":
                 return f"({recv} == 32u32 || {recv} == 9u32 || {recv} == 10u32 || {recv} == 12u32 || {recv} == 13u32)"
         if recv_ty == "u8" and not args:
+            if meth == "is_ascii":
+                return f"({recv} <= 127u8)"
+            if meth == "is_ascii_digit":
+                return f"({recv} >= 48u8 && {recv} <= 57u8)"
+            if meth == "is_ascii_alphabetic":
+                return f"(({recv} >= 65u8 && {recv} <= 90u8) || ({recv} >= 97u8 && {recv} <= 122u8))"
+            if meth == "is_ascii_alphanumeric":
+                return f"(({recv} >= 48u8 && {recv} <= 57u8) || ({recv} >= 65u8 && {recv} <= 90u8) || ({recv} >= 97u8 && {recv} <= 122u8))"
+            if meth == "is_ascii_hexdigit":
+                return f"(({recv} >= 48u8 && {recv} <= 57u8) || ({recv} >= 65u8 && {recv} <= 70u8) || ({recv} >= 97u8 && {recv} <= 102u8))"
+            if meth == "is_ascii_uppercase":
+                return f"({recv} >= 65u8 && {recv} <= 90u8)"
+            if meth == "is_ascii_lowercase":
+                return f"({recv} >= 97u8 && {recv} <= 122u8)"
             if meth == "is_ascii_whitespace":
                 return f"({recv} == 32u8 || {recv} == 9u8 || {recv} == 10u8 || {recv} == 12u8 || {recv} == 13u8)"
+            if meth == "to_ascii_lowercase":
+                return (
+                    "{\n"
+                    f"    let _b: u8 = {recv}\n"
+                    "    if _b >= 65u8 && _b <= 90u8 { _b + 32u8 } else { _b }\n"
+                    "}"
+                )
+            if meth == "to_ascii_uppercase":
+                return (
+                    "{\n"
+                    f"    let _b: u8 = {recv}\n"
+                    "    if _b >= 97u8 && _b <= 122u8 { _b - 32u8 } else { _b }\n"
+                    "}"
+                )
         if meth == "to_string" and not args and (recv_ty in _INT_TYPES or recv_ty == "bool"):
             return f"std.text.show({recv})"
         if meth == "contains_key" and len(args) == 1 and is_map:

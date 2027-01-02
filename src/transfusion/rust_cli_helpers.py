@@ -302,4 +302,27 @@ STD_VALUE_HELPERS: dict[str, str] = {
     if a == min_i { return .None; }
     .Some { value: -a }
 }""",
+    "_tf_checked_add_u64": """fn _tf_checked_add_u64(a: u64, b: u64) -> Option<u64> {
+    let max_u: u64 = 18446744073709551615u64;
+    if a > max_u - b { return .None; }
+    .Some { value: a + b }
+}""",
+    "_tf_checked_sub_u64": """fn _tf_checked_sub_u64(a: u64, b: u64) -> Option<u64> {
+    if a < b { return .None; }
+    .Some { value: a - b }
+}""",
+    "_tf_checked_mul_u64": """fn _tf_checked_mul_u64(a: u64, b: u64) -> Option<u64> {
+    let max_u: u64 = 18446744073709551615u64;
+    if a == 0u64 || b == 0u64 { return .Some { value: 0u64 }; }
+    if a > max_u / b { return .None; }
+    .Some { value: a * b }
+}""",
+    "_tf_checked_div_u64": """fn _tf_checked_div_u64(a: u64, b: u64) -> Option<u64> {
+    if b == 0u64 { return .None; }
+    .Some { value: a / b }
+}""",
+    "_tf_checked_rem_u64": """fn _tf_checked_rem_u64(a: u64, b: u64) -> Option<u64> {
+    if b == 0u64 { return .None; }
+    .Some { value: a % b }
+}""",
 }

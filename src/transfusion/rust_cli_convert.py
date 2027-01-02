@@ -45,6 +45,14 @@ _CHECKED_INT_OPS = {
     "checked_neg": "_tf_checked_neg_i64",
 }
 
+_CHECKED_UINT_OPS = {
+    "checked_add": "_tf_checked_add_u64",
+    "checked_sub": "_tf_checked_sub_u64",
+    "checked_mul": "_tf_checked_mul_u64",
+    "checked_div": "_tf_checked_div_u64",
+    "checked_rem": "_tf_checked_rem_u64",
+}
+
 _NORMALIZED_PARAM_TYPES = frozenset({
     "&std::string::String", "std::string::String",
     "Path", "&Path", "PathBuf", "&PathBuf",
@@ -349,6 +357,11 @@ def _rewrite_node(
             used_helpers.add("_tf_str_bytes")
             return {"kind": "call", "callee": {"kind": "path", "path": "_tf_str_bytes"}, "args": [rec], "ty": "std::vec::Vec<u8>"}
         if method in _CHECKED_INT_OPS and len(args) in (0, 1):
+            rty = str(rec.get("ty", "")).lstrip("&").strip() if isinstance(rec, dict) else ""
+            if rty in ("u64", "usize") and method in _CHECKED_UINT_OPS:
+                helper = _CHECKED_UINT_OPS[method]
+                used_helpers.add(helper)
+                return {"kind": "call", "callee": {"kind": "path", "path": helper}, "args": [rec, *args], "ty": node.get("ty", "std::option::Option<u64>")}
             helper = _CHECKED_INT_OPS[method]
             used_helpers.add(helper)
             return {"kind": "call", "callee": {"kind": "path", "path": helper}, "args": [rec, *args], "ty": node.get("ty", "std::option::Option<i64>")}
@@ -571,6 +584,11 @@ def _build_synthetic_ir(raw_ir: dict[str, Any]) -> tuple[dict[str, Any], dict[st
         {"name": "_tf_checked_div_i64", "params": [{"name": "a", "ty": "i64"}, {"name": "b", "ty": "i64"}], "ret": "std::option::Option<i64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_checked_rem_i64", "params": [{"name": "a", "ty": "i64"}, {"name": "b", "ty": "i64"}], "ret": "std::option::Option<i64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_checked_neg_i64", "params": [{"name": "a", "ty": "i64"}], "ret": "std::option::Option<i64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_checked_add_u64", "params": [{"name": "a", "ty": "u64"}, {"name": "b", "ty": "u64"}], "ret": "std::option::Option<u64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_checked_sub_u64", "params": [{"name": "a", "ty": "u64"}, {"name": "b", "ty": "u64"}], "ret": "std::option::Option<u64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_checked_mul_u64", "params": [{"name": "a", "ty": "u64"}, {"name": "b", "ty": "u64"}], "ret": "std::option::Option<u64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_checked_div_u64", "params": [{"name": "a", "ty": "u64"}, {"name": "b", "ty": "u64"}], "ret": "std::option::Option<u64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_checked_rem_u64", "params": [{"name": "a", "ty": "u64"}, {"name": "b", "ty": "u64"}], "ret": "std::option::Option<u64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_copy_from_slice_u8", "params": [{"name": "dst", "ty": "&mut std::vec::Vec<u8>"}, {"name": "src", "ty": "std::vec::Vec<u8>"}], "ret": "()", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_copy_from_slice_u64", "params": [{"name": "dst", "ty": "&mut std::vec::Vec<u64>"}, {"name": "src", "ty": "std::vec::Vec<u64>"}], "ret": "()", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_str_split_once", "params": [{"name": "s", "ty": "&str"}, {"name": "pat", "ty": "&str"}], "ret": "std::option::Option<(&str, &str)>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
