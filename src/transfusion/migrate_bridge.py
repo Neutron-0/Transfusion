@@ -128,8 +128,29 @@ def c_abi_ret_info(rust_ty: str) -> dict[str, str] | None:
 
 
 def blood_sig_matches(blood_code: str, fn_name: str, expected_params: int) -> tuple[str, list[str], str] | None:
-    """Find `pub fn [port_]<fn_name>(...)` in lowered Blood code and confirm no needs/fails."""
-    for candidate_name in (f"port_{fn_name}", fn_name):
+    """Find `pub fn [port_][mod__]<fn_name>(...)` in lowered Blood code and confirm no needs/fails."""
+    mangled = fn_name.replace("::", "__").replace(".", "__")
+    short = fn_name.split("::")[-1].split(".")[-1]
+    candidates: list[str] = []
+    for base in (mangled, fn_name, short):
+        if not base:
+            continue
+        for c in (f"port_{base}", base):
+            if c not in candidates:
+                candidates.append(c)
+
+    def _parse_params_and_ret(params_raw: str, ret_raw: str) -> tuple[list[str], str] | None:
+        raw_params = [p.strip() for p in _split_top_level(params_raw, ",") if p.strip()]
+        if len(raw_params) != expected_params:
+            return None
+        ptypes: list[str] = []
+        for rp in raw_params:
+            if ":" not in rp:
+                return None
+            ptypes.append(rp.split(":", 1)[1].strip())
+        return ptypes, (ret_raw or "").strip()
+
+    for candidate_name in candidates:
         pat = re.compile(
             r"(?m)^(?:pub\s+)?fn\s+"
             + re.escape(candidate_name)
@@ -141,20 +162,29 @@ def blood_sig_matches(blood_code: str, fn_name: str, expected_params: int) -> tu
         tail = m.group(3) or ""
         if "needs" in tail or "fails" in tail:
             return None
-        raw_params = [p.strip() for p in _split_top_level(m.group(1), ",") if p.strip()]
-        if len(raw_params) != expected_params:
+        parsed = _parse_params_and_ret(m.group(1), m.group(2) or "")
+        if parsed is None:
             continue
-        ptypes = []
-        ok = True
-        for rp in raw_params:
-            if ":" not in rp:
-                ok = False
-                break
-            ptypes.append(rp.split(":", 1)[1].strip())
-        if not ok:
-            continue
-        ret_ty = (m.group(2) or "").strip()
+        ptypes, ret_ty = parsed
         return candidate_name, ptypes, ret_ty
+
+    # Fallback: match module/type-mangled `port_<prefix>__<short>` when unique.
+    if short:
+        pat_mangled = re.compile(
+            r"(?m)^(?:pub\s+)?fn\s+(port_(?:[A-Za-z0-9_]+__)+"
+            + re.escape(short)
+            + r")\s*\(([^)]*)\)\s*(?:->\s*([^\s{]+))?\s*([^{]*)\{"
+        )
+        matches = list(pat_mangled.finditer(blood_code))
+        if len(matches) == 1:
+            m = matches[0]
+            tail = m.group(4) or ""
+            if "needs" in tail or "fails" in tail:
+                return None
+            parsed = _parse_params_and_ret(m.group(2), m.group(3) or "")
+            if parsed is not None:
+                ptypes, ret_ty = parsed
+                return m.group(1), ptypes, ret_ty
     return None
 
 
