@@ -1,0 +1,1645 @@
+{
+  "summary": {
+    "total_projects": 5,
+    "native_functions": 0,
+    "total_functions": 72,
+    "native_fn_pct": 0.0,
+    "unique_blocked_entries": 110,
+    "distinct_reasons": 55
+  },
+  "projects": [
+    {
+      "repo": "ankov-08/durparse",
+      "mode": "hybrid",
+      "pure_blood": false,
+      "gate1_ok": true,
+      "gate2_ok": false,
+      "native_functions": 0,
+      "bridged_functions": 2,
+      "blocked_functions": 5,
+      "total_functions": 7,
+      "native_fn_pct": 0.0,
+      "native_line_pct": 0.0,
+      "source_unchanged": true,
+      "whole_program_blockers": [
+        {
+          "kind": "fn",
+          "name": "parse_duration",
+          "reason": "unsupported method call is_ascii_digit",
+          "file": "src/parser.rs",
+          "line": 32,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        }
+      ],
+      "blocked_functions_detail": [
+        {
+          "name": "parser::parse_duration",
+          "file": "src/parser.rs",
+          "line": 32,
+          "category": "unsupported_feature",
+          "reason": "unsupported method call is_ascii_digit"
+        },
+        {
+          "name": "parse_args",
+          "file": "src/main.rs",
+          "line": 18,
+          "category": "unsupported_feature",
+          "reason": "blood verification failed: [check] rejected unknown_field: no variant `parse` on OutputUnit: it has `Sec`, `Min`, `Hour`, ... (4 variants) (port_parse_args) at port.blood:22:46 (expr 41)"
+        },
+        {
+          "name": "main",
+          "file": "durparse",
+          "line": 1,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type ExitCode"
+        },
+        {
+          "name": "ParseError.fmt",
+          "file": "durparse",
+          "line": 1,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type std::fmt::Formatter<'_>"
+        },
+        {
+          "name": "OutputUnit.parse",
+          "file": "src/parser.rs",
+          "line": 12,
+          "category": "unsupported_feature",
+          "reason": "unsupported method call to_ascii_lowercase"
+        }
+      ],
+      "elapsed_sec": 8.66
+    },
+    {
+      "repo": "somniasqrt/crabsay",
+      "mode": "hybrid",
+      "pure_blood": false,
+      "gate1_ok": true,
+      "gate2_ok": false,
+      "native_functions": 0,
+      "bridged_functions": 0,
+      "blocked_functions": 6,
+      "total_functions": 6,
+      "native_fn_pct": 0.0,
+      "native_line_pct": 0.0,
+      "source_unchanged": true,
+      "whole_program_blockers": [
+        {
+          "kind": "fn",
+          "name": "parse_args",
+          "reason": "unsupported method call take",
+          "file": "src/main.rs",
+          "line": 22,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "wrap",
+          "reason": "unsupported method call extend",
+          "file": "src/main.rs",
+          "line": 62,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "bubble",
+          "reason": "trait-bounded generic function unsupported (requires Write)",
+          "file": "src/main.rs",
+          "line": 95,
+          "rewrite": "Replace trait objects or trait-bounded generics with concrete types and direct functions."
+        },
+        {
+          "kind": "fn",
+          "name": "crab",
+          "reason": "trait-bounded generic function unsupported (requires Write)",
+          "file": "src/main.rs",
+          "line": 113,
+          "rewrite": "Replace trait objects or trait-bounded generics with concrete types and direct functions."
+        },
+        {
+          "kind": "fn",
+          "name": "main",
+          "reason": "unsupported path std::boxed::box_assume_init_into_vec_unsafe",
+          "file": "src/main.rs",
+          "line": 129,
+          "rewrite": "Replace `unsafe`/raw pointers with safe Rust slices (`&[T]`/`&mut [T]`) or references."
+        }
+      ],
+      "blocked_functions_detail": [
+        {
+          "name": "usage",
+          "file": "src/main.rs",
+          "line": 17,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type !"
+        },
+        {
+          "name": "parse_args",
+          "file": "src/main.rs",
+          "line": 22,
+          "category": "unsupported_feature",
+          "reason": "unsupported path std::env::args"
+        },
+        {
+          "name": "wrap",
+          "file": "src/main.rs",
+          "line": 63,
+          "category": "unsupported_feature",
+          "reason": "unsupported method call push"
+        },
+        {
+          "name": "bubble",
+          "file": "src/main.rs",
+          "line": 96,
+          "category": "unsupported_feature",
+          "reason": "trait-bounded generic function unsupported (requires Write)"
+        },
+        {
+          "name": "crab",
+          "file": "src/main.rs",
+          "line": 114,
+          "category": "unsupported_feature",
+          "reason": "trait-bounded generic function unsupported (requires Write)"
+        },
+        {
+          "name": "main",
+          "file": "crabsay",
+          "line": 1,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type ExitCode"
+        }
+      ],
+      "elapsed_sec": 6.02
+    },
+    {
+      "repo": "SHUBHUPADHYAY79/logscan",
+      "mode": "hybrid",
+      "pure_blood": false,
+      "gate1_ok": true,
+      "gate2_ok": false,
+      "native_functions": 0,
+      "bridged_functions": 0,
+      "blocked_functions": 1,
+      "total_functions": 1,
+      "native_fn_pct": 0.0,
+      "native_line_pct": 0.0,
+      "source_unchanged": true,
+      "whole_program_blockers": [
+        {
+          "kind": "fn",
+          "name": "main",
+          "reason": "unsupported Rust type File",
+          "file": "src/main.rs",
+          "line": 5,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        }
+      ],
+      "blocked_functions_detail": [
+        {
+          "name": "main",
+          "file": "logscan",
+          "line": 1,
+          "category": "unsupported_feature",
+          "reason": "unsupported path std::env::args"
+        }
+      ],
+      "elapsed_sec": 4.48
+    },
+    {
+      "repo": "woott07/rust-cli-toolkit",
+      "mode": "hybrid",
+      "pure_blood": false,
+      "gate1_ok": true,
+      "gate2_ok": false,
+      "native_functions": 0,
+      "bridged_functions": 0,
+      "blocked_functions": 18,
+      "total_functions": 19,
+      "native_fn_pct": 0.0,
+      "native_line_pct": 0.0,
+      "source_unchanged": true,
+      "whole_program_blockers": [
+        {
+          "kind": "fn",
+          "name": "main",
+          "reason": "unsupported method call to_lowercase",
+          "file": "src/main.rs",
+          "line": 7,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "run_math",
+          "reason": "closure-bounded generic function unsupported (requires Fn)",
+          "file": "src/main.rs",
+          "line": 63,
+          "rewrite": "Replace trait objects or trait-bounded generics with concrete types and direct functions."
+        },
+        {
+          "kind": "fn",
+          "name": "parse_numbers",
+          "reason": "unsupported Rust type RangeFrom<usize>",
+          "file": "src/main.rs",
+          "line": 73,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "resolve_dest",
+          "reason": "unsupported Rust type PathBuf",
+          "file": "src/main.rs",
+          "line": 114,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "resolve_target",
+          "reason": "unsupported Rust type std::path::PathBuf",
+          "file": "src/main.rs",
+          "line": 128,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "is_cross_device_error",
+          "reason": "unsupported Rust type Error",
+          "file": "src/main.rs",
+          "line": 144,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "copy_symlink",
+          "reason": "unsupported Rust type std::io::Error",
+          "file": "src/main.rs",
+          "line": 161,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "copy_path",
+          "reason": "unsupported Rust type std::io::Error",
+          "file": "src/main.rs",
+          "line": 176,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "remove_path",
+          "reason": "unsupported Rust type std::io::Error",
+          "file": "src/main.rs",
+          "line": 211,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "run_copy",
+          "reason": "unsupported format! Arguments::from_str call",
+          "file": "src/main.rs",
+          "line": 225,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "run_move",
+          "reason": "unsupported format! Arguments::from_str call",
+          "file": "src/main.rs",
+          "line": 245,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "run_rename",
+          "reason": "unsupported format! Arguments::from_str call",
+          "file": "src/main.rs",
+          "line": 273,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "run_delete",
+          "reason": "unsupported format! Arguments::from_str call",
+          "file": "src/main.rs",
+          "line": 300,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "get_latest_version",
+          "reason": "unsupported Rust type Output",
+          "file": "src/main.rs",
+          "line": 319,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "parse_semver",
+          "reason": "unsupported Rust type Split<char>",
+          "file": "src/main.rs",
+          "line": 358,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "is_cargo_install",
+          "reason": "unsupported path std::env::current_exe",
+          "file": "src/main.rs",
+          "line": 367,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "fn",
+          "name": "cmd_update",
+          "reason": "unsupported Rust type ExitStatus",
+          "file": "src/main.rs",
+          "line": 374,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        }
+      ],
+      "blocked_functions_detail": [
+        {
+          "name": "main",
+          "file": "rtr",
+          "line": 1,
+          "category": "unsupported_feature",
+          "reason": "unsupported path std::env::args"
+        },
+        {
+          "name": "run_math",
+          "file": "src/main.rs",
+          "line": 64,
+          "category": "unsupported_feature",
+          "reason": "closure-bounded generic function unsupported (requires Fn)"
+        },
+        {
+          "name": "parse_numbers",
+          "file": "src/main.rs",
+          "line": 73,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type std::ops::RangeFrom<usize>"
+        },
+        {
+          "name": "print_usage",
+          "file": "src/main.rs",
+          "line": 102,
+          "category": "unsupported_feature",
+          "reason": "unsupported path std::io::_print"
+        },
+        {
+          "name": "resolve_dest",
+          "file": "src/main.rs",
+          "line": 116,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type Path"
+        },
+        {
+          "name": "resolve_target",
+          "file": "src/main.rs",
+          "line": 132,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type Path"
+        },
+        {
+          "name": "is_cross_device_error",
+          "file": "src/main.rs",
+          "line": 149,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type Error"
+        },
+        {
+          "name": "copy_symlink",
+          "file": "src/main.rs",
+          "line": 166,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type Path"
+        },
+        {
+          "name": "copy_path",
+          "file": "src/main.rs",
+          "line": 182,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type Path"
+        },
+        {
+          "name": "remove_path",
+          "file": "src/main.rs",
+          "line": 216,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type Path"
+        },
+        {
+          "name": "run_copy",
+          "file": "src/main.rs",
+          "line": 232,
+          "category": "unsupported_feature",
+          "reason": "unsupported path std::io::_eprint"
+        },
+        {
+          "name": "run_move",
+          "file": "src/main.rs",
+          "line": 252,
+          "category": "unsupported_feature",
+          "reason": "unsupported path std::io::_eprint"
+        },
+        {
+          "name": "run_rename",
+          "file": "src/main.rs",
+          "line": 283,
+          "category": "unsupported_feature",
+          "reason": "unsupported path std::io::_eprint"
+        },
+        {
+          "name": "run_delete",
+          "file": "src/main.rs",
+          "line": 309,
+          "category": "unsupported_feature",
+          "reason": "unsupported path std::io::_eprint"
+        },
+        {
+          "name": "get_latest_version",
+          "file": "src/main.rs",
+          "line": 329,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type Output"
+        },
+        {
+          "name": "parse_semver",
+          "file": "src/main.rs",
+          "line": 367,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type std::str::Split<'_, char>"
+        },
+        {
+          "name": "is_cargo_install",
+          "file": "src/main.rs",
+          "line": 379,
+          "category": "unsupported_feature",
+          "reason": "unsupported path std::env::current_exe"
+        },
+        {
+          "name": "cmd_update",
+          "file": "src/main.rs",
+          "line": 385,
+          "category": "unsupported_feature",
+          "reason": "unsupported path std::io::_print"
+        }
+      ],
+      "elapsed_sec": 4.91
+    },
+    {
+      "repo": "LinarkDMC/rustcii",
+      "mode": "hybrid",
+      "pure_blood": false,
+      "gate1_ok": true,
+      "gate2_ok": false,
+      "native_functions": 0,
+      "bridged_functions": 1,
+      "blocked_functions": 38,
+      "total_functions": 39,
+      "native_fn_pct": 0.0,
+      "native_line_pct": 0.0,
+      "source_unchanged": true,
+      "whole_program_blockers": [
+        {
+          "kind": "fn",
+          "name": "split_option",
+          "reason": "unsupported Rust type std::str::Chars<'_>",
+          "file": "src/cli.rs",
+          "line": 138,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "parse_char",
+          "reason": "unsupported Rust type std::str::Chars<'_>",
+          "file": "src/cli.rs",
+          "line": 200,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "parse",
+          "reason": "unsupported method call parse",
+          "file": "src/cli.rs",
+          "line": 209,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "glyph",
+          "reason": "unsupported Rust type [&'static str; GLYPH_HEIGHT]",
+          "file": "src/font.rs",
+          "line": 46,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "fn",
+          "name": "default_width",
+          "reason": "unsupported path std::env::var",
+          "file": "src/render.rs",
+          "line": 150,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "fn",
+          "name": "rasterize",
+          "reason": "unsupported for-loop iterator [&str; 7]",
+          "file": "src/render.rs",
+          "line": 173,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "fn",
+          "name": "wrap_words",
+          "reason": "unsupported for-loop iterator std::str::SplitWhitespace<'_>",
+          "file": "src/render.rs",
+          "line": 206,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "fn",
+          "name": "wrap_plain",
+          "reason": "unsupported method call take",
+          "file": "src/render.rs",
+          "line": 247,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "render_poster",
+          "reason": "unsupported method call unwrap_or_else",
+          "file": "src/render.rs",
+          "line": 289,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "parse_color_list",
+          "reason": "unsupported method call extend",
+          "file": "src/style.rs",
+          "line": 179,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "run",
+          "reason": "unsupported format! Arguments::from_str call",
+          "file": "src/main.rs",
+          "line": 38,
+          "rewrite": "Use plain `{}` placeholders in `format!`/`println!`/`eprintln!` (no width/precision/debug specifiers)."
+        },
+        {
+          "kind": "fn",
+          "name": "read_input",
+          "reason": "unsupported method call display",
+          "file": "src/main.rs",
+          "line": 64,
+          "rewrite": "Rewrite using explicit loops or supported methods (`len`, `push`, `pop`, `contains`, `starts_with`, `ends_with`, `split`, `trim`, `parse`, `to_string`, `clone`)."
+        },
+        {
+          "kind": "fn",
+          "name": "color_enabled",
+          "reason": "unsupported path std::env::var_os",
+          "file": "src/main.rs",
+          "line": 98,
+          "rewrite": "Rewrite using supported `std` APIs (`env::args`, `io::stdin`, `fs::read_to_string`, `fs::write`, `println!`, `eprintln!`, `process::exit`)."
+        },
+        {
+          "kind": "fn",
+          "name": "write_stdout",
+          "reason": "unsupported Rust type std::io::StdoutLock<'_>",
+          "file": "src/main.rs",
+          "line": 106,
+          "rewrite": "Use supported types (`i8..i64`, `u8..u64`, `usize`, `isize`, `f64`, `bool`, `char`, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, tuples, plain structs/enums)."
+        },
+        {
+          "kind": "method",
+          "name": "_Closure_0.call",
+          "reason": "unsupported Rust type {closure@src/render.rs:207:16: 207:28}",
+          "file": "src/main.rs",
+          "line": 0,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "method",
+          "name": "_Closure_1.call",
+          "reason": "unsupported Rust type {closure@src/render.rs:395:24: 395:48}",
+          "file": "src/main.rs",
+          "line": 0,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "method",
+          "name": "_Closure_2.call",
+          "reason": "unsupported Rust type {closure@src/render.rs:405:16: 405:37}",
+          "file": "src/main.rs",
+          "line": 0,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        },
+        {
+          "kind": "method",
+          "name": "_Closure_3.call",
+          "reason": "unsupported Rust type {closure@src/style.rs:91:21: 91:43}",
+          "file": "src/main.rs",
+          "line": 0,
+          "rewrite": "Rewrite iterator/closure chains as explicit `for` or `while` loops."
+        }
+      ],
+      "blocked_functions_detail": [
+        {
+          "name": "cli::short_to_long",
+          "file": "src/cli.rs",
+          "line": 114,
+          "category": "harness_blocker",
+          "reason": "in-crate oracle failed: error[E0308]: mismatched types"
+        },
+        {
+          "name": "cli::split_option",
+          "file": "src/cli.rs",
+          "line": 138,
+          "category": "unsupported_feature",
+          "reason": "unsupported method call split_once"
+        },
+        {
+          "name": "cli::take_value",
+          "file": "src/cli.rs",
+          "line": 163,
+          "category": "harness_blocker",
+          "reason": "in-crate oracle failed: error[E0308]: mismatched types"
+        },
+        {
+          "name": "cli::no_value",
+          "file": "src/cli.rs",
+          "line": 182,
+          "category": "harness_blocker",
+          "reason": "in-crate oracle failed: error[E0308]: mismatched types"
+        },
+        {
+          "name": "cli::parse_num",
+          "file": "src/cli.rs",
+          "line": 189,
+          "category": "harness_blocker",
+          "reason": "in-crate oracle failed: error[E0308]: mismatched types"
+        },
+        {
+          "name": "cli::parse_char",
+          "file": "src/cli.rs",
+          "line": 200,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type std::str::Chars<'_>"
+        },
+        {
+          "name": "cli::parse",
+          "file": "src/cli.rs",
+          "line": 209,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type Config"
+        },
+        {
+          "name": "font::fold",
+          "file": "src/font.rs",
+          "line": 29,
+          "category": "unsupported_feature",
+          "reason": "unsupported method call to_ascii_uppercase"
+        },
+        {
+          "name": "font::glyph",
+          "file": "src/font.rs",
+          "line": 46,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type [&'static str; GLYPH_HEIGHT]"
+        },
+        {
+          "name": "font::glyph_width",
+          "file": "src/font.rs",
+          "line": 567,
+          "category": "unsupported_feature",
+          "reason": "blood verification failed: [load] rejected unbound_name: port_font__glyph (port.blood) at port.blood:33:27"
+        },
+        {
+          "name": "render::blank_row",
+          "file": "src/render.rs",
+          "line": 125,
+          "category": "harness_blocker",
+          "reason": "in-crate oracle failed: error[E0433]: cannot find module or crate `style` in this scope"
+        },
+        {
+          "name": "render::aligned_row",
+          "file": "src/render.rs",
+          "line": 134,
+          "category": "harness_blocker",
+          "reason": "tuple struct Color has private constructor and no public pass-through constructor"
+        },
+        {
+          "name": "render::default_width",
+          "file": "src/render.rs",
+          "line": 150,
+          "category": "unsupported_feature",
+          "reason": "unsupported path std::env::var"
+        },
+        {
+          "name": "render::pixel_width",
+          "file": "src/render.rs",
+          "line": 159,
+          "category": "harness_blocker",
+          "reason": "in-crate oracle failed: error[E0308]: mismatched types"
+        },
+        {
+          "name": "render::rasterize",
+          "file": "src/render.rs",
+          "line": 173,
+          "category": "unsupported_feature",
+          "reason": "unsupported for-loop iterator [&str; 7]"
+        },
+        {
+          "name": "render::wrap_words",
+          "file": "src/render.rs",
+          "line": 206,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type {closure@src/render.rs:207:16: 207:28}"
+        },
+        {
+          "name": "render::wrap_plain",
+          "file": "src/render.rs",
+          "line": 247,
+          "category": "unsupported_feature",
+          "reason": "unsupported method call push"
+        },
+        {
+          "name": "render::render_poster",
+          "file": "src/render.rs",
+          "line": 289,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type Config"
+        },
+        {
+          "name": "style::parse_color_list",
+          "file": "src/style.rs",
+          "line": 179,
+          "category": "unsupported_feature",
+          "reason": "unsupported method call extend"
+        },
+        {
+          "name": "main",
+          "file": "rustcii",
+          "line": 1,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type ExitCode"
+        },
+        {
+          "name": "run",
+          "file": "src/main.rs",
+          "line": 38,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type cli::Config"
+        },
+        {
+          "name": "read_input",
+          "file": "src/main.rs",
+          "line": 65,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type Config"
+        },
+        {
+          "name": "color_enabled",
+          "file": "src/main.rs",
+          "line": 99,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type Config"
+        },
+        {
+          "name": "write_stdout",
+          "file": "src/main.rs",
+          "line": 108,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type std::io::StdoutLock<'_>"
+        },
+        {
+          "name": "Config.default",
+          "file": "rustcii",
+          "line": 1,
+          "category": "unsupported_feature",
+          "reason": "receiver type Config is blocked"
+        },
+        {
+          "name": "Config.fill_char",
+          "file": "src/cli.rs",
+          "line": 94,
+          "category": "unsupported_feature",
+          "reason": "receiver type Config is blocked"
+        },
+        {
+          "name": "Config.shadow_glyph",
+          "file": "src/cli.rs",
+          "line": 99,
+          "category": "unsupported_feature",
+          "reason": "receiver type Config is blocked"
+        },
+        {
+          "name": "Config.border_style",
+          "file": "src/cli.rs",
+          "line": 104,
+          "category": "unsupported_feature",
+          "reason": "receiver type Config is blocked"
+        },
+        {
+          "name": "RenderError.fmt",
+          "file": "rustcii",
+          "line": 1,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type std::fmt::Formatter<'_>"
+        },
+        {
+          "name": "Pen.from_config",
+          "file": "src/render.rs",
+          "line": 67,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type Config"
+        },
+        {
+          "name": "Pen.paint",
+          "file": "src/render.rs",
+          "line": 89,
+          "category": "unsupported_feature",
+          "reason": "unsupported method call push"
+        },
+        {
+          "name": "BorderChars.uniform",
+          "file": "src/style.rs",
+          "line": 63,
+          "category": "harness_blocker",
+          "reason": "unsupported inner return type for oracle comparison: char"
+        },
+        {
+          "name": "BorderStyle.chars",
+          "file": "src/style.rs",
+          "line": 90,
+          "category": "unsupported_feature",
+          "reason": "unsupported Rust type {closure@src/style.rs:91:21: 91:43}"
+        },
+        {
+          "name": "Color.paint",
+          "file": "src/style.rs",
+          "line": 139,
+          "category": "harness_blocker",
+          "reason": "tuple struct Color has private constructor and no public pass-through constructor"
+        },
+        {
+          "name": "Align.from_str",
+          "file": "src/style.rs",
+          "line": 1,
+          "category": "unsupported_feature",
+          "reason": "not compiled in Linux --lib/--bins target (cfg/bench/example)"
+        },
+        {
+          "name": "VAlign.from_str",
+          "file": "src/style.rs",
+          "line": 1,
+          "category": "unsupported_feature",
+          "reason": "not compiled in Linux --lib/--bins target (cfg/bench/example)"
+        },
+        {
+          "name": "BorderStyle.from_str",
+          "file": "src/style.rs",
+          "line": 1,
+          "category": "unsupported_feature",
+          "reason": "not compiled in Linux --lib/--bins target (cfg/bench/example)"
+        },
+        {
+          "name": "Color.from_str",
+          "file": "src/style.rs",
+          "line": 1,
+          "category": "unsupported_feature",
+          "reason": "not compiled in Linux --lib/--bins target (cfg/bench/example)"
+        }
+      ],
+      "elapsed_sec": 12.33
+    }
+  ],
+  "ranked_blockers": [
+    {
+      "reason": "unsupported Rust type ExitCode",
+      "projects_blocked": 3,
+      "functions_blocked": 3,
+      "sole_blocker_functions": 3,
+      "projects": [
+        "LinarkDMC/rustcii",
+        "ankov-08/durparse",
+        "somniasqrt/crabsay"
+      ],
+      "examples": [
+        "ankov-08/durparse::durparse:1::main",
+        "somniasqrt/crabsay::crabsay:1::main",
+        "LinarkDMC/rustcii::rustcii:1::main"
+      ]
+    },
+    {
+      "reason": "unsupported path std::env::args",
+      "projects_blocked": 3,
+      "functions_blocked": 3,
+      "sole_blocker_functions": 3,
+      "projects": [
+        "SHUBHUPADHYAY79/logscan",
+        "somniasqrt/crabsay",
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "somniasqrt/crabsay::src/main.rs:22::parse_args",
+        "SHUBHUPADHYAY79/logscan::logscan:1::main",
+        "woott07/rust-cli-toolkit::rtr:1::main"
+      ]
+    },
+    {
+      "reason": "unsupported format! Arguments::from_str call",
+      "projects_blocked": 2,
+      "functions_blocked": 5,
+      "sole_blocker_functions": 5,
+      "projects": [
+        "LinarkDMC/rustcii",
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:225::run_copy",
+        "woott07/rust-cli-toolkit::src/main.rs:245::run_move",
+        "woott07/rust-cli-toolkit::src/main.rs:273::run_rename",
+        "woott07/rust-cli-toolkit::src/main.rs:300::run_delete",
+        "LinarkDMC/rustcii::src/main.rs:38::run"
+      ]
+    },
+    {
+      "reason": "unsupported method call extend",
+      "projects_blocked": 2,
+      "functions_blocked": 3,
+      "sole_blocker_functions": 3,
+      "projects": [
+        "LinarkDMC/rustcii",
+        "somniasqrt/crabsay"
+      ],
+      "examples": [
+        "somniasqrt/crabsay::src/main.rs:62::wrap",
+        "LinarkDMC/rustcii::src/style.rs:179::style::parse_color_list",
+        "LinarkDMC/rustcii::src/style.rs:179::parse_color_list"
+      ]
+    },
+    {
+      "reason": "unsupported method call push",
+      "projects_blocked": 2,
+      "functions_blocked": 3,
+      "sole_blocker_functions": 3,
+      "projects": [
+        "LinarkDMC/rustcii",
+        "somniasqrt/crabsay"
+      ],
+      "examples": [
+        "somniasqrt/crabsay::src/main.rs:63::wrap",
+        "LinarkDMC/rustcii::src/render.rs:247::render::wrap_plain",
+        "LinarkDMC/rustcii::src/render.rs:89::Pen.paint"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type std::fmt::Formatter<'_>",
+      "projects_blocked": 2,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "LinarkDMC/rustcii",
+        "ankov-08/durparse"
+      ],
+      "examples": [
+        "ankov-08/durparse::durparse:1::ParseError.fmt",
+        "LinarkDMC/rustcii::rustcii:1::RenderError.fmt"
+      ]
+    },
+    {
+      "reason": "unsupported method call take",
+      "projects_blocked": 2,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "LinarkDMC/rustcii",
+        "somniasqrt/crabsay"
+      ],
+      "examples": [
+        "somniasqrt/crabsay::src/main.rs:22::parse_args",
+        "LinarkDMC/rustcii::src/render.rs:247::wrap_plain"
+      ]
+    },
+    {
+      "reason": "in-crate oracle failed: error[E0308]: mismatched types",
+      "projects_blocked": 1,
+      "functions_blocked": 5,
+      "sole_blocker_functions": 5,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/cli.rs:114::cli::short_to_long",
+        "LinarkDMC/rustcii::src/cli.rs:163::cli::take_value",
+        "LinarkDMC/rustcii::src/cli.rs:182::cli::no_value",
+        "LinarkDMC/rustcii::src/cli.rs:189::cli::parse_num",
+        "LinarkDMC/rustcii::src/render.rs:159::render::pixel_width"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type Config",
+      "projects_blocked": 1,
+      "functions_blocked": 5,
+      "sole_blocker_functions": 5,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/cli.rs:209::cli::parse",
+        "LinarkDMC/rustcii::src/render.rs:289::render::render_poster",
+        "LinarkDMC/rustcii::src/main.rs:65::read_input",
+        "LinarkDMC/rustcii::src/main.rs:99::color_enabled",
+        "LinarkDMC/rustcii::src/render.rs:67::Pen.from_config"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type Path",
+      "projects_blocked": 1,
+      "functions_blocked": 5,
+      "sole_blocker_functions": 5,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:116::resolve_dest",
+        "woott07/rust-cli-toolkit::src/main.rs:132::resolve_target",
+        "woott07/rust-cli-toolkit::src/main.rs:166::copy_symlink",
+        "woott07/rust-cli-toolkit::src/main.rs:182::copy_path",
+        "woott07/rust-cli-toolkit::src/main.rs:216::remove_path"
+      ]
+    },
+    {
+      "reason": "not compiled in Linux --lib/--bins target (cfg/bench/example)",
+      "projects_blocked": 1,
+      "functions_blocked": 4,
+      "sole_blocker_functions": 4,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/style.rs:1::Align.from_str",
+        "LinarkDMC/rustcii::src/style.rs:1::VAlign.from_str",
+        "LinarkDMC/rustcii::src/style.rs:1::BorderStyle.from_str",
+        "LinarkDMC/rustcii::src/style.rs:1::Color.from_str"
+      ]
+    },
+    {
+      "reason": "receiver type Config is blocked",
+      "projects_blocked": 1,
+      "functions_blocked": 4,
+      "sole_blocker_functions": 4,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::rustcii:1::Config.default",
+        "LinarkDMC/rustcii::src/cli.rs:94::Config.fill_char",
+        "LinarkDMC/rustcii::src/cli.rs:99::Config.shadow_glyph",
+        "LinarkDMC/rustcii::src/cli.rs:104::Config.border_style"
+      ]
+    },
+    {
+      "reason": "trait-bounded generic function unsupported (requires Write)",
+      "projects_blocked": 1,
+      "functions_blocked": 4,
+      "sole_blocker_functions": 4,
+      "projects": [
+        "somniasqrt/crabsay"
+      ],
+      "examples": [
+        "somniasqrt/crabsay::src/main.rs:96::bubble",
+        "somniasqrt/crabsay::src/main.rs:114::crab",
+        "somniasqrt/crabsay::src/main.rs:95::bubble",
+        "somniasqrt/crabsay::src/main.rs:113::crab"
+      ]
+    },
+    {
+      "reason": "unsupported path std::io::_eprint",
+      "projects_blocked": 1,
+      "functions_blocked": 4,
+      "sole_blocker_functions": 4,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:232::run_copy",
+        "woott07/rust-cli-toolkit::src/main.rs:252::run_move",
+        "woott07/rust-cli-toolkit::src/main.rs:283::run_rename",
+        "woott07/rust-cli-toolkit::src/main.rs:309::run_delete"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type std::io::Error",
+      "projects_blocked": 1,
+      "functions_blocked": 3,
+      "sole_blocker_functions": 3,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:161::copy_symlink",
+        "woott07/rust-cli-toolkit::src/main.rs:176::copy_path",
+        "woott07/rust-cli-toolkit::src/main.rs:211::remove_path"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type std::str::Chars<'_>",
+      "projects_blocked": 1,
+      "functions_blocked": 3,
+      "sole_blocker_functions": 3,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/cli.rs:200::cli::parse_char",
+        "LinarkDMC/rustcii::src/cli.rs:138::split_option",
+        "LinarkDMC/rustcii::src/cli.rs:200::parse_char"
+      ]
+    },
+    {
+      "reason": "closure-bounded generic function unsupported (requires Fn)",
+      "projects_blocked": 1,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:64::run_math",
+        "woott07/rust-cli-toolkit::src/main.rs:63::run_math"
+      ]
+    },
+    {
+      "reason": "tuple struct Color has private constructor and no public pass-through constructor",
+      "projects_blocked": 1,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/render.rs:134::render::aligned_row",
+        "LinarkDMC/rustcii::src/style.rs:139::Color.paint"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type Error",
+      "projects_blocked": 1,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:149::is_cross_device_error",
+        "woott07/rust-cli-toolkit::src/main.rs:144::is_cross_device_error"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type Output",
+      "projects_blocked": 1,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:329::get_latest_version",
+        "woott07/rust-cli-toolkit::src/main.rs:319::get_latest_version"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type [&'static str; GLYPH_HEIGHT]",
+      "projects_blocked": 1,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/font.rs:46::font::glyph",
+        "LinarkDMC/rustcii::src/font.rs:46::glyph"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type std::io::StdoutLock<'_>",
+      "projects_blocked": 1,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/main.rs:108::write_stdout",
+        "LinarkDMC/rustcii::src/main.rs:106::write_stdout"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type {closure@src/render.rs:207:16: 207:28}",
+      "projects_blocked": 1,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/render.rs:206::render::wrap_words",
+        "LinarkDMC/rustcii::src/main.rs:0::_Closure_0.call"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type {closure@src/style.rs:91:21: 91:43}",
+      "projects_blocked": 1,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/style.rs:90::BorderStyle.chars",
+        "LinarkDMC/rustcii::src/main.rs:0::_Closure_3.call"
+      ]
+    },
+    {
+      "reason": "unsupported for-loop iterator [&str; 7]",
+      "projects_blocked": 1,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/render.rs:173::render::rasterize",
+        "LinarkDMC/rustcii::src/render.rs:173::rasterize"
+      ]
+    },
+    {
+      "reason": "unsupported method call is_ascii_digit",
+      "projects_blocked": 1,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "ankov-08/durparse"
+      ],
+      "examples": [
+        "ankov-08/durparse::src/parser.rs:32::parser::parse_duration",
+        "ankov-08/durparse::src/parser.rs:32::parse_duration"
+      ]
+    },
+    {
+      "reason": "unsupported path std::env::current_exe",
+      "projects_blocked": 1,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:379::is_cargo_install",
+        "woott07/rust-cli-toolkit::src/main.rs:367::is_cargo_install"
+      ]
+    },
+    {
+      "reason": "unsupported path std::env::var",
+      "projects_blocked": 1,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/render.rs:150::render::default_width",
+        "LinarkDMC/rustcii::src/render.rs:150::default_width"
+      ]
+    },
+    {
+      "reason": "unsupported path std::io::_print",
+      "projects_blocked": 1,
+      "functions_blocked": 2,
+      "sole_blocker_functions": 2,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:102::print_usage",
+        "woott07/rust-cli-toolkit::src/main.rs:385::cmd_update"
+      ]
+    },
+    {
+      "reason": "blood verification failed: [check] rejected unknown_field: no variant `parse` on OutputUnit: it has `Sec`, `Min`, `Hour`, ... (4 variants) (port_parse_args)",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "ankov-08/durparse"
+      ],
+      "examples": [
+        "ankov-08/durparse::src/main.rs:18::parse_args"
+      ]
+    },
+    {
+      "reason": "blood verification failed: [load] rejected unbound_name: port_font__glyph (port.blood)",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/font.rs:567::font::glyph_width"
+      ]
+    },
+    {
+      "reason": "in-crate oracle failed: error[E0433]: cannot find module or crate `style` in this scope",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/render.rs:125::render::blank_row"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type !",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "somniasqrt/crabsay"
+      ],
+      "examples": [
+        "somniasqrt/crabsay::src/main.rs:17::usage"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type ExitStatus",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:374::cmd_update"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type File",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "SHUBHUPADHYAY79/logscan"
+      ],
+      "examples": [
+        "SHUBHUPADHYAY79/logscan::src/main.rs:5::main"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type PathBuf",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:114::resolve_dest"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type RangeFrom<usize>",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:73::parse_numbers"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type Split<char>",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:358::parse_semver"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type cli::Config",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/main.rs:38::run"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type std::ops::RangeFrom<usize>",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:73::parse_numbers"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type std::path::PathBuf",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:128::resolve_target"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type std::str::Split<'_, char>",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:367::parse_semver"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type {closure@src/render.rs:395:24: 395:48}",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/main.rs:0::_Closure_1.call"
+      ]
+    },
+    {
+      "reason": "unsupported Rust type {closure@src/render.rs:405:16: 405:37}",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/main.rs:0::_Closure_2.call"
+      ]
+    },
+    {
+      "reason": "unsupported for-loop iterator std::str::SplitWhitespace<'_>",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/render.rs:206::wrap_words"
+      ]
+    },
+    {
+      "reason": "unsupported inner return type for oracle comparison: char",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/style.rs:63::BorderChars.uniform"
+      ]
+    },
+    {
+      "reason": "unsupported method call display",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/main.rs:64::read_input"
+      ]
+    },
+    {
+      "reason": "unsupported method call parse",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/cli.rs:209::parse"
+      ]
+    },
+    {
+      "reason": "unsupported method call split_once",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/cli.rs:138::cli::split_option"
+      ]
+    },
+    {
+      "reason": "unsupported method call to_ascii_lowercase",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "ankov-08/durparse"
+      ],
+      "examples": [
+        "ankov-08/durparse::src/parser.rs:12::OutputUnit.parse"
+      ]
+    },
+    {
+      "reason": "unsupported method call to_ascii_uppercase",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/font.rs:29::font::fold"
+      ]
+    },
+    {
+      "reason": "unsupported method call to_lowercase",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "woott07/rust-cli-toolkit"
+      ],
+      "examples": [
+        "woott07/rust-cli-toolkit::src/main.rs:7::main"
+      ]
+    },
+    {
+      "reason": "unsupported method call unwrap_or_else",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/render.rs:289::render_poster"
+      ]
+    },
+    {
+      "reason": "unsupported path std::boxed::box_assume_init_into_vec_unsafe",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "somniasqrt/crabsay"
+      ],
+      "examples": [
+        "somniasqrt/crabsay::src/main.rs:129::main"
+      ]
+    },
+    {
+      "reason": "unsupported path std::env::var_os",
+      "projects_blocked": 1,
+      "functions_blocked": 1,
+      "sole_blocker_functions": 1,
+      "projects": [
+        "LinarkDMC/rustcii"
+      ],
+      "examples": [
+        "LinarkDMC/rustcii::src/main.rs:98::color_enabled"
+      ]
+    }
+  ]
+}
