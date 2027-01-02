@@ -12,7 +12,9 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from .core import atomic, mkdir, require
+from .def_id_resolve import build_def_id_tables, merge_crate_irs, resolve_ir_node_by_def_id
 from .hir_rewrites import apply_rewrites
+from .std_table import STD_TABLE, lookup_std
 from .rust_cli_check import check_cli_crate_scope, enrich_blocker
 from .rust_cli_effects import (
     EFFECT_MAP as _EFFECT_MAP,
@@ -115,39 +117,52 @@ def _extract_crate_hir(crate_dir: Path, *, image: str = DEFAULT_SANDBOX_IMAGE) -
             errors.append("rustc_ir produced no HIR JSON output")
             return {}, errors
         loaded = [json.loads(f.read_text(encoding="utf-8")) for f in ir_files]
-        loaded.sort(key=lambda d: (0 if d.get("crate_type") == "bin" else 1, d.get("crate", "")))
-        merged = copy.deepcopy(loaded[0])
-        for extra in loaded[1:]:
-            cname = str(extra.get("crate") or "").strip()
-            for key in ("structs", "enums", "custom_default_types"):
-                existing = list(merged.get(key) or [])
-                seen = {json.dumps(x, sort_keys=True) for x in existing}
-                for item in extra.get(key) or []:
-                    sig = json.dumps(item, sort_keys=True)
-                    if sig not in seen:
-                        existing.append(item)
-                        seen.add(sig)
-                merged[key] = existing
-            for key in ("functions", "methods"):
-                existing = list(merged.get(key) or [])
-                for item in extra.get(key) or []:
-                    ic = copy.deepcopy(item)
-                    p = str(ic.get("path") or ic.get("name") or "")
-                    if cname and not p.startswith(f"{cname}::"):
-                        p = f"{cname}::{p}"
-                    ic["path"] = p
-                    existing.append(ic)
-                merged[key] = existing
+        merged = merge_crate_irs(loaded)
         return merged, errors
 
 
-def _rewrite_fmt_arg_values(node: Any, fn_rename: dict[str, str], used_helpers: set[str], *, is_main: bool) -> Any:
+def _rewrite_fmt_write_calls(node: Any) -> Any:
+    """Inside `impl fmt::Display::fmt`, rewrite `f.write_fmt(args)` -> `std::fmt::format(args)`."""
+    if isinstance(node, list):
+        return [_rewrite_fmt_write_calls(x) for x in node]
+    if not isinstance(node, dict):
+        return node
+    k = node.get("kind")
+    if k == "method_call" and node.get("method") == "write_fmt" and len(node.get("args") or []) == 1:
+        fmt_arg = node["args"][0]
+        return {
+            "kind": "call",
+            "callee": {"kind": "path", "path": "std::fmt::format"},
+            "args": [fmt_arg],
+            "ty": "str",
+        }
+    return {kk: _rewrite_fmt_write_calls(vv) for kk, vv in node.items()}
+
+
+def _rewrite_fmt_arg_values(
+    node: Any,
+    fn_rename: dict[str, str],
+    used_helpers: set[str],
+    *,
+    is_main: bool,
+    display_types: set[str] | None = None,
+) -> Any:
     """Rewrite only user argument expressions inside a std::fmt::Arguments block."""
     if not isinstance(node, dict) or node.get("kind") != "block":
         return node
     stmts = list(node.get("stmts") or [])
     if stmts and stmts[0].get("kind") == "let" and isinstance(stmts[0].get("init"), dict) and stmts[0]["init"].get("kind") == "tuple":
-        new_elems = [_rewrite_node(e, fn_rename, used_helpers, is_main=is_main) for e in (stmts[0]["init"].get("elems") or [])]
+        new_elems = []
+        for e in (stmts[0]["init"].get("elems") or []):
+            rew = _rewrite_node(e, fn_rename, used_helpers, is_main=is_main, display_types=display_types)
+            inner = rew.get("expr") if isinstance(rew, dict) and rew.get("kind") == "addr_of" and not rew.get("mut") else rew
+            ity = str((inner or {}).get("ty") or "").lstrip("&").strip() if isinstance(inner, dict) else ""
+            if display_types and ity in display_types:
+                rew = {"kind": "call", "callee": {"kind": "path", "path": f"{ity}._tf_display"}, "args": [inner], "ty": "str"}
+            elif display_types and "::" in ity and ity.split("::")[-1] in display_types:
+                short_ity = ity.split("::")[-1]
+                rew = {"kind": "call", "callee": {"kind": "path", "path": f"{short_ity}._tf_display"}, "args": [inner], "ty": "str"}
+            new_elems.append(rew)
         stmts[0] = dict(stmts[0], init=dict(stmts[0]["init"], elems=new_elems))
     return dict(node, stmts=stmts)
 
@@ -186,16 +201,43 @@ def _is_stdin_read_to_string(node: dict[str, Any]) -> bool:
     return callee.get("kind") == "path" and callee.get("path") == "std::io::stdin"
 
 
+def _contains_tf_exit(node: Any) -> bool:
+    if isinstance(node, list):
+        return any(_contains_tf_exit(x) for x in node)
+    if not isinstance(node, dict):
+        return False
+    callee = node.get("callee") or {}
+    if node.get("kind") == "call" and callee.get("kind") == "path" and callee.get("path") == "_tf_exit_u8":
+        return True
+    return any(_contains_tf_exit(v) for v in node.values())
+
+
+def _rewrite_exit_calls(node: Any, exit_fns: set[str]) -> Any:
+    if isinstance(node, list):
+        return [_rewrite_exit_calls(x, exit_fns) for x in node]
+    if not isinstance(node, dict):
+        return node
+    k = node.get("kind")
+    if k == "call":
+        callee = node.get("callee") or {}
+        if callee.get("kind") == "path" and callee.get("path") in exit_fns:
+            rew = {kk: _rewrite_exit_calls(vv, exit_fns) for kk, vv in node.items()}
+            rew["ty"] = "u8"
+            return {"kind": "return", "expr": rew, "ty": "!"}
+    return {kk: _rewrite_exit_calls(vv, exit_fns) for kk, vv in node.items()}
+
+
 def _rewrite_node(
     node: Any,
     fn_rename: dict[str, str],
     used_helpers: set[str],
     *,
     is_main: bool = False,
+    display_types: set[str] | None = None,
 ) -> Any:
     """Recursively rewrite crate-internal module paths and CLI/std calls in HIR JSON."""
     if isinstance(node, list):
-        return [_rewrite_node(x, fn_rename, used_helpers, is_main=is_main) for x in node]
+        return [_rewrite_node(x, fn_rename, used_helpers, is_main=is_main, display_types=display_types) for x in node]
     if not isinstance(node, dict):
         return node
 
@@ -207,11 +249,11 @@ def _rewrite_node(
 
     if _is_stdin_read_to_string(node):
         used_helpers.add("_tf_stdin_read_to_string")
-        args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main) for a in (node.get("args") or [])]
+        args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main, display_types=display_types) for a in (node.get("args") or [])]
         return {"kind": "call", "callee": {"kind": "path", "path": "_tf_stdin_read_to_string"}, "args": args, "ty": "std::result::Result<usize, std::string::String>"}
 
     if k == "addr_of" and node.get("mut") and isinstance(node.get("expr"), dict):
-        return _rewrite_node(node["expr"], fn_rename, used_helpers, is_main=is_main)
+        return _rewrite_node(node["expr"], fn_rename, used_helpers, is_main=is_main, display_types=display_types)
 
     raw_ty = node.get("ty")
     if isinstance(raw_ty, str):
@@ -221,11 +263,48 @@ def _rewrite_node(
 
     if k == "method_call":
         method = node.get("method", "")
-        rec = _rewrite_node(node.get("recv"), fn_rename, used_helpers, is_main=is_main)
-        args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main) for a in (node.get("args") or [])]
+        dpath = str(node.get("def_path") or "")
+        rec = _rewrite_node(node.get("recv"), fn_rename, used_helpers, is_main=is_main, display_types=display_types)
+        args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main, display_types=display_types) for a in (node.get("args") or [])]
+        # Dispatch `Display::to_string()` on user types that implement `fmt::Display`.
+        if method == "to_string" and len(args) == 0 and display_types and isinstance(rec, dict):
+            rty = str(rec.get("ty") or "").lstrip("&").strip()
+            short_rty = rty.split("::")[-1] if "::" in rty else rty
+            if rty in display_types:
+                return {"kind": "call", "callee": {"kind": "path", "path": f"{rty}._tf_display"}, "args": [rec], "ty": "str"}
+            if short_rty in display_types:
+                return {"kind": "call", "callee": {"kind": "path", "path": f"{short_rty}._tf_display"}, "args": [rec], "ty": "str"}
+        # Primary path: DefId / canonical def_path lookup in single STD_TABLE.
+        std_m = lookup_std(dpath)
+        if std_m is not None:
+            if std_m.mode == "identity" and len(args) == 0:
+                return rec
+            if std_m.mode == "helper":
+                helper_name = std_m.helper
+                if helper_name == "_tf_copy_from_slice_u8" and isinstance(rec, dict) and "u64" in str(rec.get("ty", "")):
+                    helper_name = "_tf_copy_from_slice_u64"
+                used_helpers.add(helper_name)
+                return {
+                    "kind": "call",
+                    "callee": {"kind": "path", "path": helper_name},
+                    "args": [rec, *args],
+                    "ty": std_m.ret_ty if std_m.ret_ty and std_m.ret_ty != "()" else (node.get("ty") or "()"),
+                }
         if method == "as_deref" and len(args) == 0:
             return rec
+        if method == "map" and len(args) == 1 and isinstance(args[0], dict):
+            ap = str(args[0].get("path") or "")
+            if args[0].get("kind") == "path" and ap in (
+                "String::as_str", "std::string::String::as_str", "core::string::String::as_str", "alloc::string::String::as_str",
+            ):
+                return rec
+        if method == "contains" and len(args) == 1 and isinstance(rec, dict) and "RangeInclusive" in str(rec.get("ty", "")):
+            used_helpers.add("_tf_range_inclusive_contains")
+            return {"kind": "call", "callee": {"kind": "path", "path": "_tf_range_inclusive_contains"}, "args": [rec, args[0]], "ty": "bool"}
         if method == "copy_from_slice" and len(args) == 1:
+            if isinstance(rec, dict) and "u64" in str(rec.get("ty", "")):
+                used_helpers.add("_tf_copy_from_slice_u64")
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_copy_from_slice_u64"}, "args": [rec, args[0]], "ty": "()"}
             used_helpers.add("_tf_copy_from_slice_u8")
             return {"kind": "call", "callee": {"kind": "path", "path": "_tf_copy_from_slice_u8"}, "args": [rec, args[0]], "ty": "()"}
         if method == "split_once" and len(args) == 1:
@@ -235,8 +314,25 @@ def _rewrite_node(
             used_helpers.add("_tf_vec_str_join")
             return {"kind": "call", "callee": {"kind": "path", "path": "_tf_vec_str_join"}, "args": [rec, args[0]], "ty": "str"}
         if method == "to_ascii_lowercase" and len(args) == 0:
+            rty = str(rec.get("ty", "")) if isinstance(rec, dict) else ""
+            if rty == "char" or rty == "u32":
+                used_helpers.add("_tf_char_to_ascii_lowercase")
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_char_to_ascii_lowercase"}, "args": [rec], "ty": "char"}
+            if rty == "u8":
+                used_helpers.add("_tf_u8_to_ascii_lowercase")
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_u8_to_ascii_lowercase"}, "args": [rec], "ty": "u8"}
             used_helpers.add("_tf_str_to_ascii_lowercase")
             return {"kind": "call", "callee": {"kind": "path", "path": "_tf_str_to_ascii_lowercase"}, "args": [rec], "ty": "str"}
+        if method == "to_ascii_uppercase" and len(args) == 0:
+            rty = str(rec.get("ty", "")) if isinstance(rec, dict) else ""
+            if rty == "char" or rty == "u32":
+                used_helpers.add("_tf_char_to_ascii_uppercase")
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_char_to_ascii_uppercase"}, "args": [rec], "ty": "char"}
+            if rty == "u8":
+                used_helpers.add("_tf_u8_to_ascii_uppercase")
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_u8_to_ascii_uppercase"}, "args": [rec], "ty": "u8"}
+            used_helpers.add("_tf_str_to_ascii_uppercase")
+            return {"kind": "call", "callee": {"kind": "path", "path": "_tf_str_to_ascii_uppercase"}, "args": [rec], "ty": "str"}
         if method == "is_ascii_hexdigit" and len(args) == 0:
             used_helpers.add("_tf_is_ascii_hexdigit")
             return {"kind": "call", "callee": {"kind": "path", "path": "_tf_is_ascii_hexdigit"}, "args": [rec], "ty": "bool"}
@@ -256,7 +352,22 @@ def _rewrite_node(
             helper = _CHECKED_INT_OPS[method]
             used_helpers.add(helper)
             return {"kind": "call", "callee": {"kind": "path", "path": helper}, "args": [rec, *args], "ty": node.get("ty", "std::option::Option<i64>")}
-        if method == "push" and len(args) == 1 and isinstance(rec, dict) and ("String" in str(rec.get("ty", "")) or rec.get("ty") == "str"):
+        if method == "cmp" and len(args) == 1 and isinstance(rec, dict):
+            rty = str(rec.get("ty", "")).lstrip("&").strip()
+            if rty in ("str", "String", "std::string::String", "alloc::string::String"):
+                used_helpers.add("_tf_cmp_str")
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_cmp_str"}, "args": [rec, args[0]], "ty": "Ordering"}
+            if rty in ("u8", "u16", "u32", "u64", "usize"):
+                used_helpers.add("_tf_cmp_u64")
+                a0 = rec if rty in ("u64", "usize") else {"kind": "cast", "expr": rec, "ty": "u64"}
+                a1 = args[0] if rty in ("u64", "usize") else {"kind": "cast", "expr": args[0], "ty": "u64"}
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_cmp_u64"}, "args": [a0, a1], "ty": "Ordering"}
+            if rty in ("i8", "i16", "i32", "i64", "isize"):
+                used_helpers.add("_tf_cmp_i64")
+                a0 = rec if rty in ("i64", "isize") else {"kind": "cast", "expr": rec, "ty": "i64"}
+                a1 = args[0] if rty in ("i64", "isize") else {"kind": "cast", "expr": args[0], "ty": "i64"}
+                return {"kind": "call", "callee": {"kind": "path", "path": "_tf_cmp_i64"}, "args": [a0, a1], "ty": "Ordering"}
+        if method == "push" and len(args) == 1 and isinstance(rec, dict) and ("String" in str(rec.get("ty", "")) or "str" in str(rec.get("ty", ""))):
             if str(args[0].get("ty", "")) == "char":
                 used_helpers.add("_tf_push_char")
                 return {"kind": "call", "callee": {"kind": "path", "path": "_tf_push_char"}, "args": [rec, args[0]], "ty": "()"}
@@ -279,37 +390,50 @@ def _rewrite_node(
         callee = node.get("callee") or node.get("fn") or {}
         if callee.get("kind") == "path":
             p = callee.get("path", "")
+            cdpath = str(callee.get("def_path") or p)
             raw_args = node.get("args") or []
+            std_c = lookup_std(cdpath)
+            if std_c is not None:
+                if std_c.mode == "identity" and len(raw_args) == 1:
+                    return _rewrite_node(raw_args[0], fn_rename, used_helpers, is_main=is_main, display_types=display_types)
+                if std_c.mode == "return_call":
+                    used_helpers.add(std_c.helper)
+                    args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main, display_types=display_types) for a in raw_args]
+                    return {"kind": "return", "expr": {"kind": "call", "callee": {"kind": "path", "path": std_c.helper}, "args": args, "ty": std_c.ret_ty}, "ty": "!"}
+                if std_c.mode == "helper" and std_c.helper != "_tf_env_args":
+                    used_helpers.add(std_c.helper)
+                    args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main, display_types=display_types) for a in raw_args]
+                    return {"kind": "call", "callee": {"kind": "path", "path": std_c.helper}, "args": args, "ty": node.get("ty") or std_c.ret_ty}
             if p == "std::fmt::format" and raw_args:
-                fmt_inner = _rewrite_fmt_arg_values(raw_args[0], fn_rename, used_helpers, is_main=is_main)
+                fmt_inner = _rewrite_fmt_arg_values(raw_args[0], fn_rename, used_helpers, is_main=is_main, display_types=display_types)
                 return dict(node, args=[fmt_inner])
             if p in ("std::io::_print", "std::io::_eprint"):
                 helper = "_tf_print" if p.endswith("_print") else "_tf_eprint"
                 used_helpers.add(helper)
                 fmt_arg = raw_args[0] if raw_args else {}
-                fmt_inner = _rewrite_fmt_arg_values(fmt_arg, fn_rename, used_helpers, is_main=is_main)
+                fmt_inner = _rewrite_fmt_arg_values(fmt_arg, fn_rename, used_helpers, is_main=is_main, display_types=display_types)
                 fmt_call = {"kind": "call", "callee": {"kind": "path", "path": "std::fmt::format"}, "args": [fmt_inner], "ty": "str"}
                 return {"kind": "call", "callee": {"kind": "path", "path": helper}, "args": [fmt_call], "ty": "()"}
             if p == "std::fs::read_to_string":
                 used_helpers.add("_tf_fs_read_to_string")
-                args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main) for a in raw_args]
+                args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main, display_types=display_types) for a in raw_args]
                 return {"kind": "call", "callee": {"kind": "path", "path": "_tf_fs_read_to_string"}, "args": args, "ty": "std::result::Result<std::string::String, std::string::String>"}
             if p == "std::fs::write":
                 used_helpers.add("_tf_fs_write")
-                args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main) for a in raw_args]
+                args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main, display_types=display_types) for a in raw_args]
                 return {"kind": "call", "callee": {"kind": "path", "path": "_tf_fs_write"}, "args": args, "ty": "std::result::Result<(), std::string::String>"}
             if p == "std::process::exit":
                 used_helpers.add("_tf_exit_u8")
-                args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main) for a in raw_args]
+                args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main, display_types=display_types) for a in raw_args]
                 return {"kind": "return", "expr": {"kind": "call", "callee": {"kind": "path", "path": "_tf_exit_u8"}, "args": args, "ty": "u8"}, "ty": "!"}
             if p in ("std::process::ExitCode::from", "ExitCode::from", "std::path::PathBuf::from", "PathBuf::from", "std::path::Path::new", "Path::new") and len(raw_args) == 1:
-                return _rewrite_node(raw_args[0], fn_rename, used_helpers, is_main=is_main)
+                return _rewrite_node(raw_args[0], fn_rename, used_helpers, is_main=is_main, display_types=display_types)
             if p == "std::env::args" and len(raw_args) == 0:
                 used_helpers.add("std.os.args")
                 return {"kind": "call", "callee": {"kind": "path", "path": "_tf_env_args"}, "args": [], "ty": "std::vec::Vec<std::string::String>"}
             if p in ("core::num::<impl u64>::from_le_bytes", "std::num::<impl u64>::from_le_bytes", "u64::from_le_bytes") and len(raw_args) == 1:
                 used_helpers.add("_tf_u64_from_le_bytes")
-                args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main) for a in raw_args]
+                args = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main, display_types=display_types) for a in raw_args]
                 return {"kind": "call", "callee": {"kind": "path", "path": "_tf_u64_from_le_bytes"}, "args": args, "ty": "u64"}
             resolved_p = fn_rename.get(p)
             if not resolved_p:
@@ -320,11 +444,15 @@ def _rewrite_node(
                 out = dict(node)
                 key = "callee" if "callee" in node else "fn"
                 out[key] = dict(callee, path=resolved_p)
-                out["args"] = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main) for a in raw_args]
+                out["args"] = [_rewrite_node(a, fn_rename, used_helpers, is_main=is_main, display_types=display_types) for a in raw_args]
                 return out
 
     if k == "path":
         p = node.get("path", "")
+        pdpath = str(node.get("def_path") or p)
+        std_p = lookup_std(pdpath)
+        if std_p is not None and std_p.mode == "const":
+            return {"kind": "lit", "ty": std_p.const_ty, "value": std_p.const_val}
         if p in ("std::process::ExitCode::SUCCESS", "ExitCode::SUCCESS"):
             return {"kind": "lit", "ty": "u8", "value": "0"}
         if p in ("std::process::ExitCode::FAILURE", "ExitCode::FAILURE"):
@@ -339,23 +467,32 @@ def _rewrite_node(
             sep = it["args"][0]
             if str(sep.get("ty", "")) == "char":
                 used_helpers.add("_tf_split_char")
-                rec = _rewrite_node(it.get("recv"), fn_rename, used_helpers, is_main=is_main)
-                sep_n = _rewrite_node(sep, fn_rename, used_helpers, is_main=is_main)
-                body = _rewrite_node(node.get("body"), fn_rename, used_helpers, is_main=is_main)
+                rec = _rewrite_node(it.get("recv"), fn_rename, used_helpers, is_main=is_main, display_types=display_types)
+                sep_n = _rewrite_node(sep, fn_rename, used_helpers, is_main=is_main, display_types=display_types)
+                body = _rewrite_node(node.get("body"), fn_rename, used_helpers, is_main=is_main, display_types=display_types)
                 return dict(node, iter={"kind": "call", "callee": {"kind": "path", "path": "_tf_split_char"}, "args": [rec, sep_n], "ty": "std::vec::Vec<&str>"}, body=body)
 
-    return {key: _rewrite_node(val, fn_rename, used_helpers, is_main=is_main) for key, val in node.items()}
+    return {key: _rewrite_node(val, fn_rename, used_helpers, is_main=is_main, display_types=display_types) for key, val in node.items()}
 
 
 def _build_synthetic_ir(raw_ir: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str], set[str]]:
-    """Transform whole-crate HIR into a single flat IR with generic mangled module names and CLI helpers."""
+    """Transform whole-crate HIR into a single flat IR with DefId-unique names and std helpers."""
     ir = copy.deepcopy(raw_ir)
     fn_rename: dict[str, str] = {}
     used_helpers: set[str] = set()
 
+    # Step 1: resolve every local item by compiler DefId (handles modules, re-exports, aliases, lib+bin, dupes).
+    did_to_name, const_defs = build_def_id_tables(ir)
     for fn in ir.get("functions", []):
+        fdid = str(fn.get("def_id") or "")
         orig_name = fn.get("path") or fn.get("name") or ""
-        if "::" in orig_name:
+        if fdid and fdid in did_to_name:
+            mangled = did_to_name[fdid]
+            if orig_name:
+                fn_rename[orig_name] = mangled
+            fn["name"] = mangled
+            fn["path"] = mangled
+        elif "::" in orig_name:
             mangled = _mangle_path(orig_name)
             fn_rename[orig_name] = mangled
             fn["name"] = mangled
@@ -375,15 +512,38 @@ def _build_synthetic_ir(raw_ir: dict[str, Any]) -> tuple[dict[str, Any], dict[st
                 if isinstance(f.get("orig_ty"), str):
                     f["orig_ty"] = normalize_std_cli_type(f["orig_ty"])
 
+    # Step 3b: lower `impl fmt::Display` methods into `fn T._tf_display(me: T) -> str`.
+    display_types: set[str] = set()
+    new_methods: list[dict[str, Any]] = []
     for m in ir.get("methods", []):
-        m["body"] = _rewrite_node(m.get("body"), fn_rename, used_helpers, is_main=False)
+        trait = str(m.get("trait") or "")
+        if trait in ("core::fmt::Display", "std::fmt::Display") and m.get("name") == "fmt":
+            mtype = str(m.get("type") or "")
+            if mtype:
+                display_types.add(mtype)
+                mc = copy.deepcopy(m)
+                mc["name"] = "_tf_display"
+                mc["path"] = f"{mtype}::_tf_display"
+                mc["params"] = (mc.get("params") or [])[:1]
+                mc["result"] = "str"
+                mc["result_is_ref"] = False
+                mc["body"] = _rewrite_fmt_write_calls(mc.get("body"))
+                new_methods.append(mc)
+                continue
+        new_methods.append(m)
+    ir["methods"] = new_methods
+
+    for m in ir.get("methods", []):
+        m_body = resolve_ir_node_by_def_id(m.get("body"), did_to_name, const_defs)
+        m["body"] = _rewrite_node(m_body, fn_rename, used_helpers, is_main=False, display_types=display_types)
         for p in m.get("params") or []:
             if isinstance(p.get("ty"), str):
                 p["ty"] = normalize_std_cli_type(p["ty"])
 
     for fn in ir.get("functions", []):
         is_main = (fn.get("name") == "main")
-        fn["body"] = _rewrite_node(fn.get("body"), fn_rename, used_helpers, is_main=is_main)
+        fn_body = resolve_ir_node_by_def_id(fn.get("body"), did_to_name, const_defs)
+        fn["body"] = _rewrite_node(fn_body, fn_rename, used_helpers, is_main=is_main, display_types=display_types)
         if isinstance(fn.get("result"), str) and "ExitCode" in fn["result"]:
             fn["result"] = normalize_std_cli_type(fn["result"])
         if isinstance(fn.get("ret"), str) and "ExitCode" in fn["ret"]:
@@ -412,6 +572,7 @@ def _build_synthetic_ir(raw_ir: dict[str, Any]) -> tuple[dict[str, Any], dict[st
         {"name": "_tf_checked_rem_i64", "params": [{"name": "a", "ty": "i64"}, {"name": "b", "ty": "i64"}], "ret": "std::option::Option<i64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_checked_neg_i64", "params": [{"name": "a", "ty": "i64"}], "ret": "std::option::Option<i64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_copy_from_slice_u8", "params": [{"name": "dst", "ty": "&mut std::vec::Vec<u8>"}, {"name": "src", "ty": "std::vec::Vec<u8>"}], "ret": "()", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_copy_from_slice_u64", "params": [{"name": "dst", "ty": "&mut std::vec::Vec<u64>"}, {"name": "src", "ty": "std::vec::Vec<u64>"}], "ret": "()", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_str_split_once", "params": [{"name": "s", "ty": "&str"}, {"name": "pat", "ty": "&str"}], "ret": "std::option::Option<(&str, &str)>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_vec_str_join", "params": [{"name": "parts", "ty": "std::vec::Vec<std::string::String>"}, {"name": "sep", "ty": "&str"}], "ret": "std::string::String", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_str_to_ascii_lowercase", "params": [{"name": "s", "ty": "&str"}], "ret": "std::string::String", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
@@ -421,12 +582,53 @@ def _build_synthetic_ir(raw_ir: dict[str, Any]) -> tuple[dict[str, Any], dict[st
         {"name": "_tf_path_extension", "params": [{"name": "path", "ty": "&str"}], "ret": "std::option::Option<std::string::String>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_u64_from_le_bytes", "params": [{"name": "b", "ty": "std::vec::Vec<u8>"}], "ret": "u64", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
         {"name": "_tf_str_bytes", "params": [{"name": "s", "ty": "&str"}], "ret": "std::vec::Vec<u8>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_path_is_file", "params": [{"name": "path", "ty": "&str"}], "ret": "bool", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_path_join", "params": [{"name": "base", "ty": "&str"}, {"name": "child", "ty": "&str"}], "ret": "std::string::String", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_is_ascii_alphabetic", "params": [{"name": "ch", "ty": "char"}], "ret": "bool", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_is_ascii_alphabetic_u8", "params": [{"name": "b", "ty": "u8"}], "ret": "bool", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_is_ascii_hexdigit_u8", "params": [{"name": "b", "ty": "u8"}], "ret": "bool", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_u8_to_ascii_lowercase", "params": [{"name": "b", "ty": "u8"}], "ret": "u8", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_u8_to_ascii_uppercase", "params": [{"name": "b", "ty": "u8"}], "ret": "u8", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_str_to_ascii_uppercase", "params": [{"name": "s", "ty": "&str"}], "ret": "std::string::String", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_str_strip_prefix", "params": [{"name": "s", "ty": "&str"}, {"name": "prefix", "ty": "&str"}], "ret": "std::option::Option<std::string::String>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_str_strip_suffix", "params": [{"name": "s", "ty": "&str"}, {"name": "suffix", "ty": "&str"}], "ret": "std::option::Option<std::string::String>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_range_inclusive_new", "params": [{"name": "start", "ty": "u64"}, {"name": "end", "ty": "u64"}], "ret": "std::ops::RangeInclusive<u64>", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_range_inclusive_contains", "params": [{"name": "r", "ty": "std::ops::RangeInclusive<u64>"}, {"name": "v", "ty": "u64"}], "ret": "bool", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_char_to_ascii_lowercase", "params": [{"name": "ch", "ty": "char"}], "ret": "char", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_char_to_ascii_uppercase", "params": [{"name": "ch", "ty": "char"}], "ret": "char", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_cmp_str", "params": [{"name": "a", "ty": "&str"}, {"name": "b", "ty": "&str"}], "ret": "Ordering", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_cmp_i64", "params": [{"name": "a", "ty": "i64"}, {"name": "b", "ty": "i64"}], "ret": "Ordering", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
+        {"name": "_tf_cmp_u64", "params": [{"name": "a", "ty": "u64"}, {"name": "b", "ty": "u64"}], "ret": "Ordering", "body": {"kind": "unit", "ty": "()"}, "is_stub": True},
     ]
+
+    exit_fns: set[str] = set()
+    for fn in ir.get("functions", []):
+        if fn.get("name") != "main" and fn.get("result") == "!" and _contains_tf_exit(fn.get("body")):
+            fn["result"] = "u8"
+            fn["ret"] = "u8"
+            exit_fns.add(fn["name"])
+    if exit_fns:
+        used_helpers.add("_tf_exit_u8")
+        for fn in ir.get("functions", []):
+            if fn.get("name") == "main":
+                fn["body"] = _rewrite_exit_calls(fn.get("body"), exit_fns)
 
     for fn in ir.get("functions", []):
         if fn.get("name") == "main" and "_tf_exit_u8" in used_helpers:
             fn["result"] = "u8"
             fn["ret"] = "u8"
+            body = fn.get("body")
+            if isinstance(body, dict) and body.get("kind") == "block":
+                tail = body.get("tail")
+                stmts = list(body.get("stmts") or [])
+                if tail is not None:
+                    stmts.append({"kind": "expr_stmt", "expr": tail})
+                fn["body"] = {
+                    "kind": "block",
+                    "ty": "u8",
+                    "stmts": stmts,
+                    "tail": {"kind": "lit", "ty": "u8", "value": "0"},
+                }
 
     ir["functions"] = list(ir.get("functions", [])) + helper_stubs
     return ir, fn_rename, used_helpers
@@ -471,7 +673,11 @@ def convert_cli_crate(
             "fn_count": len(raw_ir.get("functions", [])),
         }
 
-    blood_src = _assemble_blood_program(lowered.get("blood_code", ""), used_helpers)
+    blood_code_raw = lowered.get("blood_code", "")
+    for fmt_h in ("_tf_hex_u8_lower", "_tf_hex_u8_upper", "_tf_debug_str", "_tf_debug_char", "_tf_push_char"):
+        if f"{fmt_h}(" in blood_code_raw:
+            used_helpers.add(fmt_h)
+    blood_src = _assemble_blood_program(blood_code_raw, used_helpers)
     out_dir = out_dir.resolve()
     mkdir(out_dir)
     pkg_name = re.sub(r"[^a-zA-Z0-9_]", "_", crate_dir.name) or "app"

@@ -70,7 +70,10 @@ def find_cargo_roots(root: Path) -> list[Path]:
 def _first_error_line(text: str) -> str:
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     for ln in lines:
-        if ln.startswith("error[") or ln.startswith("error:"):
+        if "[check] rejected" in ln:
+            return ln[:220]
+    for ln in lines:
+        if ln.startswith("error[") or (ln.startswith("error:") and "definition(s) refused" not in ln):
             return ln[:220]
     for ln in lines:
         if "error" in ln.lower() or "failed" in ln.lower():
@@ -697,6 +700,9 @@ def _record_crate_oracle_cases(
     ir_methods: list[dict[str, Any]] | None = None,
     image: str = DEFAULT_SANDBOX_IMAGE,
     mut_ref_params: list[bool] | None = None,
+    force_in_crate: bool = False,
+    target_kind: str = "lib",
+    target_bin: str = "",
 ) -> list[PortCase]:
     """Compile and run a temporary bin oracle inside the disposable crate copy under --network=none."""
     opt_inner = parse_option_type(result_type)
@@ -792,7 +798,7 @@ def _record_crate_oracle_cases(
     if mut_ref_params:
         obs_types.extend(pt for pt, m in zip(param_types, mut_ref_params) if m)
     priv_obs_structs = _needs_in_crate_structs(obs_types)
-    in_crate = bool(priv_obs_structs)
+    in_crate = bool(priv_obs_structs) or force_in_crate or (target_kind == "bin")
     root_prefix = "crate" if in_crate else crate_name
     submod_helpers: dict[str, tuple[str, list[str]]] = {}  # sname -> (mod_path, helper_code)
     for sn in sorted(priv_obs_structs):
@@ -1119,9 +1125,16 @@ def _record_crate_oracle_cases(
     rel_manifest = manifest_toml.relative_to(crate_copy).as_posix()
 
     if in_crate:
-        lib_rs = _find_lib_rs_path(pkg_dir)
-        if lib_rs is None:
-            raise Problem(f"in-crate oracle requires lib.rs for crate {crate_name}")
+        if target_kind == "bin":
+            lib_rs = pkg_dir / "src" / "main.rs"
+            if not lib_rs.is_file():
+                raise Problem(f"in-crate bin oracle requires src/main.rs for crate {crate_name}")
+            test_target_flag = f"--bin {target_bin or crate_name}"
+        else:
+            lib_rs = _find_lib_rs_path(pkg_dir)
+            if lib_rs is None:
+                raise Problem(f"in-crate oracle requires lib.rs for crate {crate_name}")
+            test_target_flag = "--lib"
         backups: list[tuple[Path, str]] = []
         try:
             # Inject submodule read-only field observers if any private struct lives in a submodule
@@ -1135,12 +1148,12 @@ def _record_crate_oracle_cases(
                 orig_txt = fpath.read_text(encoding="utf-8")
                 backups.append((fpath, orig_txt))
                 fpath.write_text(orig_txt + "\n\n" + "\n\n".join(hlines) + "\n", encoding="utf-8")
-            # Append in-crate oracle module to lib_rs (or append if lib_rs was already backed up)
+            # Append in-crate oracle module to lib_rs/main_rs (or append if already backed up)
             cur_lib = lib_rs.read_text(encoding="utf-8")
             if all(p != lib_rs for p, _ in backups):
                 backups.append((lib_rs, cur_lib))
             lib_rs.write_text(cur_lib + "\n\n" + "\n".join(lines) + "\n", encoding="utf-8")
-            cmd = f"cargo test --offline --manifest-path /crate/{rel_manifest} --lib _tf_oracle_mod::_tf_run -- --exact --nocapture"
+            cmd = f"cargo test --offline --manifest-path /crate/{rel_manifest} {test_target_flag} _tf_oracle_mod::_tf_run -- --exact --nocapture"
             proc = subprocess.run(
                 [
                     "docker", "run", "--rm", "--network=none",
@@ -1387,6 +1400,8 @@ def evaluate_cargo_root(
     eval_cache_dir: Path | None = None,
     use_cache: bool = True,
     include_blood_code: bool = False,
+    include_private: bool = False,
+    include_bins: bool = False,
 ) -> dict[str, Any]:
     """Vendor, analyze with RUSTC_WRAPPER, build lib, and port+verify functions on a disposable copy."""
     manifest_dir = manifest_dir.resolve()
@@ -1394,6 +1409,8 @@ def evaluate_cargo_root(
     src_key = ""
     img_id = ""
     cache_sub = "eval_code" if include_blood_code else "eval"
+    if include_private or include_bins:
+        cache_sub += "_hybrid"
     if use_cache and eval_cache_dir is not None:
         eval_cache_dir = eval_cache_dir.resolve()
         src_key = crate_source_key(manifest_dir)
@@ -1490,12 +1507,22 @@ def evaluate_cargo_root(
             ).encode("utf-8"),
         )
 
+        _has_lib_target = (manifest_copy / "src" / "lib.rs").is_file() or "[lib]" in (manifest_copy / "Cargo.toml").read_text(encoding="utf-8", errors="replace")
+        _has_bin_target = (manifest_copy / "src" / "main.rs").is_file() or (manifest_copy / "src" / "bin").is_dir() or "[[bin]]" in (manifest_copy / "Cargo.toml").read_text(encoding="utf-8", errors="replace")
+        if _has_lib_target and _has_bin_target:
+            _check_targets = "--lib --bins"
+        elif _has_lib_target:
+            _check_targets = "--lib"
+        elif _has_bin_target:
+            _check_targets = "--bins"
+        else:
+            _check_targets = ""
         # Build rustc_ir and run cargo check + cargo build --lib in --network=none
         cmd = (
             "cp /tools/rustc_wrapper.sh /tmp/rustc_wrapper.sh && "
             "chmod +x /tmp/rustc_wrapper.sh && "
             "rustc /tools/rustc_ir.rs -o /tmp/rustc_ir && "
-            "CARGO_TARGET_DIR=/tmp/ir_target RUSTC_WRAPPER=/tmp/rustc_wrapper.sh cargo check --offline --workspace --lib --bins && "
+            f"CARGO_TARGET_DIR=/tmp/ir_target RUSTC_WRAPPER=/tmp/rustc_wrapper.sh cargo check --offline --workspace {_check_targets} && "
             "if cargo build --offline --workspace --lib; then true; else echo 'NO_LIB_OR_BUILD_FAIL' >&2; fi"
         )
         proc = subprocess.run(
@@ -1607,7 +1634,7 @@ def evaluate_cargo_root(
                         "reason": _normalize_error(breason or "unsupported by deterministic lowering"),
                     })
                     continue
-                if ctype != "lib" or not has_lib:
+                if not include_bins and (ctype != "lib" or not has_lib):
                     items.append({
                         "crate": crate_label,
                         "file": cname,
@@ -1617,7 +1644,7 @@ def evaluate_cargo_root(
                         "reason": f"binary-only target (no lib{cname}.rlib)",
                     })
                     continue
-                if not entry.get("public"):
+                if not include_private and not entry.get("public"):
                     items.append({
                         "crate": crate_label,
                         "file": cname,
@@ -1743,11 +1770,16 @@ def evaluate_cargo_root(
                         if isinstance(cached_rec, list):
                             recorded = [PortCase(args=c["args"], expected=c["expected"]) for c in cached_rec]
                     if recorded is None:
+                        _is_bin_target = (ctype == "bin") or (not has_lib)
+                        _is_priv_fn = not bool(entry.get("public"))
                         recorded = _record_crate_oracle_cases(
                             crate_copy, manifest_copy, vendor_dir, cname, fn_oracle_path,
                             oracle_params, sub_entry["result"], inputs, ir_structs, ir_enums,
                             ir_methods=ir.get("methods", []), image=image,
                             mut_ref_params=mut_ref_params,
+                            force_in_crate=_is_priv_fn or _is_bin_target,
+                            target_kind="bin" if _is_bin_target else "lib",
+                            target_bin=cname if _is_bin_target else "",
                         )
                         if use_cache and eval_cache_dir is not None and oracle_key:
                             _write_json_cache(
@@ -2137,7 +2169,9 @@ def group_blocked_errors(items: list[dict[str, Any]]) -> dict[str, list[dict[str
         if it["status"] in ("verified", "tested, limited"):
             continue
         cat = it.get("category", "unsupported_feature")
-        reason = it.get("reason") or "unknown error"
+        reason = str(it.get("reason") or "").strip()
+        if not reason or reason == "None":
+            reason = "unknown error"
         buckets[(cat, reason)].append(f"{it['crate']}::{it['file']}::{it['name']}")
 
     out: dict[str, list[dict[str, Any]]] = {
@@ -2244,6 +2278,8 @@ def _evaluate_crate_dir(
     partial_dir: Path | None = None,
     resume: bool = False,
     include_blood_code: bool = False,
+    include_private: bool = False,
+    include_bins: bool = False,
     progress: bool = False,
 ) -> dict[str, Any]:
     import sys as _sys
@@ -2265,7 +2301,7 @@ def _evaluate_crate_dir(
     for idx, croot in enumerate(cargo_roots, 1):
         t0 = _time.monotonic()
         sub_label = crate_label if n_roots == 1 else f"{crate_label}/{croot.relative_to(crate_dir).as_posix()}"
-        key = eval_cache_key(sub_label, croot, image) + (":code" if include_blood_code else "")
+        key = eval_cache_key(sub_label, croot, image) + (":code" if include_blood_code else "") + (":priv" if include_private else "") + (":bin" if include_bins else "")
         pfile = None
         if partial_dir is not None:
             slug = hashlib.sha256(sub_label.encode("utf-8")).hexdigest()[:12]
@@ -2285,6 +2321,8 @@ def _evaluate_crate_dir(
                 eval_cache_dir=eval_cache_dir,
                 use_cache=use_cache,
                 include_blood_code=include_blood_code,
+                include_private=include_private,
+                include_bins=include_bins,
             )
             if pfile is not None:
                 _write_json_cache(pfile, key, res)

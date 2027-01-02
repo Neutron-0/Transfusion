@@ -20,7 +20,7 @@ def is_non_copy_borrowed_view(node: dict[str, Any]) -> bool:
         k = cur.get("kind")
         if k in ("addr_of", "deref"):
             cur = cur.get("expr")
-        elif k == "method_call" and cur.get("method") in ("as_str", "as_bytes") and not (cur.get("args") or []):
+        elif k == "method_call" and cur.get("method") in ("as_str", "as_bytes", "to_string", "to_owned") and not (cur.get("args") or []):
             cur = cur.get("recv")
         else:
             break

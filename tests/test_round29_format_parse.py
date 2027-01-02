@@ -74,9 +74,9 @@ pub fn neg_fmt_float(x: f64) -> String {
 '''
         res = self._eval("fmt_test", lib_rs)
         by_name = {it["name"]: it for it in res["items"]}
-        for fn in ("fmt_const", "fmt_int_str", "fmt_captured_bool", "fmt_min_max"):
+        for fn in ("fmt_const", "fmt_int_str", "fmt_captured_bool", "fmt_min_max", "neg_fmt_positional"):
             self.assertEqual(by_name[fn]["status"], "verified", f"{fn}: {by_name[fn]}")
-        for fn in ("neg_fmt_width", "neg_fmt_debug", "neg_fmt_positional", "neg_fmt_float"):
+        for fn in ("neg_fmt_width", "neg_fmt_debug", "neg_fmt_float"):
             self.assertEqual(by_name[fn]["status"], "blocked", f"{fn} should stay blocked: {by_name[fn]}")
 
     def test_parse_int_positive_and_negative(self) -> None:

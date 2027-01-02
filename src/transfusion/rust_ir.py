@@ -1,6 +1,7 @@
 """Compiler-backed Rust IR extraction (rustc_driver) and Blood lowering."""
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
@@ -17,9 +18,28 @@ DEFAULT_SANDBOX_IMAGE = os.environ.get("TRANSFUSION_SANDBOX_IMAGE") or "tf-sandb
 _THREAD_CTX = threading.local()
 RUSTC_IR_RS = Path(__file__).resolve().parent / "rustc_ir.rs"
 RUSTC_COUNT_RS = Path(__file__).resolve().parent / "rustc_count.rs"
-_SCALARS = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f64", "bool", "str", "&[u8]"}
-_INT_TYPES = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64"}
-_BIN_OPS = {"+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "&", "|", "^", "<<", ">>"}
+from .rust_ir_types import (
+    _BIN_OPS,
+    _BLOOD_RESERVED_IDENTS,
+    _BUILTIN_OPT_RES_CTORS,
+    _INT_TYPES,
+    _SCALARS,
+    _blood_ident,
+    _builtin_opt_res_ctor,
+    _format_type_params,
+    _is_fixed_array,
+    _normalize_inner_ty,
+    _parse_generic_app,
+    _split_top_level_type_args,
+    parse_box_type,
+    parse_map_type,
+    parse_option_type,
+    parse_result_type,
+    parse_set_type,
+    parse_slice_type,
+    parse_tuple_type,
+    parse_vec_type,
+)
 
 
 def detect_rust_edition(source_path: Path) -> str:
@@ -118,193 +138,6 @@ def extract_rust_ir(source_path: Path, *, image: str = DEFAULT_SANDBOX_IMAGE, ed
         raise Problem("rustc_ir produced no JSON output")
 
 
-def _is_fixed_array(ty: str) -> tuple[str, int] | None:
-    import re
-    m = re.fullmatch(r"\[(i8|u8|i16|u16|i32|u32|i64|u64); (\d+)\]", ty)
-    if m:
-        return m.group(1), int(m.group(2))
-    return None
-
-
-def _split_top_level_type_args(s: str) -> list[str]:
-    parts: list[str] = []
-    depth = 0
-    start = 0
-    for i, ch in enumerate(s):
-        if ch in "<([":
-            depth += 1
-        elif ch in ">)]":
-            depth -= 1
-        elif ch == "," and depth == 0:
-            parts.append(s[start:i].strip())
-            start = i + 1
-    parts.append(s[start:].strip())
-    return parts
-
-
-def parse_option_type(ty: str) -> str | None:
-    """Return inner type if ty is Option<T>, else None."""
-    for prefix in ("std::option::Option<", "core::option::Option<", "Option<"):
-        if ty.startswith(prefix) and ty.endswith(">"):
-            inner = ty[len(prefix):-1].strip()
-            if inner:
-                return inner
-    return None
-
-
-def parse_result_type(ty: str) -> tuple[str, str] | None:
-    """Return (ok_ty, err_ty) if ty is Result<T, E>, else None."""
-    for prefix in ("std::result::Result<", "core::result::Result<", "Result<"):
-        if ty.startswith(prefix) and ty.endswith(">"):
-            inner = ty[len(prefix):-1].strip()
-            parts = _split_top_level_type_args(inner)
-            if len(parts) == 2 and parts[0] and parts[1]:
-                return parts[0], parts[1]
-    return None
-
-
-def parse_vec_type(ty: str) -> str | None:
-    """Return element type if ty is Vec<T>, else None."""
-    for prefix in ("std::vec::Vec<", "alloc::vec::Vec<", "Vec<"):
-        if ty.startswith(prefix) and ty.endswith(">"):
-            inner = ty[len(prefix):-1].strip()
-            if inner:
-                return inner
-    return None
-
-
-def parse_slice_type(ty: str) -> str | None:
-    """Return element type if ty is &[T] or [T] (excluding fixed-size arrays), else None."""
-    t = ty.strip()
-    if t.startswith("&[") and t.endswith("]"):
-        inner = t[2:-1].strip()
-        if inner and ";" not in inner:
-            return inner
-    if t.startswith("[") and t.endswith("]") and ";" not in t:
-        inner = t[1:-1].strip()
-        if inner:
-            return inner
-    return None
-
-
-def parse_map_type(ty: str) -> tuple[str, str] | None:
-    """Return (key_ty, val_ty) for HashMap<K, V> or Map<K, V> (order-independent ops only)."""
-    for prefix in ("std::collections::HashMap<", "std::collections::hash_map::HashMap<", "HashMap<", "Map<"):
-        if ty.startswith(prefix) and ty.endswith(">"):
-            inner = ty[len(prefix):-1].strip()
-            parts = _split_top_level_type_args(inner)
-            if len(parts) == 2 and parts[0] and parts[1]:
-                return parts[0], parts[1]
-    return None
-
-
-def parse_set_type(ty: str) -> str | None:
-    """Return element type for HashSet<T> or Set<T> (order-independent ops only)."""
-    for prefix in ("std::collections::HashSet<", "std::collections::hash_set::HashSet<", "HashSet<", "Set<"):
-        if ty.startswith(prefix) and ty.endswith(">"):
-            inner = ty[len(prefix):-1].strip()
-            if inner:
-                return inner
-    return None
-
-
-def parse_tuple_type(ty: str) -> list[str] | None:
-    """Return element types if ty is a non-empty tuple `(T1, T2, ...)`, else None."""
-    t = ty.strip()
-    if not (t.startswith("(") and t.endswith(")")) or t == "()":
-        return None
-    inner = t[1:-1].strip()
-    if not inner:
-        return None
-    parts = [p.strip() for p in _split_top_level_type_args(inner) if p.strip()]
-    if len(parts) >= 1:
-        return parts
-    return None
-
-
-_BUILTIN_OPT_RES_CTORS = {
-    "std::option::Option::Some": ".Some",
-    "core::option::Option::Some": ".Some",
-    "std::prelude::v1::Some": ".Some",
-    "core::prelude::v1::Some": ".Some",
-    "Option::Some": ".Some",
-    "Some": ".Some",
-    "std::option::Option::None": ".None",
-    "core::option::Option::None": ".None",
-    "std::prelude::v1::None": ".None",
-    "core::prelude::v1::None": ".None",
-    "Option::None": ".None",
-    "None": ".None",
-    "std::result::Result::Ok": ".Ok",
-    "core::result::Result::Ok": ".Ok",
-    "std::prelude::v1::Ok": ".Ok",
-    "core::prelude::v1::Ok": ".Ok",
-    "Result::Ok": ".Ok",
-    "Ok": ".Ok",
-    "std::result::Result::Err": ".Err",
-    "core::result::Result::Err": ".Err",
-    "std::prelude::v1::Err": ".Err",
-    "core::prelude::v1::Err": ".Err",
-    "Result::Err": ".Err",
-    "Err": ".Err",
-}
-
-
-def _builtin_opt_res_ctor(path: str) -> str | None:
-    if path in _BUILTIN_OPT_RES_CTORS:
-        return _BUILTIN_OPT_RES_CTORS[path]
-    if path.startswith(("std::", "core::")):
-        tail = path.split("::")[-1]
-        if tail in ("Some", "None", "Ok", "Err"):
-            return f".{tail}"
-    return None
-
-
-def _normalize_inner_ty(ty: str) -> str:
-    if ty in ("&str", "String", "std::string::String", "alloc::string::String"):
-        return "str"
-    if ty == "usize":
-        return "u64"
-    if ty == "isize":
-        return "i64"
-    return ty
-
-
-def _parse_generic_app(ty: str) -> tuple[str, list[str]] | None:
-    """Return (base_name, [arg1, ...]) for simple generic type applications like Wrap<T>."""
-    lt = ty.find("<")
-    if lt is None or not ty.endswith(">"):
-        return None
-    base = ty[:lt].strip()
-    if not base or not base.replace("::", "").replace("_", "").isalnum():
-        return None
-    inner = ty[lt + 1:-1].strip()
-    if not inner:
-        return None
-    args = _split_top_level_type_args(inner)
-    if not all(args):
-        return None
-    return base, args
-
-
-_BLOOD_RESERVED_IDENTS = frozenset({"region"})
-
-
-def _blood_ident(name: str) -> str:
-    return f"r#{name}" if name in _BLOOD_RESERVED_IDENTS else name
-
-
-def _format_type_params(type_params: list[dict[str, Any]]) -> str:
-    if not type_params:
-        return ""
-    parts = []
-    for tp in type_params:
-        bounds = tp.get("bounds") or []
-        if bounds:
-            parts.append(f"{tp['name']}: {' + '.join(bounds)}")
-        else:
-            parts.append(tp["name"])
-    return "<" + ", ".join(parts) + ">"
 
 
 def _mentions_any_type_param(ty: str, tparams: set[str]) -> bool:
@@ -513,22 +346,37 @@ def _check_ty(
     allow_string: bool = True,
     type_params: frozenset[str] | set[str] = frozenset(),
 ) -> str:
-    if ty in ("String", "std::string::String", "alloc::string::String") and allow_string:
+    t = ty.strip()
+    if t in ("String", "std::string::String", "alloc::string::String") and allow_string:
         return "str"
-    if ty == "char":
+    if t in ("&str", "&'static str") or (t.startswith("&'") and t.endswith(" str")):
+        return "str"
+    if t in ("std::cmp::Ordering", "core::cmp::Ordering", "Ordering"):
+        return "Ordering"
+    if t == "char":
         return "u32"
-    if ty == "usize":
+    if t == "usize":
         return "u64"
-    if ty == "isize":
+    if t == "isize":
         return "i64"
-    if ty in type_params:
-        return ty
-    if ty in _SCALARS or ty in known_types or ty == "()" or _is_fixed_array(ty) is not None:
-        return ty
-    if "::" in ty:
-        short = ty.split("::")[-1]
+    if t in type_params:
+        return t
+    if t in _SCALARS or t in known_types or t == "()":
+        return t
+    arr = _is_fixed_array(t)
+    if arr is not None:
+        elem_t, arr_n = arr
+        norm_e = _normalize_inner_ty(elem_t)
+        return f"[{norm_e}; {arr_n}]"
+    if "::" in t:
+        short = t.split("::")[-1]
         if short in known_types:
             return short
+    box_inner = parse_box_type(t)
+    if box_inner is not None:
+        inner_checked = _check_ty(_normalize_inner_ty(box_inner), known_types, allow_string=allow_string, type_params=type_params)
+        return f"Box<{inner_checked}>"
+    ty = t
     tup_elems = parse_tuple_type(ty)
     if tup_elems is not None:
         checked = [_check_ty(et, known_types, allow_string=allow_string, type_params=type_params) for et in tup_elems]
@@ -754,6 +602,23 @@ def _try_lower_opt_res_combinator(
         if meth == "unwrap_or_else" and len(args) == 1 and args[0].get("kind") == "closure":
             d = _lower_closure_inline(args[0], [], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             return f"(match {recv} {{ .Some(_v) => _v, .None => {d}, }})"
+        if meth in ("unwrap", "expect") and (not args if meth == "unwrap" else len(args) == 1):
+            rty = _check_ty(node.get("ty", "()"), known_types, type_params=type_params)
+            if rty == "str":
+                dummy = '""'
+            elif rty == "bool":
+                dummy = "false"
+            elif rty == "f64":
+                dummy = "0.0"
+            elif rty in _INT_TYPES:
+                dummy = f"0{rty}"
+            elif rty == "()":
+                dummy = "()"
+            elif parse_vec_type(rty) is not None:
+                dummy = "Vec.new()"
+            else:
+                raise Problem(f"unsupported Option::{meth} on type {rty}")
+            return f"(match {recv} {{ .Some(_v) => _v, .None => {{ assert(false); {dummy} }}, }})"
         if meth == "or" and len(args) == 1:
             o = _lower_expr(args[0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             return _typed_match(f"match {recv} {{ .Some(_v) => .Some(_v), .None => {o}, }}")
@@ -908,14 +773,20 @@ def _try_lower_iter_pipeline(
         folded = _lower_closure_inline(term_args[1], ["_res", "_cur_el"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
         step_lines.append(f"_res = {folded}")
         ret_line = "_res"
-    else:  # collect -> Vec
+    else:  # collect -> Vec or String
         vec_in = parse_vec_type(node["ty"])
         if vec_in is None:
-            return None
-        elem_blood = _check_ty(vec_in, known_types, type_params=type_params)
-        init_line = f"let _res = Vec.new<{elem_blood}>()"
-        step_lines.append("_res.push(_cur_el)")
-        ret_line = "_res"
+            if res_ty == "str":
+                init_line = 'let _res: str = ""'
+                step_lines.append("_tf_push_char(mut _res, _cur_el)")
+                ret_line = "_res"
+            else:
+                return None
+        else:
+            elem_blood = _check_ty(vec_in, known_types, type_params=type_params)
+            init_line = f"let _res = Vec.new<{elem_blood}>()"
+            step_lines.append("_res.push(_cur_el)")
+            ret_line = "_res"
 
     body_block = "\n        ".join(step_lines)
     if is_range:
@@ -1023,223 +894,15 @@ _PARSE_INT_BOUNDS: dict[str, tuple[bool, int, int, str]] = {
 }
 
 
-def _unwrap_empty_blocks(node: dict[str, Any]) -> dict[str, Any]:
-    cur = node
-    while cur.get("kind") == "block" and not cur.get("stmts") and cur.get("tail") is not None:
-        cur = cur["tail"]
-    return cur
+from .rust_ir_fmt import (
+    _blood_parse_int_helper,
+    _decode_fmt_template,
+    _lower_fmt_format,
+    _norm_int_ty,
+    _parse_int_target,
+    _unwrap_empty_blocks,
+)
 
-
-def _parse_int_target(res_ty: str) -> str | None:
-    rt = parse_result_type(res_ty)
-    if not rt:
-        return None
-    ok_ty, err_ty = rt
-    if err_ty.strip() not in _PARSE_INT_ERR_TYPES:
-        return None
-    norm = _norm_int_ty(ok_ty.strip())
-    if norm in _PARSE_INT_BOUNDS:
-        return norm
-    return None
-
-
-def _norm_int_ty(ty: str) -> str:
-    if ty == "isize":
-        return "i64"
-    if ty == "usize":
-        return "u64"
-    return ty
-
-
-def _decode_fmt_template(bs: list[int]) -> list[tuple[str, Any]] | None:
-    """Strictly decode rustc Arguments::new bytecode template.
-
-    Allows only:
-    - 1 <= b < 0x80: literal UTF-8 piece of length b
-    - 0xC0: next positional default {} (Display) argument
-    - trailing 0x00 terminator
-    Returns None for any format flag, width, precision, positional reorder, or long chunk.
-    """
-    if not isinstance(bs, list) or not bs or bs[-1] != 0:
-        return None
-    pieces: list[tuple[str, Any]] = []
-    i = 0
-    arg_idx = 0
-    n = len(bs)
-    while i < n:
-        b = bs[i]
-        if not isinstance(b, int) or b < 0 or b > 255:
-            return None
-        if b == 0:
-            if i != n - 1:
-                return None
-            break
-        if 1 <= b < 0x80:
-            end = i + 1 + b
-            if end >= n:
-                return None
-            try:
-                text = bytes(bs[i + 1 : end]).decode("utf-8")
-            except UnicodeDecodeError:
-                return None
-            pieces.append(("lit", text))
-            i = end
-        elif b == 0xC0:
-            pieces.append(("arg", arg_idx))
-            arg_idx += 1
-            i += 1
-        else:
-            return None
-    return pieces
-
-
-def _lower_fmt_format(
-    arg_node: dict[str, Any],
-    known_types: set[str],
-    known_enums: dict[str, list[str]],
-    fn_map: dict[str, str],
-    allow_enums: bool,
-    type_params: set[str] | None,
-    moved_fn_params: dict[str, list[bool]] | None,
-) -> str:
-    node = _unwrap_empty_blocks(arg_node)
-    if node.get("kind") == "call":
-        callee = node.get("callee", {})
-        cpath = callee.get("path", "") if callee.get("kind") == "path" else ""
-        if cpath.endswith("::from_str") and "fmt::Arguments" in cpath and len(node.get("args", [])) == 1:
-            lit = node["args"][0]
-            if lit.get("kind") == "lit" and lit.get("ty") == "str":
-                return json.dumps(lit["value"], ensure_ascii=False)
-        raise Problem("unsupported format! Arguments::from_str call")
-    if node.get("kind") != "block":
-        raise Problem("unsupported format! expansion")
-    stmts = node.get("stmts") or []
-    tail = _unwrap_empty_blocks(node.get("tail") or {})
-    if tail.get("kind") != "call":
-        raise Problem("unsupported format! Arguments::new call")
-    tcallee = tail.get("callee", {})
-    tpath = tcallee.get("path", "") if tcallee.get("kind") == "path" else ""
-    if "fmt::Arguments" not in tpath or not tpath.endswith("::new") or len(tail.get("args", [])) != 2:
-        raise Problem("unsupported format! Arguments constructor")
-    tpl_arg = tail["args"][0]
-    if tpl_arg.get("kind") != "lit" or tpl_arg.get("ty") != "&[u8]":
-        raise Problem("unsupported format! template")
-    pieces = _decode_fmt_template(tpl_arg.get("value"))
-    if pieces is None:
-        raise Problem("unsupported format! specifier (only plain {} Display placeholders supported)")
-    if len(stmts) != 2 or stmts[0].get("kind") != "let" or stmts[1].get("kind") != "let":
-        raise Problem("unsupported format! argument bindings")
-    tup_init = stmts[0].get("init") or {}
-    arr_init = stmts[1].get("init") or {}
-    if tup_init.get("kind") != "tuple" or arr_init.get("kind") != "array":
-        raise Problem("unsupported format! argument tuple/array")
-    tup_elems = tup_init.get("elems") or []
-    arr_elems = arr_init.get("elems") or []
-    if len(tup_elems) != len(arr_elems):
-        raise Problem("unsupported format! argument count mismatch")
-    n_placeholders = sum(1 for kind, _ in pieces if kind == "arg")
-    if n_placeholders != len(tup_elems):
-        raise Problem("unsupported format! placeholder count mismatch")
-    # Every placeholder must use core::fmt::rt::Argument::new_display referencing args.i in order.
-    for idx, ae in enumerate(arr_elems):
-        if ae.get("kind") != "call":
-            raise Problem("unsupported format! argument formatter")
-        ac = ae.get("callee", {})
-        ap = ac.get("path", "") if ac.get("kind") == "path" else ""
-        if "fmt::rt::Argument" not in ap or not ap.endswith("::new_display") or len(ae.get("args", [])) != 1:
-            raise Problem("unsupported format! specifier (only Display {} supported)")
-        af = ae["args"][0]
-        if af.get("kind") != "field" or str(af.get("field")) != str(idx):
-            raise Problem("unsupported format! positional argument reordering unsupported")
-    # Lower every argument once in left-to-right order.
-    arg_lets: list[str] = []
-    arg_exprs: list[str] = []
-    for idx, te in enumerate(tup_elems):
-        inner = te["expr"] if te.get("kind") == "addr_of" and not te.get("mut") else te
-        inner_ty = _norm_int_ty(inner.get("ty", ""))
-        lowered = _lower_expr(inner, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        if inner_ty in _STR_LIKE_TYPES:
-            bty = "str"
-            fmt_e = f"_fmt_arg_{idx}"
-        elif inner_ty in _INT_TYPES:
-            bty = inner_ty
-            fmt_e = f"std.text.show(_fmt_arg_{idx})"
-        elif inner_ty == "bool":
-            bty = "bool"
-            fmt_e = f"std.text.show(_fmt_arg_{idx})"
-        else:
-            raise Problem(f"unsupported format! Display argument type {inner.get('ty', '')}")
-        arg_lets.append(f"    let _fmt_arg_{idx}: {bty} = {lowered}")
-        arg_exprs.append(fmt_e)
-    lines = ["{"] + arg_lets + ['    let _fmt_out: str = ""']
-    for kind, val in pieces:
-        if kind == "lit":
-            if val:
-                lines.append(f"    _fmt_out.push({json.dumps(val, ensure_ascii=False)})")
-        else:
-            lines.append(f"    _fmt_out.push({arg_exprs[val]})")
-    lines.append("    _fmt_out")
-    lines.append("}")
-    return "\n".join(lines)
-
-
-def _blood_parse_int_helper(blood_ty: str) -> str:
-    signed, max_pos, max_neg, min_lit = _PARSE_INT_BOUNDS[blood_ty]
-    if signed:
-        return (
-            f"priv fn _parse_{blood_ty}(s: str) -> Result<{blood_ty}, str> {{\n"
-            "    let b = std.bytes.of_str(s)\n"
-            "    let n: u64 = b.len()\n"
-            "    if n == 0u64 { return .Err(\"empty\") }\n"
-            "    let i: u64 = 0u64\n"
-            "    let neg: bool = false\n"
-            "    if b[0u64] == 43u8 {\n"
-            "        i = 1u64\n"
-            "    } else if b[0u64] == 45u8 {\n"
-            "        neg = true\n"
-            "        i = 1u64\n"
-            "    }\n"
-            "    if i == n { return .Err(\"invalid\") }\n"
-            f"    let limit: u64 = if neg {{ {max_neg}u64 }} else {{ {max_pos}u64 }}\n"
-            "    let acc: u64 = 0u64\n"
-            "    while i < n {\n"
-            "        let ch: u8 = b[i]\n"
-            "        if ch < 48u8 || ch > 57u8 { return .Err(\"invalid\") }\n"
-            "        let d: u64 = (ch - 48u8).to_u64()\n"
-            "        if acc > (limit - d) / 10u64 {\n"
-            "            if neg { return .Err(\"neg_overflow\") } else { return .Err(\"pos_overflow\") }\n"
-            "        }\n"
-            "        acc = acc * 10u64 + d\n"
-            "        i = i + 1u64\n"
-            "    }\n"
-            f"    if neg && acc == {max_neg}u64 {{ return .Ok({min_lit}) }}\n"
-            f"    if neg {{ return .Ok(-(acc.to_{blood_ty}())) }}\n"
-            f"    .Ok(acc.to_{blood_ty}())\n"
-            "}\n\n"
-        )
-    return (
-        f"priv fn _parse_{blood_ty}(s: str) -> Result<{blood_ty}, str> {{\n"
-        "    let b = std.bytes.of_str(s)\n"
-        "    let n: u64 = b.len()\n"
-        "    if n == 0u64 { return .Err(\"empty\") }\n"
-        "    let i: u64 = 0u64\n"
-        "    if b[0u64] == 43u8 { i = 1u64 }\n"
-        "    if i == n { return .Err(\"invalid\") }\n"
-        f"    let limit: u64 = {max_pos}u64\n"
-        "    let acc: u64 = 0u64\n"
-        "    while i < n {\n"
-        "        let ch: u8 = b[i]\n"
-        "        if ch < 48u8 || ch > 57u8 { return .Err(\"invalid\") }\n"
-        "        let d: u64 = (ch - 48u8).to_u64()\n"
-        "        if acc > (limit - d) / 10u64 {\n"
-        "            return .Err(\"pos_overflow\")\n"
-        "        }\n"
-        "        acc = acc * 10u64 + d\n"
-        "        i = i + 1u64\n"
-        "    }\n"
-        f"    .Ok({'acc' if blood_ty == 'u64' else f'acc.to_{blood_ty}()'})\n"
-        "}\n\n"
-    )
 
 
 from .rust_ir_shared import (
@@ -1392,10 +1055,44 @@ def _lower_expr(
         else:
             raise Problem(f"unsupported for-loop pattern {pkind}")
         it = node["iter"]
+        if (
+            is_enum_tuple
+            and it.get("kind") == "method_call"
+            and it.get("method") == "zip"
+            and len(it.get("args") or []) == 1
+        ):
+            left_it = it["recv"]
+            right_it = it["args"][0]
+            if left_it.get("kind") == "method_call" and left_it.get("method") == "iter" and not left_it.get("args"):
+                left_it = left_it["recv"]
+            if right_it.get("kind") == "method_call" and right_it.get("method") == "iter" and not right_it.get("args"):
+                right_it = right_it["recv"]
+            left_s = _lower_expr(left_it, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            right_s = _lower_expr(right_it, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            b0 = f"let {idx_var} = _zleft[_zidx]\n        " if idx_var != "_" else ""
+            b1 = f"let {var_name} = _zright[_zidx]\n        " if var_name != "_" else ""
+            return (
+                "{\n"
+                f"    let _zleft = {left_s}\n"
+                f"    let _zright = {right_s}\n"
+                "    let _zlen = if _zleft.len() < _zright.len() { _zleft.len() } else { _zright.len() }\n"
+                "    let _zidx = 0u64\n"
+                "    while _zidx < _zlen {\n"
+                f"        {b0}{b1}_zidx = _zidx + 1u64\n"
+                f"        {body_s}\n"
+                "    }\n"
+                "}"
+            )
+        is_vec_pair_tuple = False
         if it.get("kind") == "method_call" and it.get("method") == "enumerate" and not it.get("args"):
             it = it["recv"]
         elif is_enum_tuple:
-            raise Problem("tuple pattern in for-loop requires .enumerate()")
+            it_ty_chk = str(it.get("ty", ""))
+            if parse_vec_type(it_ty_chk) is not None or parse_slice_type(it_ty_chk) is not None or _is_fixed_array(it_ty_chk) is not None:
+                is_vec_pair_tuple = True
+            else:
+                raise Problem("tuple pattern in for-loop requires .enumerate()")
         is_chars_it = (
             it.get("kind") == "method_call"
             and it.get("method") == "chars"
@@ -1408,10 +1105,109 @@ def _lower_expr(
             and not it.get("args")
             and it.get("recv", {}).get("ty", "") in ("str", "String", "std::string::String", "alloc::string::String", "&str")
         )
+        is_chunks_it = (
+            it.get("kind") == "method_call"
+            and it.get("method") == "chunks"
+            and len(it.get("args") or []) == 1
+        )
+        is_chunks_mut_it = (
+            it.get("kind") == "method_call"
+            and it.get("method") == "chunks_mut"
+            and len(it.get("args") or []) == 1
+        )
+        is_iter_mut = (
+            it.get("kind") == "method_call"
+            and it.get("method") == "iter_mut"
+            and not it.get("args")
+        )
         if it.get("kind") == "method_call" and it.get("method") == "iter" and not it.get("args"):
             it = it["recv"]
         body_s = _lower_expr(node["body"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
-        bind_idx = f"let {idx_var} = _idx\n        " if is_enum_tuple and idx_var != "_" else ""
+        bind_idx = f"let {idx_var} = _idx\n        " if is_enum_tuple and not is_vec_pair_tuple and idx_var != "_" else ""
+        if is_iter_mut:
+            recv_s = _lower_expr(it["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            def _subst_mut_elem(n: Any) -> Any:
+                if isinstance(n, list):
+                    return [_subst_mut_elem(x) for x in n]
+                if not isinstance(n, dict):
+                    return n
+                if n.get("kind") == "local" and n.get("name") == var_name:
+                    return {"kind": "index", "base": copy.deepcopy(it["recv"]), "idx": {"kind": "local", "name": "_idx", "ty": "u64"}, "ty": n.get("ty", "u8")}
+                return {k: _subst_mut_elem(v) for k, v in n.items()}
+            mut_body = _lower_expr(_subst_mut_elem(node["body"]), known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return (
+                "{\n"
+                f"    let _len = {recv_s}.len()\n"
+                "    let _idx = 0u64\n"
+                "    while _idx < _len {\n"
+                f"        {mut_body}\n"
+                "        _idx = _idx + 1u64\n"
+                "    }\n"
+                "}"
+            )
+        if is_chunks_mut_it:
+            recv_s = _lower_expr(it["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            sz_s = _lower_expr(it["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            # Lower `chunk.copy_from_slice(src)` directly into indexed writes on `_src`.
+            inner_b = _unwrap_plain_block(node["body"])
+            if (
+                inner_b.get("kind") == "block"
+                and not inner_b.get("tail")
+                and len(inner_b.get("stmts") or []) == 1
+                and inner_b["stmts"][0].get("kind") == "expr_stmt"
+            ):
+                inner_b = inner_b["stmts"][0]["expr"]
+            if (
+                inner_b.get("kind") == "call"
+                and (inner_b.get("callee") or {}).get("path", "").startswith("_tf_copy_from_slice_")
+                and len(inner_b.get("args") or []) == 2
+                and inner_b["args"][0].get("kind") == "local"
+                and inner_b["args"][0].get("name") == var_name
+            ):
+                rhs_s = _lower_expr(inner_b["args"][1], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                return (
+                    "{\n"
+                    f"    let _csz = {sz_s}\n"
+                    "    assert(_csz > 0u64)\n"
+                    f"    let _slen = {recv_s}.len()\n"
+                    "    let _off = 0u64\n"
+                    "    let _idx = 0u64\n"
+                    "    while _off < _slen {\n"
+                    "        let _end = _off + _csz\n"
+                    "        if _end > _slen { _end = _slen }\n"
+                    f"        {bind_idx}let _rhs = {rhs_s}\n"
+                    "        assert(_rhs.len() == (_end - _off))\n"
+                    "        let _k = 0u64\n"
+                    "        while _k < _rhs.len() {\n"
+                    f"            {recv_s}[_off + _k] = _rhs[_k]\n"
+                    "            _k = _k + 1u64\n"
+                    "        }\n"
+                    "        _off = _end\n"
+                    "        _idx = _idx + 1u64\n"
+                    "    }\n"
+                    "}"
+                )
+        if is_chunks_it:
+            recv_s = _lower_expr(it["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            sz_s = _lower_expr(it["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return (
+                "{\n"
+                f"    let _src = {recv_s}\n"
+                f"    let _csz = {sz_s}\n"
+                "    assert(_csz > 0u64)\n"
+                "    let _slen = _src.len()\n"
+                "    let _off = 0u64\n"
+                "    let _idx = 0u64\n"
+                "    while _off < _slen {\n"
+                "        let _end = _off + _csz\n"
+                "        if _end > _slen { _end = _slen }\n"
+                f"        {bind_idx}let {var_name} = _src[_off.._end]\n"
+                "        _off = _end\n"
+                "        _idx = _idx + 1u64\n"
+                f"        {body_s}\n"
+                "    }\n"
+                "}"
+            )
         if is_chars_it or is_lines_it:
             helper_fn = "_str_chars" if is_chars_it else "_str_lines"
             recv_s = _lower_expr(it["recv"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
@@ -1470,6 +1266,21 @@ def _lower_expr(
         it_ty = it.get("ty", "")
         if parse_vec_type(it_ty) is not None or parse_slice_type(it_ty) is not None or _is_fixed_array(it_ty) is not None:
             it_s = _lower_expr(it, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if is_vec_pair_tuple:
+                b0 = f"let {idx_var} = _pair.0\n        " if idx_var != "_" else ""
+                b1 = f"let {var_name} = _pair.1\n        " if var_name != "_" else ""
+                return (
+                    "{\n"
+                    f"    let _col = {it_s}\n"
+                    "    let _len = _col.len()\n"
+                    "    let _idx = 0u64\n"
+                    "    while _idx < _len {\n"
+                    "        let _pair = _col[_idx]\n"
+                    f"        {b0}{b1}_idx = _idx + 1u64\n"
+                    f"        {body_s}\n"
+                    "    }\n"
+                    "}"
+                )
             return (
                 "{\n"
                 f"    let _col = {it_s}\n"
@@ -1490,7 +1301,23 @@ def _lower_expr(
                 lty = _check_ty(st["ty"], known_types, type_params=type_params)
                 if lty == "&[u8]":
                     lty = "[u8]"
-                init = _lower_expr(st["init"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                init_node = st["init"]
+                if lty == "str" and isinstance(init_node, dict) and init_node.get("kind") == "if":
+                    def _clone_str_branch(br: Any) -> Any:
+                        if not isinstance(br, dict):
+                            return br
+                        if br.get("kind") == "block" and isinstance(br.get("tail"), dict):
+                            return {**br, "tail": _clone_str_branch(br["tail"])}
+                        inner = br["expr"] if br.get("kind") == "addr_of" and not br.get("mut") and isinstance(br.get("expr"), dict) else br
+                        if inner.get("kind") in ("local", "index", "slice", "range_index", "field"):
+                            return {"kind": "method_call", "method": "clone", "recv": inner, "args": [], "ty": "str"}
+                        return br
+                    init_node = {
+                        **init_node,
+                        "then": _clone_str_branch(init_node.get("then")),
+                        "else": _clone_str_branch(init_node.get("else")),
+                    }
+                init = _lower_expr(init_node, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
                 lines.append(f"let {st['name']}: {lty} = {init}")
             elif st["kind"] == "let_else":
                 pat_s = _lower_pat(st["pat"], known_enums)
@@ -1609,6 +1436,20 @@ def _lower_expr(
             cp_norm = cp.replace("::<T>", "").replace("::<K, V>", "")
             if cp_norm == "std::hint::must_use":
                 return _lower_expr(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            if cp_norm in ("std::mem::take", "core::mem::take"):
+                a0 = node["args"][0]
+                target = a0["expr"] if a0.get("kind") == "addr_of" else a0
+                tgt_s = _lower_expr(target, known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+                tty = _check_ty(target.get("ty", ""), known_types, type_params=type_params)
+                if tty == "str":
+                    return f'{{\n    let _taken = {tgt_s}.clone()\n    {tgt_s} = ""\n    _taken\n}}'
+                if tty in _INT_TYPES:
+                    return f"{{\n    let _taken = {tgt_s}\n    {tgt_s} = 0{tty}\n    _taken\n}}"
+                if tty == "bool":
+                    return f"{{\n    let _taken = {tgt_s}\n    {tgt_s} = false\n    _taken\n}}"
+                if parse_vec_type(tty) is not None:
+                    return f"{{\n    let _taken = {tgt_s}.clone()\n    {tgt_s} = Vec.new()\n    _taken\n}}"
+                raise Problem(f"unsupported mem::take on type {tty}")
             if cp_norm in ("std::fmt::format", "core::fmt::format", "alloc::fmt::format"):
                 return _lower_fmt_format(node["args"][0], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
             if cp_norm in ("std::str::FromStr::from_str", "core::str::FromStr::from_str"):
@@ -1995,6 +1836,23 @@ def _lower_expr(
                 "    _r\n"
                 "}"
             )
+        if meth == "reverse" and not args and is_vec:
+            return (
+                "{\n"
+                f"    let _rn = {recv}.len()\n"
+                "    let _rl = 0u64\n"
+                "    if _rn > 1u64 {\n"
+                "        let _rr = _rn - 1u64\n"
+                "        while _rl < _rr {\n"
+                f"            let _rt = {recv}[_rl].clone()\n"
+                f"            {recv}[_rl] = {recv}[_rr].clone()\n"
+                f"            {recv}[_rr] = _rt\n"
+                "            _rl = _rl + 1u64\n"
+                "            _rr = _rr - 1u64\n"
+                "        }\n"
+                "    }\n"
+                "}"
+            )
         if meth == "extend_from_slice" and len(args) == 1 and is_vec:
             return (
                 "{\n"
@@ -2207,108 +2065,161 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
     decls: list[str] = []
 
     non_copy_structs: set[str] = set()
-    pending_structs = []
+    non_copy_enums: set[str] = set()
+    pending_types: list[tuple[str, dict[str, Any]]] = []
     for st in ir.get("structs", []):
         if st.get("blocked_reason"):
             blocked_items.append({"kind": "struct", "name": st["name"], "reason": st["blocked_reason"]})
         else:
-            pending_structs.append(st)
-
-    while pending_structs:
-        next_pending = []
-        progressed = False
-        for st in pending_structs:
-            st_tps = st.get("type_params") or []
-            st_tp_names = frozenset(tp["name"] for tp in st_tps)
-            try:
-                fields_src = []
-                is_copy = not st_tps
-                has_collection = False
-                for f in st["fields"]:
-                    fty = _check_ty(f["ty"], known_structs, type_params=st_tp_names)
-                    is_col = (
-                        parse_vec_type(fty) is not None
-                        or parse_slice_type(fty) is not None
-                        or parse_map_type(fty) is not None
-                        or parse_set_type(fty) is not None
-                    )
-                    if fty == "str" or fty in non_copy_structs or is_col:
-                        is_copy = False
-                    if is_col:
-                        has_collection = True
-                    vis = "pub " if f.get("public") else ""
-                    fields_src.append(f"    {vis}{_blood_ident(f['name'])}: {fty}")
-                known_structs.add(st["name"])
-                if not is_copy:
-                    non_copy_structs.add(st["name"])
-                vis = "pub " if st.get("public") else ""
-                derive = "@derive(Copy, std.Eq, std.Show)" if is_copy else ("@derive(std.Eq)" if (st_tps or has_collection) else "@derive(std.Eq, std.Show)")
-                tp_str = _format_type_params(st_tps)
-                decls.append(f"{derive}\n{vis}struct {st['name']}{tp_str} {{\n" + "\n".join(fields_src) + "\n}")
-                progressed = True
-            except Problem:
-                next_pending.append(st)
-            except Exception as exc:
-                blocked_items.append({"kind": "struct", "name": st.get("name", "<unknown>"), "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
-                progressed = True
-        if not progressed:
-            for st in next_pending:
-                st_tps = st.get("type_params") or []
-                st_tp_names = frozenset(tp["name"] for tp in st_tps)
-                try:
-                    for f in st["fields"]:
-                        _check_ty(f["ty"], known_structs, type_params=st_tp_names)
-                except Problem as exc:
-                    blocked_items.append({"kind": "struct", "name": st["name"], "reason": str(exc)})
-                except Exception as exc:
-                    blocked_items.append({"kind": "struct", "name": st.get("name", "<unknown>"), "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
-            break
-        pending_structs = next_pending
-
+            pending_types.append(("struct", st))
     if allow_enums:
-        non_copy_enums: set[str] = set()
         for en in ir.get("enums", []):
             if en.get("blocked_reason"):
                 blocked_items.append({"kind": "enum", "name": en["name"], "reason": en["blocked_reason"]})
-                continue
-            en_tps = en.get("type_params") or []
-            en_tp_names = frozenset(tp["name"] for tp in en_tps)
-            try:
-                vars_src = []
-                is_copy = not en_tps
-                for v in en["variants"]:
-                    if v["kind"] == "unit":
-                        vars_src.append(f"    {v['name']}")
-                    elif v["kind"] == "tuple":
-                        ftys_list = []
-                        for f in v["fields"]:
-                            fty = _check_ty(f["ty"], known_structs, type_params=en_tp_names)
-                            if fty == "str" or fty in non_copy_structs or fty in non_copy_enums or parse_vec_type(fty) is not None or parse_slice_type(fty) is not None:
-                                is_copy = False
-                            ftys_list.append(fty)
-                        vars_src.append(f"    {v['name']}({', '.join(ftys_list)})")
-                    else:
-                        fs_list = []
-                        for f in v["fields"]:
-                            fty = _check_ty(f["ty"], known_structs, type_params=en_tp_names)
-                            if fty == "str" or fty in non_copy_structs or fty in non_copy_enums or parse_vec_type(fty) is not None or parse_slice_type(fty) is not None:
-                                is_copy = False
-                            fs_list.append(f"{f['name']}: {fty}")
-                        vars_src.append(f"    {v['name']} {{ {', '.join(fs_list)} }}")
-                known_enums[en["name"]] = en
-                if not is_copy:
-                    non_copy_enums.add(en["name"])
-                vis = "pub " if en.get("public") else ""
-                derive = "@derive(Copy, std.Eq)" if is_copy else "@derive(std.Eq)"
-                tp_str = _format_type_params(en_tps)
-                decls.append(f"{derive}\n{vis}enum {en['name']}{tp_str} {{\n" + "\n".join(vars_src) + "\n}")
-            except Problem as exc:
-                blocked_items.append({"kind": "enum", "name": en["name"], "reason": str(exc)})
-            except Exception as exc:
-                blocked_items.append({"kind": "enum", "name": en.get("name", "<unknown>"), "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
+            else:
+                pending_types.append(("enum", en))
     else:
         for en in ir.get("enums", []):
             blocked_items.append({"kind": "enum", "name": en["name"], "reason": "enums not enabled in this pass"})
+
+    def _is_non_copy_field(fty: str) -> bool:
+        return (
+            fty == "str"
+            or fty in non_copy_structs
+            or fty in non_copy_enums
+            or parse_vec_type(fty) is not None
+            or parse_slice_type(fty) is not None
+            or parse_map_type(fty) is not None
+            or parse_set_type(fty) is not None
+            or parse_box_type(fty) is not None
+        )
+
+    def _try_lower_type_item(kind: str, item: dict[str, Any], known_so_far: set[str]) -> str | None:
+        if kind == "struct":
+            st_tps = item.get("type_params") or []
+            st_tp_names = frozenset(tp["name"] for tp in st_tps)
+            fields_src = []
+            is_copy = not st_tps
+            has_collection = False
+            for f in item["fields"]:
+                fty = _check_ty(f["ty"], known_so_far, type_params=st_tp_names)
+                is_col = (
+                    parse_vec_type(fty) is not None
+                    or parse_slice_type(fty) is not None
+                    or parse_map_type(fty) is not None
+                    or parse_set_type(fty) is not None
+                )
+                if _is_non_copy_field(fty):
+                    is_copy = False
+                if is_col:
+                    has_collection = True
+                vis = "pub " if f.get("public") else ""
+                fields_src.append(f"    {vis}{_blood_ident(f['name'])}: {fty}")
+            known_structs.add(item["name"])
+            if not is_copy:
+                non_copy_structs.add(item["name"])
+            vis = "pub " if item.get("public") else ""
+            derive = "@derive(Copy, std.Eq, std.Show)" if is_copy else ("@derive(std.Eq)" if (st_tps or has_collection) else "@derive(std.Eq, std.Show)")
+            tp_str = _format_type_params(st_tps)
+            return f"{derive}\n{vis}struct {item['name']}{tp_str} {{\n" + "\n".join(fields_src) + "\n}"
+        else:
+            en_tps = item.get("type_params") or []
+            en_tp_names = frozenset(tp["name"] for tp in en_tps)
+            vars_src = []
+            is_copy = not en_tps
+            for v in item["variants"]:
+                if v["kind"] == "unit":
+                    vars_src.append(f"    {v['name']}")
+                elif v["kind"] == "tuple":
+                    ftys_list = []
+                    for f in v["fields"]:
+                        fty = _check_ty(f["ty"], known_so_far, type_params=en_tp_names)
+                        if _is_non_copy_field(fty):
+                            is_copy = False
+                        ftys_list.append(fty)
+                    vars_src.append(f"    {v['name']}({', '.join(ftys_list)})")
+                else:
+                    fs_list = []
+                    for f in v["fields"]:
+                        fty = _check_ty(f["ty"], known_so_far, type_params=en_tp_names)
+                        if _is_non_copy_field(fty):
+                            is_copy = False
+                        fs_list.append(f"{f['name']}: {fty}")
+                    vars_src.append(f"    {v['name']} {{ {', '.join(fs_list)} }}")
+            known_enums[item["name"]] = item
+            if not is_copy:
+                non_copy_enums.add(item["name"])
+            vis = "pub " if item.get("public") else ""
+            derive = "@derive(Copy, std.Eq)" if is_copy else "@derive(std.Eq)"
+            tp_str = _format_type_params(en_tps)
+            return f"{derive}\n{vis}enum {item['name']}{tp_str} {{\n" + "\n".join(vars_src) + "\n}"
+
+    while pending_types:
+        next_pending: list[tuple[str, dict[str, Any]]] = []
+        progressed = False
+        # Allow self-references through Box<T> by including pending names on recursive pass.
+        known_so_far = known_structs | set(known_enums.keys())
+        for kind, item in pending_types:
+            try:
+                decl = _try_lower_type_item(kind, item, known_so_far)
+                if decl:
+                    decls.append(decl)
+                progressed = True
+            except Problem:
+                next_pending.append((kind, item))
+            except Exception as exc:
+                blocked_items.append({"kind": kind, "name": item.get("name", "<unknown>"), "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
+                progressed = True
+        if not progressed:
+            # Second chance: allow Box<Self> / mutually recursive types that reference pending names.
+            pending_names = {it["name"] for _, it in next_pending if it.get("name")}
+            speculative_known = known_so_far | pending_names
+            # Verify every non-Box reference is actually valid before accepting recursive types.
+            for kind, item in next_pending:
+                tps = item.get("type_params") or []
+                tp_names = frozenset(tp["name"] for tp in tps)
+                all_ftys = (
+                    [f["ty"] for f in item.get("fields", [])]
+                    if kind == "struct"
+                    else [f["ty"] for v in item.get("variants", []) for f in v.get("fields", [])]
+                )
+                has_boxed_rec = any(parse_box_type(ft) is not None for ft in all_ftys)
+                if has_boxed_rec:
+                    try:
+                        decl = _try_lower_type_item(kind, item, speculative_known)
+                        if decl:
+                            decls.append(decl)
+                        progressed = True
+                        continue
+                    except Problem:
+                        pass
+                try:
+                    for ft in all_ftys:
+                        _check_ty(ft, known_so_far, type_params=tp_names)
+                except Problem as exc:
+                    reason = str(exc)
+                    rec_dep = ""
+                    if reason.startswith("unsupported Rust type "):
+                        dep = reason[len("unsupported Rust type "):].strip()
+                        if dep in pending_names:
+                            rec_dep = dep
+                    entry: dict[str, Any] = {"kind": kind, "name": item["name"], "reason": reason}
+                    if rec_dep:
+                        entry["blocked_by"] = rec_dep
+                    blocked_items.append(entry)
+                except Exception as exc:
+                    blocked_items.append({"kind": kind, "name": item.get("name", "<unknown>"), "reason": f"internal converter error ({type(exc).__name__}): {exc}"})
+            if not progressed:
+                break
+            pending_types = [
+                (k, it) for k, it in next_pending
+                if it["name"] not in known_structs and it["name"] not in known_enums
+            ]
+            # Avoid looping infinitely if remaining items are still blocked.
+            if len(pending_types) == len(next_pending):
+                break
+            continue
+        pending_types = next_pending
 
     known_types = known_structs | set(known_enums.keys())
     struct_defs = {st["name"]: st for st in ir.get("structs", []) if st["name"] in known_structs}
@@ -2392,7 +2303,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             )
             moved_fn_params[symbol] = moved_flags
             tp_str = _format_type_params(tps)
-            ret_sig = "[u8]" if ret == "&[u8]" else ret
+            ret_sig = ret.replace("&[u8]", "[u8]")
             fn_decls.append(f"pub fn {symbol}{tp_str}({sig_params}) -> {ret_sig} {body_src}")
             entry = {
                 "name": name,
@@ -2534,7 +2445,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             if any(is_ref and mv for (_, _, is_ref), mv in zip(params, moved_flags)):
                 raise Problem("generic borrowed parameter cannot be moved in Blood without changing semantics")
             mut_fn_params[full] = mut_ref_flags
-            if ret == "str":
+            if ret == "str" and m.get("name") != "_tf_display" and m.get("result") not in ("String", "std::string::String", "alloc::string::String"):
                 body_src = _lower_str_return(m["body"], known_types, known_enums, fn_map, allow_enums)
             else:
                 body_src = _lower_expr(m["body"], known_types, known_enums, fn_map, allow_enums, lower_tp_names, moved_fn_params, struct_defs, mut_fn_params)
@@ -2548,7 +2459,7 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             )
             moved_fn_params[full] = moved_flags
             tp_str = _format_type_params(tps)
-            ret_sig = "[u8]" if ret == "&[u8]" else ret
+            ret_sig = ret.replace("&[u8]", "[u8]")
             fn_decls.append(f"pub fn {full}{tp_str}({sig_params}) -> {ret_sig} {body_src}")
             emitted_methods[full] = {
                 "name": full,

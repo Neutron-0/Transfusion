@@ -6,7 +6,7 @@
 </h1>
 
 <p align="center">
-  Translate supported functions to Blood and verify their behavior against the original.
+  Converts a subset of Rust command-line apps to Blood and checks the result.
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@ For Rust Cargo crates, it pairs deterministic `rustc_driver` HIR/typeck extracti
 
 ## Demo
 
-- **60-second Rust-to-Blood demo** (analyze, convert, verify, plus one blocked function):
+- **60-second Rust-to-Blood demo** (converts `adimsaenko/eip55-checksum` end-to-end with `transfusion convert` and verifies the Blood build):
   ```sh
   python scripts/demo_60s.py
   ```
@@ -178,7 +178,7 @@ Full table and raw data: [docs/benchmarks-draft.md](docs/benchmarks-draft.md) ·
 
 ## Limits
 
-- **Whole-program CLI converter (`convert`)**: converts `std`-only synchronous Rust CLI crates using `env::args().skip(1)`, `io::stdin().read_to_string`, `fs::read_to_string`, `fs::write`, `println!`/`eprintln!` (plain `{}`), and `process::exit` / `ExitCode` into standalone Blood packages (`5/5` internal apps, `100/100` whole-program differential fuzz cases matched: [cli_fuzz_report.json](docs/reports/cli_fuzz_report.json)). Real-world outside crates: `0/10` dev ([outside_dev_after.json](docs/reports/outside_dev_after.json)) and `0/5` held-out ([outside_held_out.json](docs/reports/outside_held_out.json)) currently convert end-to-end; top blockers are `u128`, `std::io::Stdin`/`BufRead`, custom `Display`/`format!` specifiers, `BTreeMap`, `std::path::PathBuf` in structs, `copy_from_slice`/`split_once`/`exists`, trait-bounded generics, and `unsafe`/`extern "C"` (blocked upfront with `file:line`, reason, and suggested Rust rewrite).
+- **Whole-program CLI converter (`convert`)**: converts `std`-only synchronous Rust CLI crates using `env::args().skip(1)`, `io::stdin().read_to_string`, `fs::read_to_string`, `fs::write`, `println!`/`eprintln!`, and `process::exit` / `ExitCode` into standalone Blood packages (`5/5` internal apps, `100/100` whole-program differential fuzz cases matched: [cli_fuzz_report.json](docs/reports/cli_fuzz_report.json)). Real-world outside apps: **`4/15` dev** (`eip55-checksum`, `abidec-rs`, `keccak-selector`, `eip55-sum`; [outside_dev15_final_r2.json](docs/reports/outside_dev15_final_r2.json)) and **`0/5` on new apps** (one-shot, unchanged; [outside_held_out_final_r2.json](docs/reports/outside_held_out_final_r2.json)). Example: `transfusion convert .cache/outside_dev/adimsaenko__eip55-checksum --out ./eip55-blood` builds cleanly with `blood check`. What's unsupported: `Option<&mut T>` / returning `&mut T` (`Blood 0.0.25` has no `&mut` return type), `unsafe`/`extern "C"`, `async`, OS `Seek`/`sync_all`/`ReadDir`, unmonomorphized lifetime/trait-bound generics (`IntoIterator`, `BufRead`, `Iterator`), `u128` outside mini-std helpers, `BTreeMap`/`BTreeSet` in arbitrary generic types, and unsupported `format!` specifiers. Blocked items report `file:line`, reason, and a suggested Rust rewrite.
 - **Rust-to-Blood (`analyze`/`port`)**: works on fixed-width scalars, tuples, structs, enums, exhaustive `match`, inherent `impl`s, loops/closures/iterators, `Option`/`Result`/`?`, Unicode-identical `str` ops (including exact `str::trim()`), `Vec`/slices, `HashMap`/`HashSet` order-independent ops, and `impl Into<String>` / `From` widening. Blocked with reason: `BTreeMap`/`BTreeSet`, `&mut` returns, interior mutability, pointer comparisons, labeled `break`/`continue`, `async`/`unsafe`/`extern`, unsupported trait bounds (`AsRef`, `Display`, `Iterator`), Windows-only Win32 crates, and OS/fs/net/DB/FFI calls. See [scope](docs/reports/scope.md) and [future scope](docs/reports/next.md).
 - **Single-file 7-language mode**: static typed subsets only (no classes/exceptions in Python, no closures/async/DOM in JS/TS, no goroutines/interfaces/maps in Go, no pointer aliasing/templates in C/C++, loopback `GET`/`HEAD` only for `http-compare`).
 - **Verification scope**: passing checks cover only sampled/exhaustive inputs, saved regressions, and declared effects; commands execute with your user permissions ([SECURITY.md](SECURITY.md)).

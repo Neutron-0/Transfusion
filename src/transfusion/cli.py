@@ -322,11 +322,11 @@ def dispatch(a):
                 progress=not a.json and not getattr(a, "agent", False),
             )
             lines = [
-                f"Crate    {data['crate']} ({data['kind']})",
+                f"Crate    {data['crate']} ({data['kind']}, {data.get('mode', 'hybrid')})",
                 f"Gate 1   {'PASS' if data['gate1_ok'] else 'FAIL'}"
                 + (f" ({data['binary']})" if data['binary'] else f" ({data['diagnostics'].get('rust') or data['diagnostics'].get('blood')})"),
                 f"Gate 2   {'PASS' if data['gate2_ok'] else 'SKIP/FAIL'}"
-                + (f" ({len(data['native_symbols'])} native exports)" if data['native_symbols'] else ""),
+                + (f" (pure Blood, {data['parity_matched']}/{data['parity_total']} parity)" if data.get("pure_blood") else (f" ({len(data['native_symbols'])} native exports)" if data['native_symbols'] else "")),
                 f"Native   {data['native_functions']}/{data['total_functions']} fns ({data['native_fn_pct']}%) · "
                 f"{data['native_lines']}/{data['total_lines']} lines ({data['native_line_pct']}%)",
                 f"Bridged  {data['bridged_functions']} fns ({data['bridged_lines']} lines) · "
