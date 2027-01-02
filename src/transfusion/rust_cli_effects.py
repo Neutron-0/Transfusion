@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from .rust_cli_helpers import CLI_IO_HELPERS, STD_VALUE_HELPERS
+from .std_table import select_used_std_blocks
 
 EFFECT_MAP: dict[str, set[str]] = {
     "_tf_print": {"std.sys.Stdio"},
@@ -11,6 +12,8 @@ EFFECT_MAP: dict[str, set[str]] = {
     "_tf_stdin_read_to_string": {"std.sys.Stdio"},
     "_tf_fs_read_to_string": {"std.sys.Fs"},
     "_tf_fs_write": {"std.sys.Fs"},
+    "_tf_path_exists": {"std.sys.Fs"},
+    "_tf_path_is_file": {"std.sys.Fs"},
     "std.os.args": {"std.sys.Env"},
 }
 
@@ -285,7 +288,7 @@ def fix_ownership_patterns(blood_code: str) -> str:
         if m:
             vname = m.group(2)
             window = "\n".join(lines[i + 1:i + 8])
-            if re.search(rf"\.push\(\s*move\s+{re.escape(vname)}\s*\)", window):
+            if re.search(rf"(?:\bmove\s+{re.escape(vname)}\b|\.push\([^)]*\b{re.escape(vname)}\b)", window):
                 lines[i] = f"{m.group(1)}.clone()"
     blood_code = "\n".join(lines)
     blood_code = re.sub(
@@ -308,11 +311,20 @@ def assemble_blood_program(lowered_code: str, used_helpers: set[str]) -> str:
     body = body.replace("_tf_env_args()", "std.os.args()")
     body = fix_port_prefixes(body)
     helper_blocks: list[str] = []
+    emitted_names: set[str] = set()
+    std_blocks = select_used_std_blocks(used_helpers)
+    for name, src in std_blocks.items():
+        helper_blocks.append(src)
+        emitted_names.add(name)
     for name in sorted(used_helpers):
+        if name in emitted_names:
+            continue
         if name in CLI_IO_HELPERS:
             helper_blocks.append(CLI_IO_HELPERS[name])
+            emitted_names.add(name)
         elif name in STD_VALUE_HELPERS:
             helper_blocks.append(STD_VALUE_HELPERS[name])
+            emitted_names.add(name)
     combined = "\n\n".join(helper_blocks + [body]).strip() + "\n"
     combined = relax_borrowed_str_moves(combined)
     combined = annotate_mut_call_sites(combined)
