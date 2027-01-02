@@ -46,3 +46,22 @@ $env:PYTHONPATH = 'src'
 python scripts/migrate_eval_10.py
 python scripts/migrate_fuzz.py --seed 0 --count 15
 ```
+
+## New 5 Projects (One-Shot, Unchanged)
+
+See `docs/reports/migrate_new5_projects.json` (all 5 Gate 1 PASS, source unchanged, 0% native, bridged never counted as converted):
+
+| Project | Mode | Gate 1 | Gate 2 | Native fn% | Native line% | Top Blocker |
+|---------|------|--------|--------|-----------:|-------------:|-------------|
+| `0averj/anagram-grouper` | `hybrid` | PASS | FAIL | 0.0% (0/9) | 0.0% (0/125) | `unsupported_feature: error: 1 definition(s) refused` |
+| `azman82/abidec-rs` | `hybrid` | PASS | FAIL | 0.0% (0/18) | 0.0% (0/371) | `project_loading: no library targets found` |
+| `b6994/gmatch` | `hybrid` | PASS | FAIL | 0.0% (0/19) | 0.0% (0/319) | `unsupported_feature: private function (not pub)` |
+| `ete325/keccak-selector` | `hybrid` | PASS | FAIL | 0.0% (0/10) | 0.0% (0/359) | `unsupported_feature: unsupported method call chars` |
+| `era-plokhay/field-splitter-rs` | `hybrid` | PASS | FAIL | 0.0% (0/9) | 0.0% (0/166) | `harness_blocker: unsupported inner return type for oracle comparison: char` |
+
+## Repeated Failures (Failed Twice+)
+
+- Outside CLI crates without a `[lib]` target (`project_loading: no library targets found`) fall back to hybrid Gate 1 only (e.g., `abidec-rs`).
+- Blood `view_escapes` / `1 definition(s) refused` on borrowed slice/string returns and non-pure `std` methods (`chars`, `format!` specifiers, `BufRead`) repeatedly block both whole-program conversion and per-function verification on outside crates.
+- `crate_port` oracle harness lacks inner `char` return comparison (`field-splitter-rs`) and skips non-`pub` private functions (`gmatch`).
+- The newly merged `migrate_bridge` serialized `&mut` copy-back codecs and `migrate_modules` `rustc_spans` DefId/SCC byte-span patching are unit/integration-tested but not yet wired into `migrate.py`'s Gate 2 loop.
