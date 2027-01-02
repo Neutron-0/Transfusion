@@ -594,6 +594,9 @@ def _try_lower_opt_res_combinator(
     if opt_in is not None:
         if meth == "is_some" and not args:
             return f"(match {recv} {{ .Some(_) => true, .None => false, }})"
+        if meth == "is_some_and" and len(args) == 1 and args[0].get("kind") == "closure":
+            pred = _lower_closure_inline(args[0], ["_v"], known_types, known_enums, fn_map, allow_enums, type_params, moved_fn_params)
+            return f"(match {recv} {{ .Some(_v) => {pred}, .None => false, }})"
         if meth == "is_none" and not args:
             return f"(match {recv} {{ .Some(_) => false, .None => true, }})"
         if meth == "unwrap_or" and len(args) == 1:
@@ -1730,8 +1733,19 @@ def _lower_expr(
                 )
             if meth == "trim" and not args:
                 return f"_str_trim({recv})"
+            if meth == "trim_end" and not args:
+                return f"_str_trim_end({recv})"
             if meth == "trim_ascii" and not args:
                 return f"{recv}.trim().clone()"
+            if meth == "split_off" and len(args) == 1:
+                return (
+                    "{\n"
+                    f"    let _at: u64 = {args[0]}\n"
+                    f"    let _tail: str = {recv}[_at..{recv}.len()].clone()\n"
+                    f"    {recv} = {recv}[0u64.._at].clone()\n"
+                    "    _tail\n"
+                    "}"
+                )
             if meth in ("as_str", "to_string") and not args:
                 return recv
             if meth == "to_owned" and not args:
@@ -1791,6 +1805,9 @@ def _lower_expr(
                 return f"(({recv} >= 48u32 && {recv} <= 57u32) || ({recv} >= 65u32 && {recv} <= 90u32) || ({recv} >= 97u32 && {recv} <= 122u32))"
             if meth == "is_ascii_whitespace":
                 return f"({recv} == 32u32 || {recv} == 9u32 || {recv} == 10u32 || {recv} == 12u32 || {recv} == 13u32)"
+        if recv_ty == "u8" and not args:
+            if meth == "is_ascii_whitespace":
+                return f"({recv} == 32u8 || {recv} == 9u8 || {recv} == 10u8 || {recv} == 12u8 || {recv} == 13u8)"
         if meth == "to_string" and not args and (recv_ty in _INT_TYPES or recv_ty == "bool"):
             return f"std.text.show({recv})"
         if meth == "contains_key" and len(args) == 1 and is_map:
@@ -1807,6 +1824,31 @@ def _lower_expr(
             return f"{recv}.contains({args[0]})"
         if meth == "clear" and not args and (is_vec or is_map or is_set):
             return f"{recv}.clear()"
+        if meth == "split_off" and len(args) == 1 and is_vec:
+            vec_inner = parse_vec_type(recv_ty) or ""
+            vec_bty = _check_ty(vec_inner, known_types, type_params=type_params) if vec_inner else ""
+            new_vec = f"Vec.new<{vec_bty}>()" if vec_bty else "Vec.new()"
+            return (
+                "{\n"
+                f"    let _at: u64 = {args[0]}\n"
+                f"    let _sn = {recv}.len()\n"
+                "    if _at > _sn { assert(false) }\n"
+                f"    let _tail = {new_vec}\n"
+                "    let _si: u64 = _at\n"
+                "    while _si < _sn {\n"
+                f"        _tail.push(move {recv}[_si].clone())\n"
+                "        _si = _si + 1u64\n"
+                "    }\n"
+                f"    let _keep = {new_vec}\n"
+                "    let _ki: u64 = 0u64\n"
+                "    while _ki < _at {\n"
+                f"        _keep.push(move {recv}[_ki].clone())\n"
+                "        _ki = _ki + 1u64\n"
+                "    }\n"
+                f"    {recv} = _keep\n"
+                "    _tail\n"
+                "}"
+            )
         if meth == "first" and not args and (is_vec or is_slice):
             if is_vec:
                 return f"{recv}.get_cloned(0u64)"
@@ -2656,6 +2698,33 @@ def lower_rust_ir_to_blood(ir: dict[str, Any], *, allow_enums: bool = True) -> d
             "    s[start..n].clone()\n"
             "}\n\n"
         ) + blood_code
+    if "_str_trim_end(" in blood_code:
+        helper = (
+            "priv fn _str_trim_end(s: str) -> str {\n"
+            "    let b: Vec<u8> = std.bytes.of_str(s)\n"
+            "    let end: u64 = b.len()\n"
+            "    while end > 0u64 {\n"
+            "        let p: u64 = end - 1u64\n"
+            "        while p > 0u64 && (b[p] & 192u8) == 128u8 {\n"
+            "            p = p - 1u64\n"
+            "        }\n"
+            "        let b0: u32 = b[p].to_u32()\n"
+            "        let cp: u32 = b0\n"
+            "        if b0 < 128u32 {\n"
+            "            cp = b0\n"
+            "        } else if b0 < 224u32 && (p + 1u64) < end {\n"
+            "            cp = ((b0 & 31u32) << 6u32) | (b[p + 1u64].to_u32() & 63u32)\n"
+            "        } else if b0 < 240u32 && (p + 2u64) < end {\n"
+            "            cp = ((b0 & 15u32) << 12u32) | ((b[p + 1u64].to_u32() & 63u32) << 6u32) | (b[p + 2u64].to_u32() & 63u32)\n"
+            "        } else if (p + 3u64) < end {\n"
+            "            cp = ((b0 & 7u32) << 18u32) | ((b[p + 1u64].to_u32() & 63u32) << 12u32) | ((b[p + 2u64].to_u32() & 63u32) << 6u32) | (b[p + 3u64].to_u32() & 63u32)\n"
+            "        }\n"
+            "        if _char_is_whitespace(cp) { end = p } else { break }\n"
+            "    }\n"
+            "    s[0u64..end].clone()\n"
+            "}\n\n"
+        )
+        blood_code = helper + blood_code
     if "_str_trim(" in blood_code:
         helper = (
             "priv fn _str_trim(s: str) -> str {\n"
